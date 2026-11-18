@@ -90349,3 +90349,155 @@ msgstr "Tắt đăng nhập QR của {0}?"
 #. source: tiqn
 msgid "You will be signed out in {0} s"
 msgstr "Tự đăng xuất sau {0} giây"
+
+#. source: tiqn
+msgid "Repeat Every (Weeks)"
+msgstr "Lặp mỗi (tuần)"
+
+#. source: tiqn
+msgid "1 = runs every week. 2 = every other week, e.g. two vehicles taking turns: give each vehicle its own schedule with Repeat Every = 2 and Rotation Start Week one week apart. 3 = three vehicles, and so on."
+msgstr "1 = tuần nào cũng chạy. 2 = cách một tuần chạy một tuần, ví dụ hai xe luân phiên: mỗi xe một lịch riêng, Lặp mỗi = 2 và Tuần bắt đầu luân phiên lệch nhau một tuần. 3 = ba xe luân phiên, v.v."
+
+#. source: tiqn
+msgid "Rotation Start Week"
+msgstr "Tuần bắt đầu luân phiên"
+
+#. source: tiqn
+msgid "Any day in the first week this schedule runs; saved as the Monday of that week. Weeks are counted from here (not by ISO week number), so the turn never slips at New Year."
+msgstr "Một ngày bất kỳ trong tuần đầu tiên lịch này chạy; được lưu thành thứ Hai của tuần đó. Số tuần được đếm từ đây (không theo số tuần ISO), nên sang năm mới không bị lệch lượt."
+
+#. source: tiqn
+msgid "Rotation Start Week is required when the schedule repeats every {0} weeks"
+msgstr "Cần nhập Tuần bắt đầu luân phiên khi lịch lặp mỗi {0} tuần"
+
+#. source: tiqn
+msgid "Schedule {0} runs every {1} weeks and this week is not its turn"
+msgstr "Lịch {0} chạy mỗi {1} tuần và tuần này không phải lượt của lịch này"
+
+#. source: tiqn
+msgid "access_token is required"
+msgstr "Thiếu access_token"
+
+#. source: tiqn
+msgid "zalo_user_id {0} does not belong to this Zalo access token."
+msgstr "zalo_user_id {0} không thuộc access token Zalo này."
+
+#. source: tiqn
+msgid "Primary Dispatcher"
+msgstr "Điều hành chính"
+
+#. source: tiqn
+msgid "Display name on Zalo, read by the server from Zalo (Graph API) when the Mini App signs in or shares the phone. Copied to Display Name only while that is empty."
+msgstr "Tên hiển thị trên Zalo, server đọc từ Zalo (Graph API) khi Mini App đăng nhập hoặc chia sẻ số điện thoại. Chỉ chép sang Tên hiển thị khi ô đó còn trống."
+
+#. source: tiqn
+msgid "Zalo profile picture (https URL on Zalo's CDN), from the Graph API"
+msgstr "Ảnh đại diện Zalo (URL https trên CDN của Zalo), lấy từ Graph API"
+
+#. source: tiqn
+msgid "Zalo = confirmed by Zalo (getPhoneNumber) · Manual = typed on this form. A phone confirmed by Zalo replaces a typed one."
+msgstr "Zalo = Zalo xác nhận (getPhoneNumber) · Manual = gõ tay trên form này. Số do Zalo xác nhận sẽ thay số gõ tay."
+
+#. source: tiqn
+msgid "Employee Source"
+msgstr "Nguồn nhân viên"
+
+#. source: tiqn
+msgid "Phone = found from the phone (Cell Number first, then Zalo phone; the newest employee wins) and updated when the phone changes · Manual = picked by hand on this form, never replaced. Clear Employee to go back to matching by phone."
+msgstr "Phone = tìm theo số điện thoại (Cell Number trước, rồi số Zalo; nhân viên mới nhất được chọn) và cập nhật khi số đổi · Manual = chọn tay trên form này, không bao giờ bị thay. Xoá Nhân viên để quay lại khớp theo số điện thoại."
+
+#. source: tiqn
+msgid "Status of the employee (Active, Left, ...) or Not Matched / No Phone"
+msgstr "Trạng thái của nhân viên (Active, Left, ...) hoặc Not Matched (không khớp) / No Phone (chưa có số)"
+
+#. source: tiqn
+msgid "Result of the rules in Vehicle Management Settings. Shown for filtering only: the app checks the employee's current status on every call."
+msgstr "Kết quả theo các quy tắc trong Vehicle Management Settings. Chỉ để lọc danh sách: app kiểm trạng thái hiện tại của nhân viên ở mỗi lần gọi."
+
+#. source: tiqn
+msgid "Primary Dispatcher moved from {0} to this account."
+msgstr "Đã chuyển Điều hành chính từ {0} sang tài khoản này."
+
+#. source: tiqn
+msgid "This Primary Dispatcher has no ID By OA yet, so the Mini App cannot open a chat with them."
+msgstr "Điều hành chính này chưa có ID By OA, nên Mini App chưa mở chat với người này được."
+
+#. source: tiqn
+msgid "Phone {0} does not match the Cell Number or Zalo phone of any employee."
+msgstr "Số {0} không khớp Cell Number hay số Zalo của nhân viên nào."
+
+#. source: tiqn
+msgid "Blocked"
+msgstr "Bị chặn"
+
+#. source: tiqn
+msgid "Match Employees"
+msgstr "Khớp nhân viên"
+
+#. source: tiqn
+msgid "Every row already matches its phone. Nothing to change."
+msgstr "Mọi dòng đã khớp với số điện thoại. Không có gì thay đổi."
+
+#. source: tiqn
+msgid "{0} rows will change:"
+msgstr "{0} dòng sẽ thay đổi:"
+
+#. source: tiqn
+msgid "Apply these changes?"
+msgstr "Áp dụng các thay đổi này?"
+
+#. source: tiqn
+msgid "{0} rows updated"
+msgstr "Đã cập nhật {0} dòng"
+
+#. source: tiqn
+msgid "Vehicle Management Settings"
+msgstr "Cài đặt Quản lý xe"
+
+#. source: tiqn
+msgid "Who may use the vehicle Mini App. Decided on every call from the employee's current status, so nobody has to unlock a person who rejoins. Drivers and Reviewer Phones are never blocked."
+msgstr "Ai được dùng Mini App xe. Quyết định ở mỗi lần gọi theo trạng thái hiện tại của nhân viên, nên người đi làm lại không cần ai mở khoá. Tài xế và Reviewer Phones không bao giờ bị chặn."
+
+#. source: tiqn
+msgid "Block Employees Who Are Not Active"
+msgstr "Chặn nhân viên không còn Active"
+
+#. source: tiqn
+msgid "A Zalo account whose phone matches an employee who is not Active (Left, Inactive, Suspended) cannot use the app. Applies to requesters and dispatchers, also to an employee picked by hand on the Zalo Role Map."
+msgstr "Tài khoản Zalo có số điện thoại khớp nhân viên không còn Active (Left, Inactive, Suspended) sẽ không dùng được app. Áp dụng cho người đặt xe và điều hành, kể cả nhân viên được chọn tay trên Zalo Role Map."
+
+#. source: tiqn
+msgid "Block Accounts Without an Employee"
+msgstr "Chặn tài khoản chưa gán nhân viên"
+
+#. source: tiqn
+msgid "Also block accounts that match no employee (no phone yet, or a phone that is no employee's). Leave unticked until the Mini App asks every user for the phone number."
+msgstr "Chặn luôn tài khoản không khớp nhân viên nào (chưa có số, hoặc số không phải của nhân viên). Để trống cho tới khi Mini App xin số điện thoại của mọi người dùng."
+
+#. source: tiqn
+msgid "Allow Requests Without an Employee"
+msgstr "Cho phép đặt xe khi chưa gán nhân viên"
+
+#. source: tiqn
+msgid "Sent to the Mini App only (allow_unmatched_requests in get_user_by_zalo_id / sync_zalo_profile / get_config). Unticked: the Mini App hides its request button for an account whose employee is empty. The server itself does not refuse requests. Zalo reviewer phones always get the sample employee, so they keep the button."
+msgstr "Chỉ gửi cho Mini App (allow_unmatched_requests trong get_user_by_zalo_id / sync_zalo_profile / get_config). Bỏ tick: Mini App ẩn nút đặt xe với tài khoản chưa có nhân viên. Server không từ chối yêu cầu. SĐT reviewer Zalo luôn có nhân viên mẫu nên vẫn thấy nút."
+
+#. source: tiqn
+msgid "Message When Blocked"
+msgstr "Thông báo khi bị chặn"
+
+#. source: tiqn
+msgid "Shown by the Mini App to a blocked user (sync_zalo_profile) and returned as the error of create_request / get_my_requests."
+msgstr "Mini App hiện cho người bị chặn (sync_zalo_profile), và là thông báo lỗi của create_request / get_my_requests."
+
+#. source: tiqn
+msgid "Phones of the Zalo app review team, one per line (or separated by commas). Never blocked, and never matched to a real employee: the Mini App shows them the sample employee DEMO-0001 \"Nguyễn Văn Mẫu\" (nothing is stored). Matched on the last 9 digits, so 0831111111 and +84831111111 are the same number."
+msgstr "Số điện thoại của nhóm duyệt app Zalo, mỗi số một dòng (hoặc cách nhau bằng dấu phẩy). Không bao giờ bị chặn và không bao giờ khớp nhân viên thật: Mini App hiện nhân viên mẫu DEMO-0001 \"Nguyễn Văn Mẫu\" (không lưu gì). So khớp theo 9 số cuối, nên 0831111111 và +84831111111 là cùng một số."
+
+#. source: tiqn
+msgid "Published without login at /vehicle-policy and /vehicle-terms (the Mini App gets the links from get_config)"
+msgstr "Công khai không cần đăng nhập tại /vehicle-policy và /vehicle-terms (Mini App lấy link từ get_config)"
+
+#. source: tiqn
+msgid "Reviewer phone {0} is not a valid mobile number."
+msgstr "Số reviewer {0} không phải số di động hợp lệ."
