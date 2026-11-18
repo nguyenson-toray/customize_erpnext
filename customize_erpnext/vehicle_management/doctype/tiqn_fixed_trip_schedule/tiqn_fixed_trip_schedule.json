@@ -17,7 +17,9 @@
   "to_location",
   "trip_name_template",
   "is_active",
-  "days_of_week"
+  "days_of_week",
+  "repeat_every_weeks",
+  "rotation_start_date"
  ],
  "fields": [
   {
@@ -85,12 +87,28 @@
    "fieldname": "days_of_week",
    "fieldtype": "Data",
    "label": "Days of Week"
+  },
+  {
+   "default": "1",
+   "description": "1 = runs every week. 2 = every other week, e.g. two vehicles taking turns: give each vehicle its own schedule with Repeat Every = 2 and Rotation Start Week one week apart. 3 = three vehicles, and so on.",
+   "fieldname": "repeat_every_weeks",
+   "fieldtype": "Int",
+   "label": "Repeat Every (Weeks)",
+   "non_negative": 1
+  },
+  {
+   "depends_on": "eval:cint(doc.repeat_every_weeks) > 1",
+   "mandatory_depends_on": "eval:cint(doc.repeat_every_weeks) > 1",
+   "description": "Any day in the first week this schedule runs; saved as the Monday of that week. Weeks are counted from here (not by ISO week number), so the turn never slips at New Year.",
+   "fieldname": "rotation_start_date",
+   "fieldtype": "Date",
+   "label": "Rotation Start Week"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-09-15 10:00:00.000000",
+ "modified": "2026-11-18 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "Vehicle Management",
  "name": "TIQN Fixed Trip Schedule",

@@ -175,7 +175,9 @@ ngày; qua ngày cố ý không chặn (sẽ cản nhập bù chuyến cũ) như
 
 | Nhóm | Method | HTTP |
 |---|---|---|
-| Auth | `get_user_by_zalo_id(zalo_user_id)` — chưa map thì trả `null`, KHÔNG ném lỗi | GET |
+| Auth | `get_user_by_zalo_id(zalo_user_id)` — chưa map / disabled / bị chặn thì trả `null`, KHÔNG ném lỗi | GET |
+| | 🆕 `sync_zalo_profile(access_token, zalo_user_id, phone_token?)` — đăng nhập bản mới (17/11) | **POST** |
+| | 🆕 `get_config()` — link Chính sách / Điều khoản (17/11) | GET |
 | | `verify_driver_login(driver_name, password)` | POST |
 | | `get_drivers()` | GET |
 | | `update_zalo_user_id(role, doc_name, zalo_user_id)` | POST |
@@ -262,6 +264,11 @@ rồi gọi REST API ghi lại): một SĐT đã giải mã không cần đi ra 
 lưu. Bản ghi Role Map **phải tồn tại trước**; server không tự tạo, vì `role` là quyết định
 của người quản trị chứ không phải của client.
 
+🆕 **17/11/2026 — cùng lời gọi đó server làm thêm, response KHÔNG đổi (vẫn đúng 4 key):**
+khớp SĐT với nhân viên (`cell_number`, rồi `custom_cell_phone_zalo`), ghi `phone_source = Zalo`,
+và lấy tên + ảnh đại diện Zalo bằng chính `access_token` (lỗi phần này chỉ ghi log, không làm
+hỏng việc giải mã SĐT). Bản Mini App mới nên dùng `sync_zalo_profile` — xem mục ngay dưới.
+
 ⚠ **Dùng `phone_local` để đối chiếu, không dùng `phone`.** `TIQN Driver.phone` lưu dạng nội
 địa `"0905…"`; so bằng `"+84-…"` thì không bao giờ khớp, và lỗi chỉ lộ ra rất muộn dưới dạng
 "không tìm thấy tài xế". `phone` là định dạng Mini App yêu cầu, giữ nguyên.
@@ -303,6 +310,132 @@ khai không cần đăng nhập.
 
 Lỗi mạng/timeout trả message trung tính; chi tiết vào Error Log. Cố ý: thông điệp lỗi của
 `requests` có thể in lại header của request, mà header đó mang chính secret key.
+
+### 🆕 Hồ sơ Zalo + nhân viên + chặn NV đã nghỉ (17/11/2026)
+
+**Không breaking.** Bản Mini App đang chạy không phải sửa gì: chỉ THÊM endpoint và THÊM key.
+`phone` vẫn dạng `"+84-962200089"`, `display_name` không bị ghi đè, `employee_id` giữ nguyên.
+
+#### `sync_zalo_profile` — một lời gọi khi mở app
+
+```
+POST .../sync_zalo_profile
+    access_token=<getAccessToken()>          bắt buộc
+    zalo_user_id=<getUserInfo().id>          bắt buộc — server đối chiếu với Zalo
+    phone_token=<getPhoneNumber().token>     chỉ khi user vừa cấp quyền SĐT
+
+→ bình thường:  { ...đúng object của get_user_by_zalo_id..., "blocked": false }
+→ bị chặn:      { "blocked": true, "reason": "EMPLOYEE_NOT_ACTIVE",
+                  "message": "Tài khoản không còn hiệu lực. Vui lòng liên hệ phòng HR.",
+                  "zalo_user_id": "…" }
+→ disabled:     null
+```
+
+Server làm, theo thứ tự:
+1. Hỏi Zalo `access_token` này là ai (`/v2.0/me`: id, tên, ảnh). **Tên/ID không lấy từ client.**
+2. `zalo_user_id` client gửi khác id Zalo trả về → **403**, không tạo/ghi dòng nào.
+3. Chưa có dòng Role Map → **tự tạo** `role = requester`. Bản mới KHÔNG cần tự
+   `POST /api/resource/TIQN Zalo Role Map` nữa.
+4. Lưu `zalo_name`, `zalo_avatar`; `display_name` chỉ điền khi đang trống (quản lý có thể đã gõ
+   "Mr. Lương" — đó là tên tài xế in trên mọi chuyến).
+5. Có `phone_token` → đổi lấy SĐT (như `decode_phone_token`) → khớp nhân viên. Không có → khớp
+   lại bằng SĐT đã lưu.
+6. Ghi `first_login` (lần đầu) / `last_login`.
+
+🔴 **POST.** Ghi dữ liệu; GET bị rollback.
+🔴 **Rate limit theo TÀI KHOẢN Zalo**, không theo IP: **30 lần/giờ cho mỗi `zalo_user_id`**, riêng
+từng endpoint (`sync_zalo_profile`, `decode_phone_token`). Cả nhà máy dùng chung wifi không ảnh
+hưởng nhau. Vượt mức → HTTP 429. Gọi `sync_zalo_profile` **một lần khi mở app**, không gọi ở mỗi
+màn hình. (`decode_phone_token` không gửi `zalo_user_id` thì không đếm.)
+🔴 `phone_token` dùng một lần, hết hạn 2 phút — gửi ngay sau `getPhoneNumber()`, không thử lại
+cùng token. Lỗi Zalo trả 417 với câu đã dịch (bảng mã lỗi ở mục `decode_phone_token`).
+
+#### Key MỚI trong `get_user_by_zalo_id` / `sync_zalo_profile` (mọi role)
+
+| Key | Kiểu | Ý nghĩa |
+|---|---|---|
+| `employee` | string \| null | Mã nhân viên (`TIQN-1405`) — khớp từ SĐT, hoặc quản lý gán tay |
+| `employee_name` | string \| null | Tên nhân viên theo hồ sơ HR |
+| `employee_status` | string \| null | `Active` · `Left` · … · `Not Matched` (có SĐT, không khớp) · `No Phone` |
+| `zalo_name` | string \| null | Tên Zalo (có thể khác `display_name`) |
+| `zalo_avatar` | string \| null | URL `https://` CDN Zalo |
+| `avatar_url` | string \| null | 🆕 18/11 — **ảnh nhân viên trên ERP** khi đã khớp nhân viên, giống Portal (URL tuyệt đối, đã mã hoá, `?v=` đổi khi chụp lại ảnh). `null` khi chưa khớp / chưa có ảnh |
+| `initials` | string | Chữ viết tắt (tên NV, không có thì `display_name` / `zalo_name`) để hiện khi không có ảnh |
+| `allow_unmatched_requests` | bool | 🆕 18/11 — cờ Settings *Allow Requests Without an Employee* (mặc định `true`). `false` **và** `employee = null` → Mini App **ẩn nút đặt xe**. Server KHÔNG chặn `create_request` theo cờ này |
+| `dispatcher_zalo_id` | string \| null | `id_by_oa` của điều hành để `openChat()` — người tick **Primary Dispatcher** (18/11) |
+| `dispatcher_name` | string \| null | Tên điều hành đó |
+| `blocked` | bool | **chỉ** có trong `sync_zalo_profile` |
+
+Thứ tự hiện ảnh: `avatar_url` → `zalo_avatar` → `initials`. Tải `avatar_url` trực tiếp, không cần header;
+**đừng tự ghép tên tệp** (đuôi có thể `.png`/`.jpg`); ảnh lỗi khi tải cũng rơi về bước sau.
+
+`display_name` vẫn là tên để HIỂN THỊ (quản lý sửa được). `employee_id` (chỉ requester) là
+field cũ, giữ nguyên giá trị cũ — mã nhân viên mới đọc ở `employee`.
+
+#### Nhiều điều hành: chat với **Primary Dispatcher** (18/11)
+
+Mọi dispatcher thấy chung một hàng đợi; người thao tác trước thắng, người sau nhận lỗi trạng thái.
+Nút "Chat với điều hành" mở **một** người: dòng Role Map tick **Primary Dispatcher** (chỉ một người
+được tick, tick người mới thì người cũ tự bỏ). Người đó không chat được (thiếu `id_by_oa`, bị
+khoá, bị chặn) → server rơi về dispatcher khác gần nhất có `id_by_oa`. Không ai chat được →
+`dispatcher_zalo_id = null` → **ẩn nút chat**. Không bao giờ rơi về `zalo_user_id`.
+
+#### Chặn nhân viên không còn Active
+
+Bật/tắt ở **Vehicle Management Settings** (Desk, hiện đang TẮT, sẽ bật sau smoke test).
+
+| Ai | Bị chặn khi |
+|---|---|
+| `requester`, `dispatcher` | đã khớp nhân viên **và** `Employee.status ≠ Active` |
+| `driver` | không bao giờ (tài xế là người của đơn vị cho thuê xe) |
+| 3 SĐT reviewer Zalo | không bao giờ — và thấy **nhân viên mẫu** (dưới) |
+| chưa khớp nhân viên | **chưa** chặn (giai đoạn 2) |
+
+Trạng thái đọc **trực tiếp** từ hồ sơ nhân viên ở mỗi lời gọi — người đi làm lại được vào ngay.
+
+| Endpoint | Khi bị chặn |
+|---|---|
+| `get_user_by_zalo_id` | `null` — y như disabled (app cũ đã xử lý) |
+| `sync_zalo_profile` | `{blocked: true, reason, message}` |
+| `create_request`, `get_my_requests` | **403** `PermissionError`, thông điệp = `message` ở trên |
+
+`reason`: `EMPLOYEE_NOT_ACTIVE` (đang dùng) · `EMPLOYEE_NOT_MATCHED` (dành cho giai đoạn 2).
+Hiển thị `message` nguyên văn — HR sửa được câu này trong Settings.
+
+#### Reviewer Zalo = nhân viên mẫu `DEMO-0001` (18/11)
+
+SĐT trong *Vehicle Management Settings → Reviewer Phones* **không bao giờ** được khớp với nhân viên
+thật (kể cả khi sau này trùng số trên hồ sơ HR). Payload trả nhân viên mẫu — cùng người mẫu với
+chế độ reviewer của app Portal:
+
+```json
+{ "employee": "DEMO-0001", "employee_name": "Nguyễn Văn Mẫu", "employee_status": "Active",
+  "avatar_url": null, "initials": "NM", ... }
+```
+
+`create_request` của reviewer cũng tự điền `DEMO-0001` / `Nguyễn Văn Mẫu`. Không có bản ghi
+Employee nào được tạo; trên Desk dòng Role Map hiện `Employee Status = Demo`, ô Employee trống.
+Quản lý gán tay nhân viên cho dòng reviewer thì gán tay thắng. Reviewer phải **cấp quyền SĐT**
+thì server mới nhận ra (chưa có SĐT = người dùng thường chưa khớp).
+
+#### `create_request` tự điền nhân viên
+
+Gửi `zalo_user_id` mà `employee_name` / `employee_id_display` **trống** → server điền từ dòng Role
+Map (nhân viên đã khớp). Giá trị client gửi lên **không bao giờ bị thay**. `employee_name` vẫn là
+tham số bắt buộc: gửi chuỗi rỗng được, nhưng nếu người dùng chưa khớp nhân viên thì phải gõ tên.
+
+#### `get_config` — link Chính sách / Điều khoản
+
+```
+GET .../get_config
+→ { "allow_unmatched_requests": true,
+    "legal": { "privacy_policy_url": "https://erp.tiqn.com.vn:8888/vehicle-policy",
+               "terms_url":          "https://erp.tiqn.com.vn:8888/vehicle-terms",
+               "version": "2026-11-20" | null } }
+```
+
+Trang công khai, không cần đăng nhập — mở bằng `openWebview`. `version` đổi khi nội dung đổi.
+Đọc URL từ đây, đừng hardcode.
 
 ### Trạng thái xe: bốn còn ba (23/09)
 
@@ -432,7 +565,7 @@ vẫn đọc được bằng chính API key dùng chung nằm trong Mini App.
 |---|---|---|
 | Người yêu cầu | `get_requests()[].zalo_user_id` | `update_zalo_user_id("requester", <tên yêu cầu>, id)` |
 | Tài xế của chuyến | `get_trips()[].driver_zalo_user_id` | `update_zalo_user_id("driver", <TIQN-DRV-…>, id)` |
-| Điều hành | `verify_driver_login().dispatcher_zalo_id` | bản ghi `TIQN Zalo Role Map` có `role = dispatcher` **và** `id_by_oa` |
+| Điều hành | 🆕 `get_user_by_zalo_id().dispatcher_zalo_id` (18/11; `verify_driver_login` đã xoá 23/09) | dòng Role Map `role = dispatcher` tick **Primary Dispatcher** **và** có `id_by_oa` |
 | SĐT thật | `get_user_by_zalo_id().phone` | `decode_phone_token(..., zalo_user_id)` |
 
 `dispatcher_zalo_id` đọc từ `TIQN Zalo Role Map`, **không hardcode** — người điều hành sẽ đổi.
@@ -586,6 +719,23 @@ muốn đi sớm thì `create_trip_from_template()` vẫn tạo được ngay (i
 06:30 giờ VN.
 🔴 Cờ đó **hay tự lật về `Asia/Kolkata`** trên site này — chuyến cố định trễ ~1,5 tiếng thì
 kiểm chỗ đó TRƯỚC.
+
+### 🆕 Lịch luân phiên theo tuần (18/11/2026) — Mini App KHÔNG phải sửa
+
+Bus 1 và Bus 2 thay nhau chạy Công ty → Tịnh Khê → Công ty (09:00, về 16:00), mỗi xe một tuần.
+Mỗi xe một lịch riêng (`TIQN-FST-007` Bus 1, `TIQN-FST-008` Bus 2), thêm 2 field:
+
+| Key mới trong `get_fixed_templates_for_driver` | Kiểu | Ý nghĩa |
+|---|---|---|
+| `repeat_every_weeks` | int | 1 = tuần nào cũng chạy (mọi lịch cũ) · 2 = cách tuần · 3 … |
+| `rotation_start_date` | date \| null | thứ Hai của tuần chạy đầu tiên |
+
+- Tuần **không đến lượt**: `get_fixed_templates_for_driver` **không trả** lịch đó → tài xế xe
+  nghỉ tuần đó không thấy nút. Cron cũng không tạo chuyến.
+- `create_trip_from_template` với lịch không đến lượt → lỗi `ValidationError`
+  "Schedule … runs every 2 weeks and this week is not its turn". Hiển thị nguyên văn.
+- Đổi xe đột xuất một tuần (xe đi sửa): điều phối đổi xe trên chuyến đã tạo, như mọi chuyến.
+- Tuần tính từ thứ Hai, đếm theo ngày thực — không theo số tuần ISO.
 
 ---
 

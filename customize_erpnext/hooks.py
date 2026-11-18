@@ -495,6 +495,9 @@ doc_events = {
             # public/files/employee_photos/{mã} {tên}.ext như trang /employee-photos; xoá file nguồn
             # + ảnh cũ của chính NV sau commit (không xoá theo mã).
             "customize_erpnext.api.employee.employee_photo_relocate.relocate_employee_image",
+            # Status/tên NV đổi → cột Employee Status / Access của TIQN Zalo Role Map (app xe).
+            # Chỉ để hiển thị; việc chặn đọc Employee.status trực tiếp. Không bao giờ ném lỗi.
+            "customize_erpnext.vehicle_management.zalo_identity.on_employee_update",
         ],
         "after_insert": [
             # "customize_erpnext.api.employee.erpnext_mongodb.sync_employee_to_mongodb",

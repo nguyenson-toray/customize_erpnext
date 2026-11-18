@@ -24,6 +24,10 @@ empty day. Seeding "the last 7 days" always lands data on the day people look at
 Shape of a day, per vehicle:
   * 2 fixed shuttle runs every day except Sunday, created from the vehicle's two
     TIQN Fixed Trip Schedule rows (so `template_id` points at a real schedule).
+  * Week rotation (18/11/2026): Bus 1 and Bus 2 take turns, a week each, on the
+    09:00-16:00 Tịnh Khê run. Same rule as the cron (`days_of_week` +
+    `is_due_week`), so the demo never shows both buses on it, and the bus that is
+    away gets no ad-hoc trip until it is back.
   * 1-2 on-demand trips a day, most of them raised from a TIQN Vehicle Request.
 
 So 3-4 trips per vehicle on a working day. It used to be 2-4 ad-hoc runs on top of
@@ -53,7 +57,10 @@ import frappe
 from frappe import _
 from frappe.utils import add_to_date, get_datetime, getdate, now_datetime
 
-from customize_erpnext.api.vehicle_management import _merge_purposes
+from customize_erpnext.api.vehicle_management import WEEKDAY_NAMES, _merge_purposes
+from customize_erpnext.vehicle_management.doctype.tiqn_fixed_trip_schedule.tiqn_fixed_trip_schedule import (
+	is_due_week,
+)
 
 SEED = 20260916
 
@@ -96,6 +103,12 @@ TRIP_NOTES = [
 
 HOME = "Toray VSIP Quảng Ngãi"
 
+# A fixed run that keeps the vehicle out for most of the day, keyed on its destination:
+# (back at, km range for the round trip). Seed-only - a schedule has no return-time field
+# (the 16:00 lives in the trip name), so the demo has to be told. A destination not listed
+# here is a normal short run.
+AWAY_RUNS = {"Tịnh Khê": ("16:00:00", (35, 50))}
+
 
 def execute(from_date=None, to_date=None, year=None, month=None, purge=True):
 	"""Seed every day from `from_date` to `to_date` (default: the last 7 days).
@@ -136,21 +149,34 @@ def execute(from_date=None, to_date=None, year=None, month=None, purge=True):
 			# to TIQN twice.
 			plans = []
 
-			if not is_sunday:
-				for schedule in schedules.get(vehicle, []):
-					plans.append({
-						"kind": "fixed",
-						"depart": _clock(schedule.depart_time),
-						"schedule": schedule,
-					})
-			else:
+			# Same rule as create_scheduled_trips: days_of_week AND the week rotation.
+			# 🔴 Before 18/11 this was "every active schedule except Sunday", which would
+			# have put BOTH buses on the alternate-week Tịnh Khê run every single day.
+			due = [s for s in schedules.get(vehicle, []) if _runs_on(s, day)]
+			for schedule in due:
+				plans.append({
+					"kind": "fixed",
+					"depart": _clock(schedule.depart_time),
+					"schedule": schedule,
+					"back": AWAY_RUNS.get(schedule.to_location, (None,))[0],
+				})
+			if is_sunday and not due:
 				case("chủ nhật không có chuyến cố định")
+			away = [(p["depart"], p["back"]) for p in plans if p["back"]]
+			if away:
+				case("chuyến luân phiên tuần (Tịnh Khê)")
 
 			# 1-2 on a working day, 0-1 on Sunday. Keep the upper bound low: three
 			# vehicles x (2 shuttles + N ad-hoc) is what the board has to fit in
 			# three columns without scrolling.
 			for _ in range(rng.randint(1, 2) if not is_sunday else rng.randint(0, 1)):
-				plans.append(_plan_on_demand(rng))
+				plan = _plan_on_demand(rng)
+				for start, back in away:
+					if start <= plan["depart"] < back:
+						# The vehicle is out at Tịnh Khê: the ad-hoc run waits until it is back.
+						plan["depart"] = f"{rng.randint(int(back[:2]), 19):02d}:{rng.choice(['15', '30', '45'])}:00"
+						case("chuyến đột xuất dời tới sau giờ xe luân phiên về")
+				plans.append(plan)
 
 			plans.sort(key=lambda p: p["depart"])
 
@@ -163,9 +189,12 @@ def execute(from_date=None, to_date=None, year=None, month=None, purge=True):
 			running_depart = None
 			if not past and not future and vehicle == vehicles[0]:
 				now_clock = now_datetime().strftime("%H:%M:%S")
-				departed = [p["depart"] for p in plans
-				            if p["kind"] == "on_demand" and p["depart"] < now_clock]
-				running_depart = departed[-1] if departed else None
+				# Only when the LAST thing that left today is an ad-hoc run: one that
+				# went before a later fixed run (or before the bus set off to Tịnh Khê)
+				# is long back.
+				departed = [p for p in plans if p["depart"] < now_clock]
+				if departed and departed[-1]["kind"] == "on_demand":
+					running_depart = departed[-1]["depart"]
 
 			for plan in plans:
 				if plan["kind"] == "fixed":
@@ -177,8 +206,10 @@ def execute(from_date=None, to_date=None, year=None, month=None, purge=True):
 						trip_name=schedule.trip_name_template or schedule.schedule_name,
 						trip_type="fixed", template_id=schedule.name,
 						purpose="Đưa đón CBNV",
-						status=_fixed_status(past, future, schedule.depart_time, rng),
+						status=_fixed_status(past, future, plan["depart"], rng, back=plan["back"]),
 						odometer=odometer, rng=rng, stats=stats, case=case,
+						back=plan["back"],
+						km_range=AWAY_RUNS[schedule.to_location][1] if plan["back"] else None,
 					)
 				else:
 					_make_on_demand(
@@ -302,27 +333,47 @@ def _schedules_by_vehicle():
 		"TIQN Fixed Trip Schedule",
 		filters={"is_active": 1},
 		fields=["name", "vehicle", "schedule_name", "trip_name_template", "depart_time",
-		        "from_location", "to_location", "trip_number"],
+		        "from_location", "to_location", "trip_number",
+		        "days_of_week", "repeat_every_weeks", "rotation_start_date"],
 		order_by="trip_number asc, depart_time asc",
 	):
 		out.setdefault(s.vehicle, []).append(s)
 	return out
 
 
-def _fixed_status(past, future, depart, rng):
+def _runs_on(schedule, day):
+	"""Does the cron create this schedule on `day`? Mirrors create_scheduled_trips."""
+	allowed = [d.strip() for d in (schedule.days_of_week or "").split(",") if d.strip()]
+	if allowed and WEEKDAY_NAMES[day.weekday()] not in allowed:
+		return False
+	return is_due_week(schedule, day)
+
+
+def _fixed_status(past, future, depart, rng, back=None):
+	"""`depart` / `back` are "HH:MM:SS" from _clock().
+
+	🔴 Was `str(depart) < "12:00:00"` on the raw Time value: str(timedelta) is
+	"6:30:00", which sorts AFTER "12:00:00", so today's morning shuttle always came
+	out "scheduled" - the very trap _clock() documents.
+	"""
 	if past:
 		# About one shuttle in fifty gets cancelled, so the board has a
 		# cancelled FIXED trip too, not only cancelled ad-hoc ones.
 		return "cancelled" if rng.random() < 0.02 else "completed"
 	if future:
 		return "scheduled"
+	now = now_datetime().strftime("%H:%M:%S")
+	if back:  # all-day run: out between leaving and coming back
+		if now < depart:
+			return "scheduled"
+		return "completed" if now >= back else "in_progress"
 	# today: the morning run is done, the afternoon one has not left yet
-	return "completed" if str(depart) < "12:00:00" else "scheduled"
+	return "completed" if depart < "12:00:00" else "scheduled"
 
 
 def _make_trip(vehicle, day, depart, from_location, to_location, trip_name, trip_type,
                status, odometer, rng, stats, case, template_id=None, passengers=None,
-               notes=None, purpose=None):
+               notes=None, purpose=None, back=None, km_range=None):
 	"""Insert one trip and move that vehicle's odometer along.
 
 	The odometer only advances for a trip that actually ran. A cancelled or
@@ -352,9 +403,12 @@ def _make_trip(vehicle, day, depart, from_location, to_location, trip_name, trip
 			doc.checkin_notes = rng.choice(["Xe tốt", "Đủ nhiên liệu", "Kiểm tra lốp OK"])
 
 	if status == "completed":
-		distance = rng.randint(8, 60)
+		distance = rng.randint(*(km_range or (8, 60)))
 		doc.km_end = doc.km_start + distance
-		doc.checkout_time = _stamp(day, depart, rng.randint(35, 190))
+		doc.checkout_time = (
+			_stamp(day, back, rng.randint(-10, 15)) if back
+			else _stamp(day, depart, rng.randint(35, 190))
+		)
 		odometer[vehicle] = doc.km_end
 		if rng.random() < 0.18:
 			doc.additional_cost = rng.choice([30000, 50000, 80000, 150000])

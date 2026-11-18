@@ -29,6 +29,11 @@ from frappe import _
 from frappe.rate_limiter import rate_limit
 from frappe.utils import cint, flt, get_datetime, get_time, getdate, now_datetime, nowdate
 
+from customize_erpnext.employee_portal.utils import initials
+from customize_erpnext.vehicle_management import zalo_identity
+from customize_erpnext.vehicle_management.doctype.tiqn_fixed_trip_schedule.tiqn_fixed_trip_schedule import (
+	is_due_week,
+)
 from customize_erpnext.vehicle_management.doctype.tiqn_vehicle.tiqn_vehicle import (
 	MANUAL_STATUSES,
 	VEHICLE_STATUSES,
@@ -53,7 +58,10 @@ DISPATCH_EVENT = "tiqn_vehicle_dispatch_update"
 # MICROSECONDS OF REQUEST TIME for the WHOLE SITE. Setting it means that once every
 # user together has spent N seconds of server time in the window, everyone gets 429
 # - the nine dispatchers on Desk included. Wrong tool entirely.
-RATE_PHONE_DECODE = 60   # per IP per hour: a Zalo token is single-use, 2-min expiry
+# Per Zalo ACCOUNT per hour (user, 18/11/2026): decode_phone_token / sync_zalo_profile.
+# 🔴 Never per IP - hundreds of employees on the company wifi (or one carrier's CGNAT) share
+# one IP, and sync_zalo_profile runs every time the app opens. See _rate_limit_zalo().
+RATE_ZALO_PER_USER = 30
 RATE_EXCEL = 20          # per IP per hour: every call writes a file to disk
 
 # How long before departure a fixed trip appears. A shuttle created at dawn for a
@@ -153,6 +161,8 @@ SCHEDULE_FIELDS = [
 	"name", "schedule_name", "vehicle", "depart_time",
 	"from_location", "to_location", "trip_name_template", "trip_number",
 	"is_active", "days_of_week",
+	# Week rotation (18/11/2026): Bus 1 / Bus 2 take turns week by week. Added keys only.
+	"repeat_every_weeks", "rotation_start_date",
 ]
 
 
@@ -404,7 +414,6 @@ ZALO_CALLER_ERRORS = {
 
 
 @frappe.whitelist(methods=["POST"])
-@rate_limit(limit=RATE_PHONE_DECODE, seconds=60 * 60, methods="POST")
 def decode_phone_token(phone_token, access_token, zalo_user_id=None):
 	"""Turn the token Zalo's getPhoneNumber() hands the Mini App into a real number.
 
@@ -419,6 +428,7 @@ def decode_phone_token(phone_token, access_token, zalo_user_id=None):
 	importantly, stops a decoded phone number from travelling back out to the client
 	and in again just to be stored.
 	"""
+	_rate_limit_zalo("decode_phone_token", zalo_user_id)
 	_guard("TIQN Zalo Role Map", "write" if zalo_user_id else "read")
 
 	phone_token = (phone_token or "").strip()
@@ -499,12 +509,60 @@ def decode_phone_token(phone_token, access_token, zalo_user_id=None):
 				_("No Zalo Role Map entry for {0} - it must exist before a phone number "
 				  "can be stored on it").format(zalo_user_id)
 			)
-		# db_set: one denormalised field, and a save() here would re-run validation
-		# that has nothing to do with storing a phone number.
-		frappe.db.set_value("TIQN Zalo Role Map", name, "phone", phone)
+		# db.set_value, not save(): a save() here would re-run validation that has nothing
+		# to do with storing a phone number. 17/11/2026: also matches the employee from it
+		# (cell_number, then custom_cell_phone_zalo) and records phone_source = Zalo.
+		zalo_identity.store_phone(name, raw, "Zalo")
+		_store_zalo_profile_quietly(name, zalo_user_id, access_token)
 		saved_to = name
 
+	# 🔴 Same four keys as always - the Mini App in the field reads this.
 	return {"phone": phone, "phone_local": phone_local, "raw": raw, "saved_to": saved_to}
+
+
+def _rate_limit_zalo(endpoint, zalo_user_id, seconds=60 * 60):
+	"""RATE_ZALO_PER_USER calls per Zalo account per hour (user, 18/11/2026: "phải tính theo
+	user", "đừng đụng tới IP").
+
+	Keyed on the zalo_user_id the client sends (checked against Zalo afterwards), never on
+	the IP: a whole factory on one wifi is one IP. A decode_phone_token call without
+	zalo_user_id (allowed since 09/2026) has no user to count and is not limited - Zalo's
+	phone token is single-use with a 2-minute life anyway. Same error / HTTP 429 as
+	frappe.rate_limiter.rate_limit."""
+	zalo_user_id = str(zalo_user_id or "").strip()
+	if not zalo_user_id or not getattr(frappe.local, "request", None):
+		return
+	key = frappe.cache.make_key(f"rl:vehicle:{endpoint}:zalo:{zalo_user_id}:{seconds}")
+	count = frappe.cache.incrby(key, 1)
+	# 🔴 The TTL is set after INCR, never before: "GET, SETEX if missing, INCR" loses the
+	# race when the key expires between the GET and the INCR - INCR then recreates it with
+	# NO expiry and that account is locked out for good once it reaches the limit.
+	if count == 1 or frappe.cache.ttl(key) < 0:
+		frappe.cache.expire(key, seconds)
+	if count > RATE_ZALO_PER_USER:
+		frappe.throw(
+			_("You hit the rate limit because of too many requests. Please try after sometime."),
+			frappe.RateLimitExceededError,
+		)
+
+def _store_zalo_profile_quietly(name, zalo_user_id, access_token):
+	"""Best effort: Zalo name + avatar from the Graph API with the token decode_phone_token
+	already holds. Any failure is logged, never raised - the phone is what the caller asked for.
+	Written only when Zalo says the token belongs to that very row's Zalo user."""
+	from customize_erpnext.utils import zalo_graph
+
+	try:
+		info = zalo_graph.get_user_info(access_token, zalo_identity.SECRET_CONF)
+	except Exception:
+		frappe.log_error(title="Zalo profile lookup failed (vehicle)", message=frappe.get_traceback())
+		return
+	if info["id"] != zalo_user_id:
+		frappe.log_error(
+			title="Zalo user ID mismatch (vehicle)",
+			message=f"decode_phone_token zalo_user_id={zalo_user_id} but Zalo says the token is {info['id']}",
+		)
+		return
+	zalo_identity.store_profile(name, info["name"], info["picture"])
 
 
 @frappe.whitelist(methods=["POST", "PUT"])
@@ -564,31 +622,38 @@ def _format_zalo_phone(raw):
 	return f"+84-{subscriber}", f"0{subscriber}"
 
 
+USER_FIELDS = [
+	"name", "zalo_user_id", "id_by_oa", "display_name", "phone", "role", "vehicle", "is_leader",
+	"disabled", "employee_id", "employee", "full_name", "employee_status", "zalo_name", "zalo_avatar",
+]
+LOGIN_TOUCH_SECONDS = 10 * 60
+
+
 @frappe.whitelist(methods=["GET", "POST"])
 def get_user_by_zalo_id(zalo_user_id):
-	"""Resolve a Zalo account to its Mini App role. Returns None if unmapped."""
+	"""Resolve a Zalo account to its Mini App role. Returns None if unmapped, disabled or
+	blocked (Vehicle Management Settings)."""
 	_guard("TIQN Zalo Role Map")
 
 	zalo_user_id = (zalo_user_id or "").strip()
 	if not zalo_user_id:
 		frappe.throw(_("zalo_user_id is required"))
 
-	row = frappe.db.get_value(
-		"TIQN Zalo Role Map",
-		{"zalo_user_id": zalo_user_id},
-		["zalo_user_id", "id_by_oa", "display_name", "phone", "role", "vehicle",
-		 "is_leader", "disabled", "employee_id"],
-		as_dict=True,
-	)
+	row = frappe.db.get_value("TIQN Zalo Role Map", {"zalo_user_id": zalo_user_id}, USER_FIELDS, as_dict=True)
 	if not row:
 		return None
+	_touch_login_later(row.name)
 
 	# Bị chặn thì coi như chưa map: Mini App đã biết cách xử lý `null` (màn chọn vai
 	# trò), còn trả về một vai trò kèm cờ `disabled` thì mọi chỗ gọi đều phải nhớ kiểm
-	# cờ đó - sót một chỗ là lọt.
-	if cint(row.disabled):
+	# cờ đó - sót một chỗ là lọt. 17/11/2026: NV không còn Active cũng vậy - app hiện
+	# tại không cần biết thêm gì; sync_zalo_profile mới nói rõ lý do.
+	if cint(row.disabled) or zalo_identity.access_decision(row.role, row.phone, row.employee)[0]:
 		return None
+	return _user_payload(row)
 
+
+def _user_payload(row):
 	result = {
 		"zalo_user_id": row.zalo_user_id,
 		# The ID openChat() actually needs. zalo_user_id is app-scoped and will not
@@ -599,7 +664,33 @@ def get_user_by_zalo_id(zalo_user_id):
 		# phone permission at least once.
 		"phone": row.phone,
 		"role": row.role,
+		# 17/11/2026 - added keys only (matched from the phone, see zalo_identity).
+		"employee": row.employee,
+		"employee_name": row.full_name if row.employee else None,
+		"employee_status": row.employee_status,
+		"zalo_name": row.zalo_name,
+		"zalo_avatar": row.zalo_avatar,
+		# 18/11/2026, same as the employee portal: the employee's ERP photo once the row is
+		# matched (public /files/ only, `?v=` changes when retaken), else null; initials for
+		# the fallback. App shows avatar_url -> zalo_avatar -> initials.
+		"avatar_url": _employee_avatar_url(row.employee),
+		"initials": initials((row.full_name if row.employee else None) or row.display_name or row.zalo_name),
 	}
+	if zalo_identity.is_demo(row):
+		# Zalo reviewer: a sample employee, never a real one (zalo_identity.DEMO_*).
+		result.update(
+			employee=zalo_identity.DEMO_EMPLOYEE_ID,
+			employee_name=zalo_identity.DEMO_EMPLOYEE_NAME,
+			employee_status="Active",
+			avatar_url=None,
+			initials=initials(zalo_identity.DEMO_EMPLOYEE_NAME),
+		)
+	# 18/11/2026 (Settings > Allow Requests Without an Employee): DATA ONLY - the Mini App hides
+	# its request button when this is false and `employee` is null. The server does not refuse
+	# create_request on it (user: "chỉ cần trả data cho mini app, mini app sẽ quyết định").
+	result["allow_unmatched_requests"] = bool(cint(zalo_identity.get_settings().allow_unmatched_requests))
+	# 18/11/2026: who "Chat với điều hành" opens - the Primary Dispatcher (see get_dispatcher).
+	result["dispatcher_zalo_id"], result["dispatcher_name"] = get_dispatcher()
 
 	if row.role == "driver":
 		result["is_leader"] = cint(row.is_leader)
@@ -617,6 +708,124 @@ def get_user_by_zalo_id(zalo_user_id):
 		result["employee_id"] = row.employee_id
 
 	return result
+
+
+def _employee_avatar_url(employee):
+	"""Employee.image as an absolute URL loadable without a session - the employee portal's
+	avatar_url() (private file / file missing on disk -> None)."""
+	from customize_erpnext.api.employee_portal.auth import avatar_url
+
+	if not employee:
+		return None
+	return avatar_url(frappe.db.get_value("Employee", employee, "image"))
+
+def _touch_login_later(name):
+	"""last_login for the Mini App in the field, whose "login" is this GET. A GET is rolled
+	back at the end of the request (frappe/app.py sync_database), so the write goes to a
+	short job, at most once per LOGIN_TOUCH_SECONDS per account. Never fails the request."""
+	try:
+		key = f"vehicle_zalo_login_touch:{name}"
+		if frappe.cache.get_value(key):
+			return
+		frappe.cache.set_value(key, 1, expires_in_sec=LOGIN_TOUCH_SECONDS)
+		frappe.enqueue(
+			"customize_erpnext.vehicle_management.zalo_identity.touch_login",
+			queue="short",
+			name=name,
+			enqueue_after_commit=False,
+		)
+	except Exception:
+		frappe.log_error(title="Zalo Role Map last_login not queued", message=frappe.get_traceback())
+
+
+@frappe.whitelist(methods=["POST"])
+def sync_zalo_profile(access_token, phone_token=None, zalo_user_id=None):
+	"""Sign-in for the NEXT Mini App release (17/11/2026). One call when the app opens.
+
+	Zalo names the user (access_token -> Graph API id, name, picture) - nothing about the
+	user is taken from the client. Creates the Role Map row (`requester`) if missing,
+	stores name / avatar, exchanges `phone_token` for the phone when sent, matches the
+	employee, records the login.
+
+	Returns the same object as get_user_by_zalo_id plus `"blocked": false`; `null` when
+	the row is disabled; `{"blocked": true, "reason", "message", "zalo_user_id"}` when
+	Vehicle Management Settings blocks this person.
+	POST: it writes (a GET would be rolled back).
+	"""
+	from customize_erpnext.utils import zalo_graph
+
+	_guard("TIQN Zalo Role Map", "write")
+	access_token = (access_token or "").strip()
+	phone_token = (phone_token or "").strip()
+	zalo_user_id = (zalo_user_id or "").strip()
+	if not access_token:
+		frappe.throw(_("access_token is required"))
+	# Required (new endpoint, no client depends on it being optional): it is the rate-limit key.
+	if not zalo_user_id:
+		frappe.throw(_("zalo_user_id is required"))
+	_rate_limit_zalo("sync_zalo_profile", zalo_user_id)
+
+	try:
+		info = zalo_graph.get_user_info(access_token, zalo_identity.SECRET_CONF)
+		raw_phone = zalo_graph.get_phone(access_token, phone_token, zalo_identity.SECRET_CONF) if phone_token else None
+	except zalo_graph.ZaloError as e:
+		frappe.throw(e.message, title=_("Zalo"))
+
+	# The client's own idea of who it is must agree with Zalo's - otherwise this would create
+	# a second row for the same person (or let one person write onto another's row).
+	if zalo_user_id != info["id"]:
+		frappe.throw(
+			_("zalo_user_id {0} does not belong to this Zalo access token.").format(zalo_user_id),
+			frappe.PermissionError,
+		)
+
+	name = frappe.db.get_value("TIQN Zalo Role Map", {"zalo_user_id": info["id"]}, "name")
+	if not name:
+		_guard("TIQN Zalo Role Map", "create")
+		name = frappe.get_doc(
+			{
+				"doctype": "TIQN Zalo Role Map",
+				"zalo_user_id": info["id"],
+				"role": "requester",
+				"display_name": info["name"],
+			}
+		).insert().name
+
+	zalo_identity.store_profile(name, info["name"], info["picture"])
+	if raw_phone:
+		zalo_identity.store_phone(name, raw_phone, "Zalo")
+	else:
+		zalo_identity.apply_changes(zalo_identity.refresh_rows([name], rematch=True))
+	zalo_identity.touch_login(name)
+
+	row = frappe.db.get_value("TIQN Zalo Role Map", name, USER_FIELDS, as_dict=True)
+	if cint(row.disabled):
+		return None
+	blocked, reason = zalo_identity.access_decision(row.role, row.phone, row.employee)
+	if blocked:
+		return {
+			"blocked": True,
+			"reason": reason,
+			"message": zalo_identity.blocked_message(),
+			"zalo_user_id": row.zalo_user_id,
+		}
+	return {**_user_payload(row), "blocked": False}
+
+
+@frappe.whitelist(methods=["GET", "POST"])
+def get_config():
+	"""Settings the Mini App needs before sign-in (17/11/2026): links to the public legal pages."""
+	_guard("TIQN Zalo Role Map")
+	s = zalo_identity.get_settings()
+	return {
+		# Same flag as in the user payload - the Mini App decides whether to show "request".
+		"allow_unmatched_requests": bool(cint(s.allow_unmatched_requests)),
+		"legal": {
+			"privacy_policy_url": frappe.utils.get_url("/vehicle-policy"),
+			"terms_url": frappe.utils.get_url("/vehicle-terms"),
+			"version": _fmt_date(s.legal_version),  # YYYY-MM-DD; changes when the text changes
+		},
+	}
 
 
 # ---------------------------------------------------------------------------
@@ -664,6 +873,7 @@ def get_my_requests(zalo_user_id, limit=100):
 	_guard("TIQN Vehicle Request")
 	if not zalo_user_id:
 		frappe.throw(_("zalo_user_id is required"))
+	zalo_identity.throw_if_blocked(zalo_user_id)
 	return _decorate_requests(frappe.get_all(
 		"TIQN Vehicle Request",
 		filters={"zalo_user_id": zalo_user_id},
@@ -694,6 +904,10 @@ def create_request(
 	notes=None,
 ):
 	_guard("TIQN Vehicle Request", "create")
+	zalo_identity.throw_if_blocked(zalo_user_id)
+	employee_name, employee_id_display = _fill_employee_from_role_map(
+		zalo_user_id, employee_name, employee_id_display
+	)
 
 	doc = frappe.get_doc(
 		{
@@ -715,6 +929,25 @@ def create_request(
 
 	_notify_dispatch("request_created", {"request": doc.name})
 	return _serialise_request(doc)
+
+
+def _fill_employee_from_role_map(zalo_user_id, employee_name, employee_id_display):
+	"""Employee code / name from the caller's Role Map row (matched from the phone), ONLY
+	where the client sent nothing - a value the client sent is never replaced."""
+	if not zalo_user_id or ((employee_name or "").strip() and (employee_id_display or "").strip()):
+		return employee_name, employee_id_display
+	row = frappe.db.get_value(
+		"TIQN Zalo Role Map", {"zalo_user_id": str(zalo_user_id).strip()}, ["employee", "full_name", "phone"], as_dict=True
+	)
+	if row and zalo_identity.is_demo(row):
+		# Zalo reviewer: the sample employee, same as get_user_by_zalo_id shows them.
+		row.employee, row.full_name = zalo_identity.DEMO_EMPLOYEE_ID, zalo_identity.DEMO_EMPLOYEE_NAME
+	if row and row.employee:
+		if not (employee_id_display or "").strip():
+			employee_id_display = row.employee
+		if not (employee_name or "").strip():
+			employee_name = row.full_name or frappe.db.get_value("Employee", row.employee, "employee_name")
+	return employee_name, employee_id_display
 
 
 @frappe.whitelist(methods=["POST", "PUT"])
@@ -1019,6 +1252,8 @@ def get_fixed_templates_for_driver(driver_name, trip_date=None):
 		order_by="trip_number asc, depart_time asc",
 		limit_page_length=0,
 	)
+	# Off-week of a rotation: this vehicle's turn is next week, so its driver does not see it.
+	templates = [t for t in templates if is_due_week(t, on_date)]
 	if not templates:
 		return []
 
@@ -1102,6 +1337,14 @@ def create_trip_from_template(template_name, trip_date=None):
 		frappe.throw(_("Template {0} is not active").format(template_name))
 
 	on_date = getdate(trip_date) if trip_date else getdate(nowdate())
+	if not is_due_week(template, on_date):
+		# A swap for one week (vehicle in the garage) is the dispatcher changing the
+		# vehicle on the trip that was created, not the off-week driver starting it.
+		frappe.throw(
+			_("Schedule {0} runs every {1} weeks and this week is not its turn").format(
+				template.schedule_name or template.name, template.repeat_every_weeks
+			)
+		)
 
 	existing = frappe.get_all(
 		"TIQN Vehicle Trip",
@@ -1675,23 +1918,36 @@ def get_drivers():
 
 
 def get_dispatcher_zalo_id():
-	"""The dispatcher's OA-scoped Zalo id, or None.
+	"""The OA-scoped Zalo id of the dispatcher to chat with, or None. See get_dispatcher."""
+	return get_dispatcher()[0]
 
-	🔴 Returns `id_by_oa`, NOT `zalo_user_id`. This used to return `zalo_user_id`,
-	which was wrong: that id is APP-scoped and openChat() cannot use it. It looks
-	like a valid id and it is a valid id - just not for opening a chat, so the
-	failure is a chat that never opens with nothing to explain why.
 
-	No fallback to `zalo_user_id` on purpose. A missing chat button is honest; a
-	button that silently does nothing is a bug report nobody can reproduce. Empty
-	until the Mini App is verified by the OA, or the dispatcher follows the linked OA.
+def get_dispatcher():
+	"""(id_by_oa, display_name) of the dispatcher "Chat với điều hành" opens, or (None, None).
+
+	18/11/2026 (user chose option 2): the row ticked Primary Dispatcher. If that one cannot
+	take a chat (no id_by_oa, disabled, or blocked by Vehicle Management Settings) fall back
+	to the most recently changed dispatcher that can - a chat that reaches some dispatcher
+	beats no button at all. Disabled / blocked rows were not filtered before 18/11.
+
+	🔴 Returns `id_by_oa`, NOT `zalo_user_id`. That id is APP-scoped and openChat() cannot
+	use it. It looks like a valid id and it is a valid id - just not for opening a chat, so
+	the failure is a chat that never opens with nothing to explain why.
+
+	No fallback to `zalo_user_id` on purpose. A missing chat button is honest; a button that
+	silently does nothing is a bug report nobody can reproduce. Empty until the Mini App is
+	verified by the OA, or the dispatcher follows the linked OA.
 	"""
-	return frappe.db.get_value(
+	rows = frappe.get_all(
 		"TIQN Zalo Role Map",
-		{"role": "dispatcher", "id_by_oa": ("is", "set")},
-		"id_by_oa",
-		order_by="modified desc",
+		filters={"role": "dispatcher", "disabled": 0, "id_by_oa": ("is", "set")},
+		fields=["id_by_oa", "display_name", "zalo_name", "full_name", "phone", "employee"],
+		order_by="is_primary_dispatcher desc, modified desc",
 	)
+	for r in rows:
+		if not zalo_identity.access_decision("dispatcher", r.phone, r.employee)[0]:
+			return r.id_by_oa, r.display_name or r.full_name or r.zalo_name
+	return None, None
 
 
 # Chỉ còn `requester`: đó là khoá `zalo_user_id` nằm trên bản ghi YÊU CẦU, để biết ai đã
@@ -2006,6 +2262,9 @@ def create_scheduled_trips(trip_date=None, force_all=False):
 		if allowed and weekday not in allowed:
 			not_due.append(schedule.name)
 			continue
+		if not is_due_week(schedule, on_date):  # week rotation: another vehicle's week
+			not_due.append(schedule.name)
+			continue
 
 		# A trip appears SCHEDULE_LEAD_MINUTES before it leaves, not at dawn for the
 		# whole day.
@@ -2035,6 +2294,13 @@ def create_scheduled_trips(trip_date=None, force_all=False):
 				"depart_time": schedule.depart_time,
 				"trip_type": "fixed",
 			},
+		) or frappe.db.exists(
+			# 🔴 Also by schedule (18/11/2026): the dispatcher swaps the vehicle on a created
+			# trip (Bus 1 in the garage -> Bus 2 takes the Tịnh Khê run). The 5-minute ticks
+			# keep coming for 15 minutes; matched on the vehicle alone, the next tick saw no
+			# Bus 1 trip and created the same run a second time.
+			"TIQN Vehicle Trip",
+			{"template_id": schedule.name, "trip_date": on_date},
 		)
 		if existing:
 			skipped.append(schedule.name)

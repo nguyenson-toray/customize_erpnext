@@ -1,0 +1,125 @@
+{
+ "actions": [],
+ "creation": "2026-11-17 16:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "tab_access",
+  "access_section",
+  "block_inactive_employees",
+  "block_unmatched",
+  "allow_unmatched_requests",
+  "blocked_message",
+  "column_break_access",
+  "reviewer_phones",
+  "tab_legal",
+  "legal_section",
+  "legal_version",
+  "privacy_policy",
+  "terms_of_use"
+ ],
+ "fields": [
+  {
+   "fieldname": "tab_access",
+   "fieldtype": "Tab Break",
+   "label": "Access"
+  },
+  {
+   "description": "Who may use the vehicle Mini App. Decided on every call from the employee's current status, so nobody has to unlock a person who rejoins. Drivers and Reviewer Phones are never blocked.",
+   "fieldname": "access_section",
+   "fieldtype": "Section Break",
+   "label": "Block"
+  },
+  {
+   "default": "0",
+   "description": "A Zalo account whose phone matches an employee who is not Active (Left, Inactive, Suspended) cannot use the app. Applies to requesters and dispatchers, also to an employee picked by hand on the Zalo Role Map.",
+   "fieldname": "block_inactive_employees",
+   "fieldtype": "Check",
+   "label": "Block Employees Who Are Not Active"
+  },
+  {
+   "default": "0",
+   "description": "Also block accounts that match no employee (no phone yet, or a phone that is no employee's). Leave unticked until the Mini App asks every user for the phone number.",
+   "fieldname": "block_unmatched",
+   "fieldtype": "Check",
+   "label": "Block Accounts Without an Employee"
+  },
+  {
+   "default": "1",
+   "description": "Sent to the Mini App only (allow_unmatched_requests in get_user_by_zalo_id / sync_zalo_profile / get_config). Unticked: the Mini App hides its request button for an account whose employee is empty. The server itself does not refuse requests. Zalo reviewer phones always get the sample employee, so they keep the button.",
+   "fieldname": "allow_unmatched_requests",
+   "fieldtype": "Check",
+   "label": "Allow Requests Without an Employee"
+  },
+  {
+   "default": "Tài khoản không còn hiệu lực. Vui lòng liên hệ phòng HR.",
+   "description": "Shown by the Mini App to a blocked user (sync_zalo_profile) and returned as the error of create_request / get_my_requests.",
+   "fieldname": "blocked_message",
+   "fieldtype": "Small Text",
+   "label": "Message When Blocked"
+  },
+  {
+   "fieldname": "column_break_access",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Phones of the Zalo app review team, one per line (or separated by commas). Never blocked, and never matched to a real employee: the Mini App shows them the sample employee DEMO-0001 \"Nguyễn Văn Mẫu\" (nothing is stored). Matched on the last 9 digits, so 0831111111 and +84831111111 are the same number.",
+   "fieldname": "reviewer_phones",
+   "fieldtype": "Small Text",
+   "label": "Reviewer Phones"
+  },
+  {
+   "fieldname": "tab_legal",
+   "fieldtype": "Tab Break",
+   "label": "Legal"
+  },
+  {
+   "description": "Published without login at /vehicle-policy and /vehicle-terms (the Mini App gets the links from get_config)",
+   "fieldname": "legal_section",
+   "fieldtype": "Section Break",
+   "label": "Legal"
+  },
+  {
+   "fieldname": "legal_version",
+   "fieldtype": "Date",
+   "label": "Legal Version Date"
+  },
+  {
+   "fieldname": "privacy_policy",
+   "fieldtype": "Text Editor",
+   "label": "Privacy Policy"
+  },
+  {
+   "fieldname": "terms_of_use",
+   "fieldtype": "Text Editor",
+   "label": "Terms of Use"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-11-18 15:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Vehicle Management",
+ "name": "Vehicle Management Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "role": "Vehicle Manager",
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

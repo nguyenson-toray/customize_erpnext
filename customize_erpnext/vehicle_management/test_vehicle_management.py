@@ -1266,7 +1266,9 @@ check("update_zalo_id_by_oa ghi được",
       vm.update_zalo_id_by_oa("zalo-dispatcher-test", " 4295057266797901281 ")["id_by_oa"], "4295057266797901281")
 check("ghi thật xuống DB",
       frappe.db.get_value("TIQN Zalo Role Map", disp.name, "id_by_oa"), "4295057266797901281")
-# Bản ghi vừa ghi id_by_oa là mới nhất theo `modified` nên nó phải thắng.
+# Bản ghi vừa ghi id_by_oa là mới nhất theo `modified` - nhưng từ 18/11 người tick Primary
+# Dispatcher thắng trước, mà site thật có thể đã tick một người. Bỏ tick tạm (rollback cuối test).
+frappe.db.sql("UPDATE `tabTIQN Zalo Role Map` SET is_primary_dispatcher = 0")
 check("có id_by_oa rồi -> dispatcher_zalo_id trả ID CỦA OA",
       vm.get_dispatcher_zalo_id(), "4295057266797901281")
 check("và KHÁC zalo_user_id", vm.get_dispatcher_zalo_id() == disp.zalo_user_id, False)
@@ -1342,8 +1344,9 @@ throws("create_trip cũng từ chối trạng thái cuối",
 print("\n=== rate limit trên 3 endpoint đáng bị lạm dụng ===")
 _limited = frappe.rate_limiter  # module, để đọc lại decorator đã gắn
 # verify_driver_login đã xoá cùng RATE_LOGIN (23/09) - còn hai endpoint.
-for fn, want in ((vm.decode_phone_token, vm.RATE_PHONE_DECODE),
-                 (vm.download_trip_report_excel, vm.RATE_EXCEL)):
+# decode_phone_token / sync_zalo_profile: đếm theo TÀI KHOẢN ZALO (_rate_limit_zalo, 18/11),
+# không theo IP - test ở test_zalo_role_map_identity.py.
+for fn, want in ((vm.download_trip_report_excel, vm.RATE_EXCEL),):
 	# Decorator bọc hàm nên hàm gốc nằm ở __wrapped__; có nó nghĩa là đã gắn.
 	check(f"{fn.__name__} có rate limit", hasattr(fn, "__wrapped__"), True)
 	check(f"{fn.__name__} có hạn mức > 0", want > 0, True)
@@ -1354,9 +1357,7 @@ for fn, want in ((vm.decode_phone_token, vm.RATE_PHONE_DECODE),
 # Chốt lại để không ai "bật rate limit" bằng cách đó.
 check("KHÔNG dùng site_config rate_limit toàn site",
       frappe.conf.get("rate_limit"), None)
-# Hạn mức phải rộng tay: Mini App chạy trong webview điện thoại, cả một cell 4G có
-# thể ra cùng MỘT địa chỉ NAT của nhà mạng.
-check("hạn mức decode SĐT đủ rộng", vm.RATE_PHONE_DECODE >= 30, True)
+check("hạn mức Zalo theo tài khoản > 0", vm.RATE_ZALO_PER_USER > 0, True)
 
 
 print("\n=== nội dung yêu cầu phải ĐÓNG BĂNG ở controller, không chỉ ở endpoint ===")
@@ -1597,6 +1598,91 @@ check("payload chuyến KHÔNG còn khoá stops", "stops" in vm.get_trip(t["name
 check("create_trip bỏ qua tham số stops cũ, không lỗi",
       bool(vm.create_trip(vehicle=vehicle.name, trip_date=TODAY,
                           from_location="A", to_location="B")["name"]), True)
+
+
+print("\n=== lịch cố định luân phiên theo tuần (18/11/2026) ===")
+from customize_erpnext.vehicle_management.doctype.tiqn_fixed_trip_schedule.tiqn_fixed_trip_schedule import (  # noqa: E402
+	is_due_week, week_monday,
+)
+
+def _rot(every, start):
+	return frappe._dict(repeat_every_weeks=every, rotation_start_date=start)
+
+check("week_monday: thứ Tư 18/11/2026 -> thứ Hai 16/11", str(week_monday("2026-11-18")), "2026-11-16")
+check("repeat 1 = tuần nào cũng chạy", is_due_week(_rot(1, None), "2026-12-01"), True)
+check("repeat 0/trống = như 1 (6 lịch cũ)", is_due_week(_rot(0, None), "2026-12-01"), True)
+bus1, bus2 = _rot(2, "2026-11-16"), _rot(2, "2026-11-23")
+check("Bus 1 tuần mốc (thứ Bảy 21/11)", is_due_week(bus1, "2026-11-21"), True)
+check("Bus 2 nghỉ tuần mốc của Bus 1", is_due_week(bus2, "2026-11-21"), False)
+check("Bus 2 chạy tuần sau (thứ Hai 23/11)", is_due_week(bus2, "2026-11-23"), True)
+check("Bus 1 nghỉ tuần sau (Chủ nhật 29/11)", is_due_week(bus1, "2026-11-29"), False)
+check("Bus 1 lại chạy sau 2 tuần (30/11)", is_due_week(bus1, "2026-11-30"), True)
+check("ngày TRƯỚC tuần mốc vẫn đúng lượt (09/11 = Bus 2)", (is_due_week(bus1, "2026-11-09"), is_due_week(bus2, "2026-11-09")), (False, True))
+check("ngày TRƯỚC tuần mốc vẫn đúng lượt (02/11 = Bus 1)", (is_due_week(bus1, "2026-11-02"), is_due_week(bus2, "2026-11-02")), (True, False))
+# 🔴 Bẫy tuần ISO: 28/12/2026 là tuần 53, 04/01/2027 là tuần 1 - đều lẻ. Đếm ngày thực:
+# 28/12 = 6 tuần sau 16/11 -> Bus 1; 04/01 = 7 tuần -> Bus 2.
+wk53, wk1 = "2026-12-28", "2027-01-04"
+check("qua năm: tuần ISO 53 và tuần 1 khác lượt",
+      (is_due_week(bus1, wk53), is_due_week(bus1, wk1)), (True, False))
+check("qua năm: tuần 1/2027 là lượt Bus 2", (is_due_week(bus2, wk53), is_due_week(bus2, wk1)), (False, True))
+check("luân phiên 3 xe", [is_due_week(_rot(3, "2026-11-16"), add_days("2026-11-16", 7 * i)) for i in range(4)],
+      [True, False, False, True])
+
+rot_base = week_monday(add_days(TODAY, 28))
+rot_a = frappe.get_doc({
+	"doctype": "TIQN Fixed Trip Schedule", "schedule_name": "TEST Tịnh Khê A",
+	"vehicle": vehicle.name, "depart_time": "09:00:00", "from_location": "TEST Toray",
+	"to_location": "TEST Tịnh Khê", "trip_number": 3, "is_active": 1, "days_of_week": "",
+	"repeat_every_weeks": 2, "rotation_start_date": add_days(rot_base, 2),  # thứ Tư
+}).insert()
+check("mốc giữa tuần được lưu thành thứ Hai", getdate(rot_a.rotation_start_date), rot_base)
+rot_b = frappe.get_doc({
+	"doctype": "TIQN Fixed Trip Schedule", "schedule_name": "TEST Tịnh Khê B",
+	"vehicle": vehicle.name, "depart_time": "09:30:00", "from_location": "TEST Toray",
+	"to_location": "TEST Tịnh Khê", "trip_number": 4, "is_active": 1, "days_of_week": "",
+	"repeat_every_weeks": 2, "rotation_start_date": add_days(rot_base, 7),
+}).insert()
+throws("repeat 2 mà thiếu tuần bắt đầu -> lỗi", frappe.get_doc({
+	"doctype": "TIQN Fixed Trip Schedule", "schedule_name": "TEST thiếu mốc",
+	"vehicle": vehicle.name, "depart_time": "09:00:00", "from_location": "X", "to_location": "Y",
+	"repeat_every_weeks": 2,
+}).insert)
+neg = frappe.get_doc({
+	"doctype": "TIQN Fixed Trip Schedule", "schedule_name": "TEST repeat 0",
+	"vehicle": vehicle.name, "depart_time": "11:00:00", "from_location": "X", "to_location": "Y",
+	"repeat_every_weeks": 0, "is_active": 0,
+}).insert()
+check("repeat 0 -> lưu thành 1", neg.repeat_every_weeks, 1)
+
+day_a = add_days(rot_base, 1)  # thứ Ba tuần của A
+run_a = vm.create_scheduled_trips(trip_date=day_a, force_all=True)
+check("cron tuần A: tạo lịch A", rot_a.name in [vm.get_trip(t)["template_id"] for t in run_a["created"]], True)
+check("cron tuần A: lịch B là not_due", rot_b.name in run_a["not_due"], True)
+run_b = vm.create_scheduled_trips(trip_date=add_days(day_a, 7), force_all=True)
+check("cron tuần B: lịch A là not_due", rot_a.name in run_b["not_due"], True)
+check("cron tuần B: tạo lịch B", rot_b.name in [vm.get_trip(t)["template_id"] for t in run_b["created"]], True)
+
+seen = [t["name"] for t in vm.get_fixed_templates_for_driver(driver.name, trip_date=day_a)]
+check("tài xế thấy lịch A tuần A", rot_a.name in seen, True)
+check("tài xế KHÔNG thấy lịch B tuần A", rot_b.name in seen, False)
+tpl_a = [t for t in vm.get_fixed_templates_for_driver(driver.name, trip_date=day_a) if t["name"] == rot_a.name][0]
+check("payload lịch có key repeat_every_weeks", tpl_a["repeat_every_weeks"], 2)
+check("payload lịch có key rotation_start_date", getdate(tpl_a["rotation_start_date"]), rot_base)
+throws("create_trip_from_template từ chối lịch B tuần A", vm.create_trip_from_template, rot_b.name, day_a)
+check("create_trip_from_template lịch A tuần A = chuyến cron đã tạo (idempotent)",
+      vm.create_trip_from_template(rot_a.name, day_a)["template_id"], rot_a.name)
+
+# Điều phối đổi xe trên chuyến cron vừa tạo (xe đi sửa): tick cron kế tiếp KHÔNG được tạo lại.
+other_vehicle = frappe.get_doc({
+	"doctype": "TIQN Vehicle", "vehicle_name": "TEST Vehicle 2", "license_plate": "99Z-999.98",
+	"vehicle_type": "MPV", "capacity": 7, "status": "available",
+}).insert()
+swapped = [t for t in run_a["created"] if vm.get_trip(t)["template_id"] == rot_a.name][0]
+frappe.db.set_value("TIQN Vehicle Trip", swapped, "vehicle", other_vehicle.name)
+rerun = vm.create_scheduled_trips(trip_date=day_a, force_all=True)
+check("đổi xe xong, cron chạy lại không tạo chuyến trùng", rot_a.name in rerun["skipped"], True)
+check("vẫn đúng 1 chuyến của lịch A ngày đó",
+      frappe.db.count("TIQN Vehicle Trip", {"template_id": rot_a.name, "trip_date": day_a}), 1)
 
 
 frappe.db.commit = _REAL_COMMIT

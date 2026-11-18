@@ -26,3 +26,7 @@ customize_erpnext.patches.backfill_maternity_young_child_to
 # Shirt/Cap differ from the rule result today are ticked (nothing changes for them),
 # the others follow the rules. Idempotent.
 customize_erpnext.patches.uniform_manual_override_from_assignments
+# post_model_sync: TIQN Zalo Role Map — employee matched from the phone; existing hand-picked
+# employees become Manual; Vehicle Management Settings gets the 3 Zalo reviewer phones.
+# Blocking stays off. Idempotent.
+customize_erpnext.patches.vehicle_role_map_identity

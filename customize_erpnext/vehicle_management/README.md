@@ -1643,7 +1643,7 @@ khi cả công ty cộng lại tiêu hết N giây xử lý thì **mọi ngườ
 hành đang dùng Desk. Sai công cụ hoàn toàn.
 
 Đúng công cụ là decorator `@rate_limit(...)` — theo IP, theo từng endpoint. Đã gắn cho 3 chỗ
-đáng bị lạm dụng: `verify_driver_login` (30/giờ/IP), `decode_phone_token` (60/giờ/IP),
+đáng bị lạm dụng: `verify_driver_login` (30/giờ/IP), `decode_phone_token` (⚠ từ 18/11: 30/giờ/**tài khoản Zalo**, xem mục 39),
 `download_trip_report_excel` (20/giờ/IP — mỗi lần gọi ghi một file xuống đĩa).
 
 ⚠ Hạn mức rộng tay có lý do: Mini App chạy trong webview điện thoại, **cả một cell 4G có thể
@@ -2057,3 +2057,137 @@ UPDATE `tabTIQN Vehicle` SET status='not_available' WHERE status IN ('maintenanc
 ```
 
 `vi.csv`: hai dòng `maintenance` / `broken` gộp thành `not_available,Không sẵn sàng`.
+
+## 39. Hồ sơ Zalo + gán nhân viên + chặn NV đã nghỉ (17–18/11/2026)
+
+Copy tinh thần từ Employee Portal (`TIQN Portal Account`). Code dùng chung ở
+`vehicle_management/zalo_identity.py`; hợp đồng ở API_CONTRACT mục "Hồ sơ Zalo + nhân viên".
+Plan: `.claude/plans/zalo_role_map_profile_employee_match.md`. Test:
+`vehicle_management/test_zalo_role_map_identity.py` (chạy kiểu exec + rollback, xem đầu file).
+
+### 🔴 Ràng buộc: không làm hỏng Mini App đang chạy
+
+Chỉ THÊM. `phone` giữ dạng `"+84-xxxxxxxxx"`, `decode_phone_token` giữ đúng 4 key,
+`employee_id` giữ nguyên, người bị chặn nhận `null` ở `get_user_by_zalo_id` như disabled.
+
+### `display_name` ≠ `zalo_name`
+
+`display_name` là tên tài xế in trên MỌI chuyến, quản lý gõ tay ("Mr. Lương"). Tên Zalo chỉ điền
+vào đó khi đang trống; luôn lưu riêng ở `zalo_name`.
+
+### `employee_source`: Manual không bao giờ bị khớp lại
+
+- `Phone` = server khớp từ SĐT (`cell_number` trước, rồi `custom_cell_phone_zalo`, NV mới nhất
+  thắng — `employee_portal.utils.find_employees_by_phone`, so 9 số cuối).
+- `Manual` = quản lý chọn trên form. Dòng có employee mà source trống (dữ liệu trước 17/11) cũng
+  coi là Manual — patch `vehicle_role_map_identity` đã đánh dấu 3 dòng như vậy.
+- SĐT đổi → chỉ dòng `Phone` được khớp lại. Nút **Match Employees** trên list chạy thử trước,
+  hiện bảng thay đổi, xác nhận mới ghi.
+
+### Chặn đọc LIVE từ `Employee.status`, cột trong Role Map chỉ để xem
+
+`access_decision()` đọc `Employee.status` ở mỗi lời gọi ⇒ đi làm lại là vào được ngay.
+`employee_status` / `access` lưu trong Role Map chỉ phục vụ list view; hook
+`Employee.on_update` làm mới chúng (bọc try, không bao giờ làm hỏng việc lưu Employee).
+⚠ `Employee.status` có dòng `"Left "` (dấu cách cuối) → luôn `strip()`.
+
+Miễn chặn: `role = driver` (người của đơn vị cho thuê xe, không có trong HR) và SĐT trong
+`Vehicle Management Settings.reviewer_phones` (reviewer Zalo duyệt MỖI bản phát hành). Dispatcher
+KHÔNG được miễn. Người chưa khớp NV chưa bị chặn (`block_unmatched`, giai đoạn 2).
+
+### `last_login` từ một lời gọi GET
+
+App hiện tại "đăng nhập" bằng `get_user_by_zalo_id` — GET, mà GET bị `sync_database()` rollback.
+Nên ghi qua `frappe.enqueue(... touch_login, queue="short")`, chặn 10 phút/người bằng
+`frappe.cache`. `sync_zalo_profile` (POST) ghi thẳng.
+
+### Ghi bằng `db.set_value`, không `save()`
+
+Như `decode_phone_token` xưa nay: `save()` chạy lại validate không liên quan — một `id_by_oa`
+xấu cũ (mục 32) không được chặn việc lưu SĐT.
+
+### Settings là Single riêng, độc lập Employee Portal
+
+`Vehicle Management Settings`: cờ chặn, câu thông báo, reviewer phones, tab Legal. Lưu Settings →
+tính lại cột `access` mọi dòng. Secret Zalo vẫn ở `site_config.json`, KHÔNG ở DocType.
+Trang `/vehicle-policy`, `/vehicle-terms` dùng chung template `templates/portal_legal.html`
+với Portal (công khai, không đăng nhập); tên công ty mượn `company_display_name` của Portal.
+
+### Deploy 18/11 KHÔNG qua `bench migrate`
+
+`migrate` sẽ nạp luôn fixture / print format chưa commit của việc khác ⇒ nạp riêng: `reload_doc`
+2 DocType, import sidebar, chạy patch, ghi Patch Log. Lần migrate sau patch không chạy lại.
+
+### Rate limit Zalo theo TÀI KHOẢN, không theo IP (18/11)
+
+User: "phải tính theo user", "đừng đụng tới IP". Cả nhà máy trên một wifi (hoặc CGNAT nhà mạng) là
+MỘT IP, mà `sync_zalo_profile` chạy mỗi lần mở app ⇒ `@rate_limit` mặc định (theo IP) sẽ khoá cả công
+ty. `_rate_limit_zalo()` đếm `RATE_ZALO_PER_USER` (30/giờ) theo `zalo_user_id`, riêng từng endpoint,
+ném `RateLimitExceededError` (429) như decorator gốc. `sync_zalo_profile` bắt buộc `zalo_user_id`;
+`decode_phone_token` không có id thì không đếm (token Zalo dùng 1 lần, sống 2 phút).
+`download_trip_report_excel` vẫn theo IP như cũ (không thuộc việc này).
+
+### Nhiều dispatcher → một Primary Dispatcher cho nút chat (18/11)
+
+User chọn "một người chính" thay vì trả danh sách. Check `is_primary_dispatcher` (chỉ hiện khi role
+= dispatcher; đổi role thì tự bỏ). `on_update` bỏ tick mọi dòng khác ⇒ luôn ≤ 1 người.
+`get_dispatcher()` lấy theo thứ tự: primary rồi `modified desc`, bỏ dòng disabled / không có
+`id_by_oa` / bị chặn. Trả `dispatcher_zalo_id` + `dispatcher_name` trong payload user (mọi role).
+Trước 18/11 `get_dispatcher_zalo_id()` là code chết: endpoint duy nhất gọi nó (`verify_driver_login`)
+đã xoá 23/09, và nó không lọc dòng disabled.
+
+### Reviewer Zalo = nhân viên mẫu, KHÔNG tạo Employee (18/11)
+
+User: reviewer phải có dữ liệu nhân viên để test. Không tạo Employee giả (lẫn vào headcount, chấm
+công, lương). Như Portal (`employee_portal/demo.py`): `DEMO-0001` "Nguyễn Văn Mẫu" chỉ có trong
+payload (`_user_payload`) và `create_request`; Role Map lưu `employee` trống, `employee_status = Demo`.
+`resolve_employee`: SĐT reviewer KHÔNG BAO GIỜ khớp NV thật — kể cả số đã khớp từ trước rồi mới
+thêm vào Reviewer Phones (lưu Settings là rớt NV tự khớp); chỉ gán tay (Manual) mới giữ.
+⚠ Bẫy đã vấp khi viết: trong `resolve_employee`, `row` còn giữ employee CŨ → đừng gọi
+`is_demo(row)` ở đó, gọi `is_reviewer_phone()`.
+
+### `allow_unmatched_requests` — CHỈ là dữ liệu cho Mini App (18/11)
+
+User: "chỉ cần trả data cho mini app, mini app sẽ quyết định để ẩn nút request". Check trong Settings
+(mặc định 1) → key `allow_unmatched_requests` trong payload user + `get_config`. Server KHÔNG chặn
+`create_request` theo cờ này (bản đầu có chặn, đã gỡ theo yêu cầu).
+🔴 Thêm Check có `default: 1` vào Single ĐÃ TỒN TẠI: `reload_doc` KHÔNG ghi giá trị mặc định vào
+`tabSingles` → đọc ra 0. Phải `set_single_value(..., 1)` tay (đã làm 18/11).
+
+## 40. Lịch cố định luân phiên theo tuần (18/11/2026)
+
+User: ngoài chuyến sáng/chiều cố định của từng xe, Bus 1 và Bus 2 **luân phiên theo tuần** chạy
+Công ty → Tịnh Khê → Công ty (09:00, về 16:00; tuần 16–22/11 là lượt Bus 1; tuần tính từ thứ Hai).
+
+- `TIQN Fixed Trip Schedule` thêm `repeat_every_weeks` (Int, mặc định 1) + `rotation_start_date`
+  (Date, bắt buộc khi > 1, validate tự đưa về thứ Hai). Mỗi xe một lịch, tuần bắt đầu lệch nhau
+  1 tuần. 3 xe luân phiên = lặp 3, ba tuần bắt đầu liền nhau. Đổi lượt = sửa tuần bắt đầu.
+- `is_due_week()` (controller) dùng ở `create_scheduled_trips`, `get_fixed_templates_for_driver`
+  (ẩn lịch tuần nghỉ), `create_trip_from_template` (từ chối tuần nghỉ).
+- 🔴 Đếm theo ngày thực từ thứ Hai của tuần bắt đầu, **không** theo tuần ISO chẵn/lẻ: 2026 có 53
+  tuần ISO, tuần 53 (28/12) và tuần 1/2027 (04/01) đều lẻ → chẵn/lẻ cho cùng một xe chạy 2 tuần
+  liền và đảo lượt mãi về sau. Test có assert riêng cho mốc này.
+- Không đổi khoá chống trùng (vehicle, trip_date, depart_time, fixed): 09:00 không đụng 06:30/17:15.
+  ⚠ Nếu sau này lịch luân phiên trùng giờ với lịch khác CÙNG xe thì cron bỏ qua im lặng.
+- Giờ về 16:00 chỉ nằm trong tên chuyến (chuyến không có field giờ về). Điểm đến = Tịnh Khê vì
+  validate chặn điểm đi = điểm đến.
+- Deploy không migrate: `reload_doc(force)` + `UPDATE repeat_every_weeks = 1` cho 6 dòng cũ (code
+  cũng coi 0 = 1). FST-007/008 tạo ở trạng thái **tắt** cho tới khi restart (worker cũ không biết
+  luân phiên → sẽ tạo chuyến cho cả hai xe).
+
+- **Dữ liệu demo `seed_month.py`** theo đúng luật của cron (`days_of_week` + `is_due_week`) — trước
+  đó nó tạo MỌI lịch đang bật trừ Chủ nhật, nên bật FST-007/008 sẽ cho cả 2 bus chạy Tịnh Khê mỗi
+  ngày. `AWAY_RUNS = {"Tịnh Khê": ("16:00:00", (35, 50))}` (chỉ trong seed): xe vắng 09:00–16:00,
+  chuyến đột xuất rơi vào khung đó dời ra sau 16:00; checkout ~16:00, 35–50 km; hôm nay đang giữa
+  khung → `in_progress`. Kèm sửa bug cũ: `_fixed_status` so `str(timedelta)` ("6:30:00") với
+  "12:00:00" → chuyến sáng hôm nay luôn ra "scheduled". `seed_test_data.py` (dữ liệu tĩnh tháng 9)
+  không đụng.
+  ⚠ `seed_month.execute()` mặc định `purge=True` = XOÁ MỌI chuyến/yêu cầu — không chạy trên dữ liệu
+  thật; thử thì `purge=False` + vô hiệu `frappe.db.commit` + rollback.
+- **Rà soát 18/11 — 2 bug đã sửa:**
+  1. Cron chống trùng chỉ theo (xe, ngày, giờ, fixed): điều phối đổi xe trên chuyến vừa tạo (cách
+     xử lý "xe đi sửa" ở trên) trong 15 phút trước giờ chạy → tick 5 phút kế tiếp tạo LẠI chuyến cho
+     xe cũ. Giờ chống trùng thêm theo (`template_id`, ngày). Test "đổi xe xong, cron chạy lại".
+  2. `_rate_limit_zalo` dùng GET → SETEX nếu thiếu → INCR: key hết hạn giữa GET và INCR thì INCR tạo
+     lại key KHÔNG có TTL → tài khoản đó bị 429 vĩnh viễn khi chạm 30. Giờ INCR trước, rồi EXPIRE khi
+     count = 1 hoặc key mất TTL. Test "counter without TTL gets one back".
