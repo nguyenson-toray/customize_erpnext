@@ -300,9 +300,6 @@ Nhân viên bị báo "chưa tìm thấy hồ sơ" sẽ nhập **mã NV + họ t
 - App chỉ nhận yêu cầu khi **mã NV và họ tên khớp** hồ sơ (không phân biệt dấu, hoa/thường). Vì vậy ô **Khớp tên**
   gần như luôn được tick, nhưng **vẫn phải gọi lại SĐT Zalo**, vì mã và tên của đồng nghiệp ai cũng có thể biết.
 - **Mã yêu cầu chính là SĐT Zalo** của người gửi, nên có thể tìm theo SĐT ở danh sách.
-- Cài đặt *Chat với C&B sau khi gửi yêu cầu liên kết* bật (mục 8): nhân viên gửi xong, app mở chat Zalo với C&B kèm
-  **link yêu cầu**. Bấm link trên Zalo PC là mở yêu cầu trên ERP (phải đăng nhập ERP). Tin nhắn do nhân viên tự gửi
-  và sửa được, nên **vẫn gọi lại SĐT Zalo** trước khi duyệt; chỉ bấm link bắt đầu bằng `https://erp.tiqn.com.vn:8888/`.
 - Phiếu hiện **tên và ảnh đại diện Zalo** của người gửi (lấy thẳng từ Zalo) để đối chiếu thêm. Trống nếu người đó chưa
   cho app xem hồ sơ Zalo.
 - Nhân viên gõ nhầm mã sang người khác thì C&B **sửa ô Nhân viên** ngay trên yêu cầu (chỉ khi còn *Chờ duyệt*) → Lưu,
@@ -334,9 +331,13 @@ Thường **không cần sửa**. Các mục C&B hay dùng:
 | Tính năng Mini App | **Ngày trả lương trong tháng** | Mặc định 5 |
 | | **Gom người nghỉ vào mẫu tháng từ ngày** | 0 = tắt. Ví dụ 20: người nghỉ từ ngày 20 đến 25 của kỳ được tính chung đợt lương tháng (mục 3.3) |
 | | **Mặc định hiện dòng 0đ** | Tick = khi mở phiếu, app hiện cả khoản 0đ như phiếu giấy; bỏ tick = ẩn khoản 0đ. Nhân viên vẫn bấm "Ẩn khoản 0đ" để đổi. Có hiệu lực từ bản Mini App cập nhật sau (bản hiện tại luôn hiện đủ) |
-| Zalo OA & Chat | **ID chat C&B (ID by OA)** + tên | Nút "Chat với C&B" trên app mở chat Zalo với người này. Lấy ID ở *Tài khoản Zalo* của người đó (sau khi họ mở app) |
-| | **Chat với C&B sau khi gửi yêu cầu liên kết** | Tick = nhân viên gửi *Yêu cầu liên kết* xong, app mở chat Zalo với người C&B ở trên, tin nhắn soạn sẵn có tên, mã NV và link yêu cầu trên ERP (mục 7.1). Bỏ tick khi bị nhắn quá nhiều |
+| Zalo OA & Chat | **Chữ trên nút chat** | Mặc định "Chat với nhân viên phụ trách công lương". Để trống = app dùng chữ có sẵn. Có hiệu lực từ bản Mini App cập nhật sau |
+| | **Lời chào soạn sẵn** | Khi nhân viên bấm chat, ô tin nhắn có sẵn câu này (họ vẫn sửa được trước khi gửi). Mặc định "Xin chào!, Tôi là [Họ tên] - [Mã nhân viên] - [Nhóm]": ERP thay `[Họ tên]`, `[Mã nhân viên]`, `[Nhóm]` bằng thông tin của người bấm. Người không có nhóm thì bỏ luôn "- [Nhóm]". Chỉ dùng được 3 thẻ này. Để trống = không soạn sẵn. Có hiệu lực từ bản Mini App cập nhật sau |
+| | **Chat với OA** | Tick = nút chat trên app mở chat với OA của công ty. Bỏ tick = ẩn nút chat |
+| | **Lời giới thiệu OA** | Đoạn giới thiệu OA hiện ở chỗ mời quan tâm OA trên app (giữ xuống dòng, tối đa 1000 ký tự). Để trống = app dùng chữ có sẵn. Có hiệu lực từ bản Mini App cập nhật sau |
+| | **Nhắc quan tâm OA mỗi lần mở app** + **Chờ trước khi nhắc (giây)** | Tick = người chưa quan tâm OA thấy lời nhắc sau 10 giây (đổi được) mỗi lần mở app, tới khi quan tâm. Họ vẫn bấm "Để sau" và dùng app bình thường. Quan tâm OA xong thì ERP mới lấy được ID by OA của họ. Có hiệu lực từ bản Mini App cập nhật sau |
 | Access | Hạn chỉ xem sau nghỉ việc | Mặc định 30 ngày, tính từ ngày nghỉ việc (mục 3.5) |
+| | **Số tháng dữ liệu** | Mặc định 12: app chỉ hiện chấm công, tăng ca, nghỉ phép, giải trình, phiếu lương của 12 tháng gần nhất, tính cả tháng này (tháng 11 → từ tháng 12 năm trước). Trên ERP vẫn xem được hết. 0 = không giới hạn |
 | | **Zalo App Review** | Tick **Enable Review Mode**, điền SĐT reviewer Zalo đưa (mỗi dòng 1 số). Reviewer chỉ thấy **dữ liệu mẫu**: NV "Nguyễn Văn Mẫu", **3 phiếu lương mẫu** của 3 kỳ gần nhất (tự cập nhật theo tháng), thông báo mẫu — không bao giờ thấy dữ liệu thật. 🔴 Zalo **kiểm tra lại mỗi lần phát hành bản app mới**, nên **giữ bật** (không ảnh hưởng nhân viên). SĐT của nhân viên thật luôn vào bằng hồ sơ thật dù có trong danh sách |
 
 ### Tên từng khoản trên app

@@ -13,6 +13,7 @@ from frappe.utils import add_days, cint, flt, getdate, nowdate
 from customize_erpnext.api.employee_portal.core import (
 	PortalError,
 	ctx,
+	ensure_in_history,
 	feature_enabled,
 	fmt_date,
 	fmt_datetime,
@@ -23,6 +24,7 @@ from customize_erpnext.employee_portal import attendance_data as ad
 from customize_erpnext.employee_portal.requests_common import person, request_blocker, status_label
 from customize_erpnext.employee_portal.utils import (
 	expected_pay_date,
+	history_from_date,
 	period_bounds,
 	period_label,
 	period_of_date,
@@ -111,6 +113,7 @@ def _explanation_dates(employee, from_date, to_date):
 def get_attendance_calendar(month=None):
 	c = ctx()
 	start, end = _month(month)
+	ensure_in_history(start, "month")
 	today = getdate(nowdate())
 	holidays = ad.holidays_between(c.employee, start, end)
 	att = ad.attendance_rows(c.employee, start, end)
@@ -186,6 +189,7 @@ def get_attendance_day(date=None):
 		d = getdate(date)
 	except Exception:
 		raise PortalError("VALIDATION", _("Invalid date."), field="date")
+	ensure_in_history(d, "date")
 	today = getdate(nowdate())
 	a = ad.attendance_rows(c.employee, d, d).get(d)
 	holiday = ad.holidays_between(c.employee, d, d).get(d)
@@ -257,6 +261,7 @@ def get_attendance_day(date=None):
 def get_attendance_summary(period=None):
 	c = ctx()
 	period = _period(period)
+	ensure_in_history(period, "period")
 	s = ad.period_summary(c.employee, period)
 	pay_date = expected_pay_date(period)
 	pending_ot = sum(1 for r in ad.overtime_registrations(c.employee, s["from_date"], s["to_date"]) if r["status"] == "PENDING")
@@ -284,6 +289,7 @@ def get_attendance_summary(period=None):
 def get_overtime(period=None):
 	c = ctx()
 	period = _period(period)
+	ensure_in_history(period, "period")
 	from_date, to_date = period_bounds(period)
 	rows = ad.overtime_registrations(c.employee, from_date, to_date)
 	summary = ad.period_summary(c.employee, period)
@@ -320,7 +326,8 @@ def explanation_status(r):
 def explanation_detail(name):
 	c = ctx()
 	doc = frappe.get_doc("Attendance Request", name) if name and frappe.db.exists("Attendance Request", name) else None
-	if not doc or doc.employee != c.employee:
+	start = history_from_date()
+	if not doc or doc.employee != c.employee or (start and getdate(doc.to_date) < start):
 		raise PortalError("NOT_FOUND", _("Not found."))
 	status = explanation_status(doc.as_dict())
 	times = [
@@ -357,9 +364,11 @@ def get_attendance_requests(status=None, page=None, page_size=None):
 	fields = ["name", "reason", "from_date", "to_date", "docstatus", "creation"]
 	if _ar_has("custom_approval_status"):
 		fields.append("custom_approval_status")
-	rows = frappe.get_all(
-		"Attendance Request", filters={"employee": c.employee}, fields=fields, order_by="from_date desc, creation desc"
-	)
+	filters = {"employee": c.employee}
+	start = history_from_date()
+	if start:  # Settings > History (Months)
+		filters["to_date"] = [">=", start]
+	rows = frappe.get_all("Attendance Request", filters=filters, fields=fields, order_by="from_date desc, creation desc")
 	wanted = (status or "").strip().upper()
 	if wanted:
 		rows = [r for r in rows if explanation_status(r) == wanted]

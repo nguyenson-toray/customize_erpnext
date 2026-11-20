@@ -7,17 +7,17 @@ import frappe
 from frappe import _
 from frappe.utils import nowdate
 
-from customize_erpnext.api.employee_portal.auth import chat_payload, employee_payload, oa_payload
+from customize_erpnext.api.employee_portal.auth import OA_ACCOUNT_FIELDS, employee_chat_payload, employee_payload, oa_payload
 from customize_erpnext.api.employee_portal.core import access_payload, ctx, feature_enabled, fmt_date, fmt_datetime, portal_api
 from customize_erpnext.api.employee_portal.notifications import latest_notification, unread_count
 from customize_erpnext.employee_portal import attendance_data as ad
-from customize_erpnext.employee_portal.utils import period_label, period_of_date
+from customize_erpnext.employee_portal.utils import history_from_month, home_notice, period_label, period_of_date
 
 
 @portal_api(methods=("GET",))
 def get_home():
 	c = ctx()
-	account = frappe.db.get_value("TIQN Portal Account", c.account, ["followed_oa", "oa_invite_dismissed"], as_dict=True)
+	account = frappe.db.get_value("TIQN Portal Account", c.account, OA_ACCOUNT_FIELDS, as_dict=True)
 	data = {
 		"employee": employee_payload(c.employee),
 		"access": access_payload(c),
@@ -28,7 +28,9 @@ def get_home():
 		"latest_payslip": None,
 		"notifications": None,
 		"oa": oa_payload(account),
-		"chat": chat_payload(),
+		"chat": employee_chat_payload(c.employee),
+		# 1.13.0: Settings > Home Notice, highlighted on the home screen; null = show nothing.
+		"notice": home_notice(),
 	}
 
 	if feature_enabled("attendance"):
@@ -60,9 +62,13 @@ def get_home():
 				break
 
 	if feature_enabled("payslip"):
+		filters = {"employee": c.employee, "status": "Published"}
+		start = history_from_month()
+		if start:  # Settings > History (Months), same window as get_payslip
+			filters["period"] = [">=", start]
 		latest = frappe.get_all(
 			"TIQN Payslip",
-			filters={"employee": c.employee, "status": "Published"},
+			filters=filters,
 			fields=["period", "published_on", "content_version"],
 			order_by="period desc",
 			limit=1,

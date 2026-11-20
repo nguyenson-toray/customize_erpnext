@@ -1,6 +1,6 @@
 {
  "actions": [],
- "creation": "2026-10-12 12:00:00",
+ "creation": "2026-11-19 14:14:52.301358",
  "description": "Settings for the Zalo Mini App employee portal",
  "doctype": "DocType",
  "engine": "InnoDB",
@@ -12,6 +12,8 @@
   "column_break_contacts",
   "hr_hotline",
   "company_phone",
+  "home_section",
+  "home_notice",
   "tab_features",
   "payslip_section",
   "feature_payslip",
@@ -40,6 +42,7 @@
   "access_section",
   "read_only_days",
   "session_days",
+  "history_months",
   "column_break_access",
   "min_client_version",
   "review_section",
@@ -51,12 +54,17 @@
   "cb_chat_id_by_oa",
   "column_break_cb_chat",
   "cb_chat_name",
+  "cb_chat_label",
+  "cb_chat_message",
   "link_request_chat_enabled",
   "oa_section",
   "oa_id",
   "oa_chat_enabled",
+  "oa_intro",
   "column_break_oa",
   "oa_messages_enabled",
+  "force_follow_oa",
+  "force_follow_delay",
   "tab_legal",
   "legal_section",
   "legal_version",
@@ -75,10 +83,10 @@
    "label": "Company"
   },
   {
+   "description": "Shown on the Mini App intro screen",
    "fieldname": "company_display_name",
    "fieldtype": "Data",
-   "label": "Company Display Name",
-   "description": "Shown on the Mini App intro screen"
+   "label": "Company Display Name"
   },
   {
    "fieldname": "company_short_name",
@@ -100,31 +108,43 @@
    "label": "Company Phone"
   },
   {
+   "description": "Shown on the home screen of the Mini App",
+   "fieldname": "home_section",
+   "fieldtype": "Section Break",
+   "label": "Home Screen"
+  },
+  {
+   "description": "Highlighted at the top of the Mini App home screen for every employee, shown as typed (Vietnamese, line breaks kept). Example: payslip amounts are only samples for testing. Empty = nothing shown",
+   "fieldname": "home_notice",
+   "fieldtype": "Small Text",
+   "label": "Home Notice"
+  },
+  {
    "fieldname": "tab_features",
    "fieldtype": "Tab Break",
    "label": "Mini App Features"
   },
   {
+   "description": "Unticked = hidden in the Mini App and refused by the server. The Home screen always shows the employee card (name, employee ID, section, group, date of joining).",
    "fieldname": "payslip_section",
    "fieldtype": "Section Break",
-   "label": "Payslip",
-   "description": "Unticked = hidden in the Mini App and refused by the server. The Home screen always shows the employee card (name, employee ID, section, group, date of joining)."
+   "label": "Payslip"
   },
   {
+   "default": "1",
+   "description": "Payslip list and detail screens, and the latest payslip card on Home",
    "fieldname": "feature_payslip",
    "fieldtype": "Check",
-   "label": "Payslip",
-   "default": "1",
-   "description": "Payslip list and detail screens, and the latest payslip card on Home"
+   "label": "Payslip"
   },
   {
+   "default": "5",
+   "depends_on": "eval:doc.feature_payslip",
+   "description": "Day of the month after the period ends on which salary is paid. Shown as the expected pay date of unpublished payslips",
    "fieldname": "expected_pay_day",
    "fieldtype": "Int",
    "label": "Pay Day of Month",
-   "default": "5",
-   "non_negative": 1,
-   "description": "Day of the month after the period ends on which salary is paid. Shown as the expected pay date of unpublished payslips",
-   "depends_on": "eval:doc.feature_payslip"
+   "non_negative": 1
   },
   {
    "default": "0",
@@ -140,12 +160,12 @@
    "fieldtype": "Column Break"
   },
   {
+   "default": "0",
+   "depends_on": "eval:doc.feature_payslip",
+   "description": "Starting state of the \"hide 0 lines\" toggle when an employee opens a payslip (get_config.payslip.show_zero_lines, Mini App 1.9.0 and later; older builds always start with every line). Totals are always shown. The employee can still toggle it in the app",
    "fieldname": "show_zero_lines",
    "fieldtype": "Check",
-   "label": "Show Zero Lines by Default",
-   "default": "0",
-   "description": "Starting state of the \"hide 0 lines\" toggle when an employee opens a payslip (get_config.payslip.show_zero_lines, Mini App 1.9.0 and later; older builds always start with every line). Totals are always shown. The employee can still toggle it in the app",
-   "depends_on": "eval:doc.feature_payslip"
+   "label": "Show Zero Lines by Default"
   },
   {
    "fieldname": "attendance_section",
@@ -153,31 +173,31 @@
    "label": "Attendance"
   },
   {
+   "default": "0",
+   "description": "Attendance calendar, day detail and period summary, and the today / attendance cards on Home",
    "fieldname": "feature_attendance",
    "fieldtype": "Check",
-   "label": "Attendance",
-   "default": "0",
-   "description": "Attendance calendar, day detail and period summary, and the today / attendance cards on Home"
+   "label": "Attendance"
   },
   {
+   "default": "0",
+   "depends_on": "eval:doc.feature_attendance",
+   "description": "Overtime hours inside the attendance screens and on Home. Needs Attendance",
    "fieldname": "feature_overtime",
    "fieldtype": "Check",
-   "label": "Overtime",
-   "default": "0",
-   "description": "Overtime hours inside the attendance screens and on Home. Needs Attendance",
-   "depends_on": "eval:doc.feature_attendance"
+   "label": "Overtime"
   },
   {
    "fieldname": "column_break_attendance",
    "fieldtype": "Column Break"
   },
   {
+   "default": "0",
+   "depends_on": "eval:doc.feature_attendance",
+   "description": "Button to send an attendance explanation from the day detail. Needs Attendance",
    "fieldname": "feature_explanation_create",
    "fieldtype": "Check",
-   "label": "Create Attendance Explanation",
-   "default": "0",
-   "description": "Button to send an attendance explanation from the day detail. Needs Attendance",
-   "depends_on": "eval:doc.feature_attendance"
+   "label": "Create Attendance Explanation"
   },
   {
    "fieldname": "leave_section",
@@ -185,49 +205,49 @@
    "label": "Leave"
   },
   {
+   "default": "0",
+   "description": "Leave balance and leave application list, and the annual leave card on Home",
    "fieldname": "feature_leave_view",
    "fieldtype": "Check",
-   "label": "View Leave",
-   "default": "0",
-   "description": "Leave balance and leave application list, and the annual leave card on Home"
+   "label": "View Leave"
   },
   {
    "fieldname": "column_break_leave",
    "fieldtype": "Column Break"
   },
   {
+   "default": "0",
+   "depends_on": "eval:doc.feature_leave_view",
+   "description": "Button to create a leave application. Needs View Leave",
    "fieldname": "feature_leave_create",
    "fieldtype": "Check",
-   "label": "Create Leave Application",
-   "default": "0",
-   "description": "Button to create a leave application. Needs View Leave",
-   "depends_on": "eval:doc.feature_leave_view"
+   "label": "Create Leave Application"
   },
   {
+   "description": "Files employees attach to a leave application or an attendance explanation",
    "fieldname": "uploads_section",
    "fieldtype": "Section Break",
-   "label": "Attachments",
-   "description": "Files employees attach to a leave application or an attendance explanation"
+   "label": "Attachments"
   },
   {
+   "default": "5",
+   "depends_on": "eval:doc.feature_leave_create || doc.feature_explanation_create",
    "fieldname": "max_files",
    "fieldtype": "Int",
    "label": "Max Files per Leave Application",
-   "default": "5",
-   "non_negative": 1,
-   "depends_on": "eval:doc.feature_leave_create || doc.feature_explanation_create"
+   "non_negative": 1
   },
   {
    "fieldname": "column_break_uploads",
    "fieldtype": "Column Break"
   },
   {
+   "default": "5",
+   "depends_on": "eval:doc.feature_leave_create || doc.feature_explanation_create",
    "fieldname": "max_file_size_mb",
    "fieldtype": "Int",
    "label": "Max File Size (MB)",
-   "default": "5",
-   "non_negative": 1,
-   "depends_on": "eval:doc.feature_leave_create || doc.feature_explanation_create"
+   "non_negative": 1
   },
   {
    "fieldname": "notifications_section",
@@ -235,22 +255,22 @@
    "label": "Notifications & Official Account"
   },
   {
+   "default": "1",
+   "description": "Notification list and the unread badge (e.g. \"Payslip 10/2026 has been published\")",
    "fieldname": "feature_notifications",
    "fieldtype": "Check",
-   "label": "Notifications",
-   "default": "1",
-   "description": "Notification list and the unread badge (e.g. \"Payslip 10/2026 has been published\")"
+   "label": "Notifications"
   },
   {
    "fieldname": "column_break_features",
    "fieldtype": "Column Break"
   },
   {
+   "default": "0",
+   "description": "Card on Home inviting the employee to follow the company Zalo Official Account",
    "fieldname": "feature_oa_invite",
    "fieldtype": "Check",
-   "label": "Invite to Follow OA",
-   "default": "0",
-   "description": "Card on Home inviting the employee to follow the company Zalo Official Account"
+   "label": "Invite to Follow OA"
   },
   {
    "fieldname": "tab_access",
@@ -263,18 +283,26 @@
    "label": "Access"
   },
   {
+   "default": "30",
+   "description": "A former employee can still view their data for this many days, counted from the Relieving Date. A new Zalo account of someone past this window is disabled automatically.",
    "fieldname": "read_only_days",
    "fieldtype": "Int",
    "label": "Read-only Days After Leaving",
-   "default": "30",
-   "non_negative": 1,
-   "description": "A former employee can still view their data for this many days, counted from the Relieving Date. A new Zalo account of someone past this window is disabled automatically."
+   "non_negative": 1
   },
   {
+   "default": "30",
    "fieldname": "session_days",
    "fieldtype": "Int",
    "label": "Session Lifetime (Days)",
-   "default": "30",
+   "non_negative": 1
+  },
+  {
+   "default": "12",
+   "description": "The Mini App only receives attendance, overtime, leave, explanations and payslips of the last N months, the current month included (12 in November = from December last year). ERP itself always shows everything. 0 = no limit",
+   "fieldname": "history_months",
+   "fieldtype": "Int",
+   "label": "History (Months)",
    "non_negative": 1
   },
   {
@@ -282,34 +310,34 @@
    "fieldtype": "Column Break"
   },
   {
+   "default": "1.0.0",
+   "description": "Older Mini App builds receive CLIENT_TOO_OLD and must be updated",
    "fieldname": "min_client_version",
    "fieldtype": "Data",
-   "label": "Minimum Mini App Version",
-   "default": "1.0.0",
-   "description": "Older Mini App builds receive CLIENT_TOO_OLD and must be updated"
+   "label": "Minimum Mini App Version"
   },
   {
+   "description": "Zalo's app reviewers sign in with their own Zalo account and see SAMPLE data only - never a real employee's data. Phones of real employees always sign in as the employee.",
    "fieldname": "review_section",
    "fieldtype": "Section Break",
-   "label": "Zalo App Review",
-   "description": "Zalo's app reviewers sign in with their own Zalo account and see SAMPLE data only - never a real employee's data. Phones of real employees always sign in as the employee."
+   "label": "Zalo App Review"
   },
   {
+   "default": "0",
    "fieldname": "review_mode",
    "fieldtype": "Check",
-   "label": "Enable Review Mode",
-   "default": "0"
+   "label": "Enable Review Mode"
   },
   {
    "fieldname": "column_break_review",
    "fieldtype": "Column Break"
   },
   {
+   "depends_on": "review_mode",
+   "description": "One phone per line, as given by Zalo (e.g. 0831111111). Turning Review Mode off or removing a phone ends that reviewer's session at once.",
    "fieldname": "review_phones",
    "fieldtype": "Small Text",
-   "label": "Reviewer Phones",
-   "depends_on": "review_mode",
-   "description": "One phone per line, as given by Zalo (e.g. 0831111111). Turning Review Mode off or removing a phone ends that reviewer's session at once."
+   "label": "Reviewer Phones"
   },
   {
    "fieldname": "tab_oa",
@@ -317,26 +345,43 @@
    "label": "Zalo OA & Chat"
   },
   {
+   "description": "The chat button in the Mini App opens the Official Account chat (Zalo Official Account below)",
    "fieldname": "cb_chat_section",
    "fieldtype": "Section Break",
-   "label": "Chat with C&B",
-   "description": "The \"Chat with C&B\" button in the Mini App opens a 1-1 Zalo chat with this person"
+   "label": "Chat with C&B"
   },
   {
+   "description": "Zalo \"ID by OA\" of the payroll staff member - copy it from their TIQN Portal Account (filled after they open the Mini App). NOT the Zalo User ID: that one does not open a chat",
    "fieldname": "cb_chat_id_by_oa",
    "fieldtype": "Data",
-   "label": "C&B Chat ID (ID by OA)",
-   "description": "Zalo \"ID by OA\" of the payroll staff member - copy it from their TIQN Portal Account (filled after they open the Mini App). NOT the Zalo User ID: that one does not open a chat"
+   "hidden": 1,
+   "label": "C&B Chat ID (ID by OA)"
   },
   {
    "fieldname": "column_break_cb_chat",
    "fieldtype": "Column Break"
   },
   {
+   "description": "Shown on the button, e.g. \"Ms. Lan - Payroll\"",
    "fieldname": "cb_chat_name",
    "fieldtype": "Data",
-   "label": "C&B Chat Name",
-   "description": "Shown on the button, e.g. \"Ms. Lan - Payroll\""
+   "hidden": 1,
+   "label": "C&B Chat Name"
+  },
+  {
+   "default": "Chat v\u1edbi nh\u00e2n vi\u00ean ph\u1ee5 tr\u00e1ch c\u00f4ng l\u01b0\u01a1ng",
+   "description": "Text of the chat button in the Mini App, shown as typed (Vietnamese). Empty = the app's own text",
+   "fieldname": "cb_chat_label",
+   "fieldtype": "Data",
+   "label": "Chat Button Text"
+  },
+  {
+   "default": "Xin ch\u00e0o!, T\u00f4i l\u00e0 [H\u1ecd t\u00ean] - [M\u00e3 nh\u00e2n vi\u00ean] - [Nh\u00f3m]",
+   "description": "Typed in advance when an employee opens the chat - they can still edit it before sending. [H\u1ecd t\u00ean], [M\u00e3 nh\u00e2n vi\u00ean] and [Nh\u00f3m] become the employee's name, code and group; a tag with no value is dropped with the \" - \" next to it. Empty = no message",
+   "fieldname": "cb_chat_message",
+   "fieldtype": "Small Text",
+   "label": "Chat Greeting",
+   "read_only": 1
   },
   {
    "default": "0",
@@ -352,28 +397,53 @@
    "label": "Zalo Official Account"
   },
   {
+   "description": "Used by followOA() and openChat() in the Mini App",
    "fieldname": "oa_id",
    "fieldtype": "Data",
    "label": "OA ID",
-   "description": "Used by followOA() and openChat() in the Mini App"
+   "read_only": 1
   },
   {
+   "default": "1",
+   "description": "The chat button of the Mini App opens the Official Account chat. Unticked = no chat button",
    "fieldname": "oa_chat_enabled",
    "fieldtype": "Check",
-   "label": "Fallback: Chat with OA",
-   "default": "1",
-   "description": "Used only when no C&B chat ID is set below: the chat button opens the Official Account instead"
+   "label": "Chat with OA"
+  },
+  {
+   "default": "OA: Toray International VN - CN Qu\u1ea3ng Ng\u00e3i\nL\u00e0 k\u00eanh ch\u00ednh th\u1ee9c c\u1ee7a c\u00f4ng ty tr\u00ean Zalo.\nB\u1ea5m n\u00fat quan t\u00e2m \u0111\u1ec3 nh\u1eadn c\u00e1c th\u00f4ng b\u00e1o t\u1eeb c\u00f4ng ty.\n\u0110\u00e2y c\u0169ng l\u00e0 k\u00eanh ti\u1ebfp nh\u1eadn, ph\u1ea3n h\u1ed3i \u00fd ki\u1ebfn c\u1ee7a to\u00e0n th\u1ec3 CNV.",
+   "description": "Shown as typed (Vietnamese, line breaks kept) where the Mini App invites employees to follow the OA. Empty = the app's own text",
+   "fieldname": "oa_intro",
+   "fieldtype": "Small Text",
+   "label": "OA Introduction"
   },
   {
    "fieldname": "column_break_oa",
    "fieldtype": "Column Break"
   },
   {
+   "default": "0",
+   "description": "Not used yet. Keep unticked until the recipient list has been reviewed",
    "fieldname": "oa_messages_enabled",
    "fieldtype": "Check",
-   "label": "Send OA Messages",
+   "label": "Send OA Messages"
+  },
+  {
    "default": "0",
-   "description": "Not used yet. Keep unticked until the recipient list has been reviewed"
+   "depends_on": "eval:doc.oa_id",
+   "description": "Employees who have not followed the OA see a reminder a few seconds after opening the Mini App, every time until they follow. They can close it (\"\u0110\u1ec3 sau\") and keep using the app - the reminder never locks it. Never shown to Zalo reviewers (Review Mode)",
+   "fieldname": "force_follow_oa",
+   "fieldtype": "Check",
+   "label": "Remind to Follow OA on Every Start"
+  },
+  {
+   "default": "10",
+   "depends_on": "eval:doc.force_follow_oa",
+   "description": "Seconds after the Mini App opens (0 - 300)",
+   "fieldname": "force_follow_delay",
+   "fieldtype": "Int",
+   "label": "Reminder Delay (Seconds)",
+   "non_negative": 1
   },
   {
    "fieldname": "tab_legal",
@@ -381,10 +451,10 @@
    "label": "Legal"
   },
   {
+   "description": "Published without login at /portal-policy and /portal-terms",
    "fieldname": "legal_section",
    "fieldtype": "Section Break",
-   "label": "Legal",
-   "description": "Published without login at /portal-policy and /portal-terms"
+   "label": "Legal"
   },
   {
    "fieldname": "legal_version",
@@ -402,31 +472,25 @@
    "label": "Terms of Use"
   }
  ],
- "index_web_pages_for_search": 0,
  "issingle": 1,
  "links": [],
- "modified": "2026-10-31 15:00:00.000000",
+ "modified": "2026-11-20 09:00:00.000000",
  "modified_by": "Administrator",
  "module": "Employee Portal",
  "name": "Employee Portal Settings",
  "owner": "Administrator",
  "permissions": [
   {
-   "role": "System Manager",
-   "read": 1,
-   "write": 1,
    "create": 1,
    "delete": 1,
-   "report": 1,
-   "export": 1,
    "print": 1,
-   "email": 0,
-   "share": 1
+   "read": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
   },
   {
-   "export": 1,
    "read": 1,
-   "report": 1,
    "role": "CnB",
    "write": 1
   }

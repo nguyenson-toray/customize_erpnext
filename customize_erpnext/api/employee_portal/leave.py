@@ -7,7 +7,14 @@ import frappe
 from frappe import _
 from frappe.utils import cint, getdate, nowdate
 
-from customize_erpnext.api.employee_portal.core import PortalError, ctx, fmt_date, fmt_datetime, portal_api
+from customize_erpnext.api.employee_portal.core import (
+	PortalError,
+	ctx,
+	ensure_in_history,
+	fmt_date,
+	fmt_datetime,
+	portal_api,
+)
 from customize_erpnext.api.employee_portal.notifications import paging
 from customize_erpnext.employee_portal.attendance_data import annual_leave_types, leave_balances, leave_type_label
 from customize_erpnext.employee_portal.documents import attachments, document_payload, verify
@@ -17,6 +24,7 @@ from customize_erpnext.employee_portal.requests_common import (
 	person,
 	status_label,
 )
+from customize_erpnext.employee_portal.utils import history_from_date
 
 LA_FIELDS = [
 	"name",
@@ -69,6 +77,7 @@ def get_leave_balances(year=None):
 	employee = ctx().employee
 	current_year = getdate(nowdate()).year
 	year = cint(year) or current_year
+	ensure_in_history(year, "year")
 	on_date = nowdate() if year == current_year else f"{year}-12-25"
 	balances = leave_balances(employee, on_date)
 
@@ -88,19 +97,25 @@ def get_leave_balances(year=None):
 def get_leave_applications(year=None, status=None, page=None, page_size=None):
 	employee = ctx().employee
 	year = cint(year) or getdate(nowdate()).year
+	ensure_in_history(year, "year")
 	page, page_size = paging(page, page_size)
 	fields = list(LA_FIELDS)
 	for extra in ("custom_source", "custom_needs_documents"):
 		if _has_field(extra):
 			fields.append(extra)
+	start = history_from_date()  # Settings > History (Months): older applications are left out
+	in_window = {"to_date": [">=", start]} if start else {}
 	rows = frappe.get_all(
 		"Leave Application",
-		filters={"employee": employee, "from_date": ["between", [f"{year}-01-01", f"{year}-12-31"]]},
+		filters={"employee": employee, "from_date": ["between", [f"{year}-01-01", f"{year}-12-31"]], **in_window},
 		fields=fields,
 		order_by="from_date desc, creation desc",
 	)
 	years = sorted(
-		{getdate(d).year for d in frappe.get_all("Leave Application", {"employee": employee}, pluck="from_date")}
+		{
+			getdate(d).year
+			for d in frappe.get_all("Leave Application", {"employee": employee, **in_window}, pluck="from_date")
+		}
 		| {getdate(nowdate()).year},
 		reverse=True,
 	)
@@ -137,7 +152,8 @@ def leave_detail(name):
 	"""LeaveApplicationDetail of the caller's application `name` (NOT_FOUND otherwise)."""
 	c = ctx()
 	doc = frappe.db.get_value("Leave Application", name, "*", as_dict=True) if name else None
-	if not doc or doc.employee != c.employee:
+	start = history_from_date()
+	if not doc or doc.employee != c.employee or (start and getdate(doc.to_date) < start):
 		raise PortalError("NOT_FOUND", _("Not found."))
 
 	status = leave_status(doc.status, doc.docstatus)

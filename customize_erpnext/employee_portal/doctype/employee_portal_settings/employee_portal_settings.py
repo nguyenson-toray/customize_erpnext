@@ -6,8 +6,17 @@ import re
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from frappe.utils import cint
 
-from customize_erpnext.employee_portal.utils import clean_id_by_oa
+from customize_erpnext.employee_portal.utils import (
+	CHAT_MESSAGE_MAX,
+	CHAT_PLACEHOLDERS,
+	HISTORY_MONTHS_MAX,
+	HOME_NOTICE_MAX,
+	OA_INTRO_MAX,
+	clean_id_by_oa,
+	unknown_chat_placeholders,
+)
 
 
 class EmployeePortalSettings(Document):
@@ -27,6 +36,29 @@ class EmployeePortalSettings(Document):
 			frappe.throw(_("{0} must be at least 1").format(self.meta.get_label("session_days")))
 		self.clear_dependent_features()
 		self.cb_chat_id_by_oa = clean_id_by_oa(self.cb_chat_id_by_oa)
+		self.validate_chat_message()
+		if not 0 <= cint(self.get("force_follow_delay")) <= 300:
+			frappe.throw(_("{0} must be between 0 and 300").format(self.meta.get_label("force_follow_delay")))
+		if not 0 <= cint(self.get("history_months")) <= HISTORY_MONTHS_MAX:
+			frappe.throw(
+				_("{0} must be between 0 and {1}").format(self.meta.get_label("history_months"), HISTORY_MONTHS_MAX)
+			)
+		if len((self.get("oa_intro") or "").strip()) > OA_INTRO_MAX:
+			frappe.throw(_("{0} can hold at most {1} characters").format(self.meta.get_label("oa_intro"), OA_INTRO_MAX))
+		if len((self.get("home_notice") or "").strip()) > HOME_NOTICE_MAX:
+			frappe.throw(_("{0} can hold at most {1} characters").format(self.meta.get_label("home_notice"), HOME_NOTICE_MAX))
+
+	def validate_chat_message(self):
+		message = (self.get("cb_chat_message") or "").strip()
+		if len(message) > CHAT_MESSAGE_MAX:
+			frappe.throw(_("{0} can hold at most {1} characters").format(self.meta.get_label("cb_chat_message"), CHAT_MESSAGE_MAX))
+		unknown = unknown_chat_placeholders(message)
+		if unknown:
+			frappe.throw(
+				_("{0}: unknown {1}. Only {2} can be used.").format(
+					self.meta.get_label("cb_chat_message"), ", ".join(unknown), ", ".join(CHAT_PLACEHOLDERS)
+				)
+			)
 
 	# feature -> features that only exist inside its screens
 	FEATURE_DEPENDENTS = {

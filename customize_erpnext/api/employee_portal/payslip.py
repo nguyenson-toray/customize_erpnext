@@ -14,11 +14,19 @@ import frappe
 from frappe import _
 from frappe.utils import cint, flt, getdate, now_datetime, today
 
-from customize_erpnext.api.employee_portal.core import PortalError, ctx, fmt_date, fmt_datetime, portal_api
+from customize_erpnext.api.employee_portal.core import (
+	PortalError,
+	ctx,
+	ensure_in_history,
+	fmt_date,
+	fmt_datetime,
+	portal_api,
+)
 from customize_erpnext.employee_portal import payslip_structure as pss
 from customize_erpnext.employee_portal.utils import (
 	expected_pay_date,
 	get_settings,
+	history_from_month,
 	period_bounds,
 	period_label,
 	period_of_date,
@@ -29,9 +37,14 @@ from customize_erpnext.employee_portal.utils import (
 
 
 def _published(employee):
+	"""Published payslips of the employee inside Settings > History (Months)."""
+	filters = {"employee": employee, "status": "Published"}
+	start = history_from_month()
+	if start:
+		filters["period"] = [">=", start]
 	return frappe.get_all(
 		"TIQN Payslip",
-		filters={"employee": employee, "status": "Published"},
+		filters=filters,
 		fields=[
 			"name", "period", "period_from", "period_to", "pay_date", "published_on", "first_viewed_on", "content_version",
 		],
@@ -45,6 +58,7 @@ def get_payslip_periods(year=None):
 	rows = _published(c.employee)
 	current_year = int(period_of_date(today())[:4])
 	year = cint(year) or current_year
+	ensure_in_history(year, "year")
 
 	years = {int(r.period[:4]) for r in rows} | {current_year}
 	published_periods = {r.period for r in rows}
@@ -58,7 +72,9 @@ def get_payslip_periods(year=None):
 	worked_in_candidate = (not relieving or getdate(relieving) > candidate_from) and (
 		not joined or getdate(joined) <= candidate_to
 	)
-	if candidate not in published_periods and int(candidate[:4]) == year and worked_in_candidate:
+	start = history_from_month()
+	in_window = not start or candidate >= start  # History (Months) = 1 leaves last period out
+	if candidate not in published_periods and int(candidate[:4]) == year and worked_in_candidate and in_window:
 		pay = expected_pay_date(candidate)
 		upcoming = {
 			"period": candidate,
@@ -94,7 +110,8 @@ def get_payslip(period=None, include_zero=None):
 		raise PortalError("VALIDATION", _("Period must look like YYYY-MM."), field="period")
 
 	name = frappe.db.get_value("TIQN Payslip", {"employee": c.employee, "period": period, "status": "Published"})
-	if not name:
+	start = history_from_month()
+	if not name or (start and period < start):  # older than Settings > History (Months)
 		raise PortalError("NOT_FOUND", _("This payslip is not available."))
 	doc = frappe.get_doc("TIQN Payslip", name)
 

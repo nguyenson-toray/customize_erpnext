@@ -13,7 +13,7 @@ import datetime
 import re
 
 import frappe
-from frappe.utils import add_days, cint, getdate
+from frappe.utils import add_days, cint, getdate, nowdate
 
 SETTINGS = "Employee Portal Settings"
 
@@ -32,6 +32,14 @@ def get_settings():
 def setting_int(fieldname, default):
 	value = get_settings().get(fieldname)
 	return cint(value) if value not in (None, "") else default
+
+
+HOME_NOTICE_MAX = 500  # Settings > Home Notice (1.13.0)
+
+
+def home_notice():
+	"""Settings > Home Notice, stripped; None when empty (the app then shows nothing)."""
+	return (get_settings().get("home_notice") or "").strip() or None
 
 
 # ---------------------------------------------------------------------------
@@ -282,3 +290,67 @@ def clean_id_by_oa(value):
 			)
 		)
 	return value
+
+
+# ---------------------------------------------------------------------------
+# Chat greeting (Settings > Chat Greeting, 19/11/2026): typed in advance in the Zalo chat.
+# HR writes the Vietnamese placeholders as they see them; nothing else in brackets.
+# ---------------------------------------------------------------------------
+CHAT_MESSAGE_MAX = 500
+CHAT_PLACEHOLDERS = {"[Họ tên]": "full_name", "[Mã nhân viên]": "employee_id", "[Nhóm]": "group"}
+_BRACKETS_RE = re.compile(r"\[[^\[\]]*\]")
+_SEPARATOR = r"\s*[-–|/]\s*"
+OA_INTRO_MAX = 1000  # Settings > OA Introduction
+
+
+def unknown_chat_placeholders(template):
+	"""Bracketed words of `template` that are not a placeholder (a typo would reach the
+	employee as-is)."""
+	return [t for t in _BRACKETS_RE.findall(template or "") if t not in CHAT_PLACEHOLDERS]
+
+
+def render_chat_message(template, employee_id=None, full_name=None, group=None):
+	"""Greeting with the placeholders filled in, None when the template is empty.
+	A placeholder with no value (3 active employees have no group) goes together with
+	one separator next to it - preferably the one before - so "... - [Nhóm]" does not
+	end in a dangling " - "."""
+	text = (template or "").strip()
+	if not text:
+		return None
+	values = {"employee_id": employee_id, "full_name": full_name, "group": group}
+	for token, key in CHAT_PLACEHOLDERS.items():
+		value = str(values[key] or "").strip()
+		if not value:
+			tag = re.escape(token)
+			text = re.sub(_SEPARATOR + tag, "", text)
+			text = re.sub(tag + _SEPARATOR, "", text)
+		text = text.replace(token, value)
+	return text.strip() or None
+
+
+# ---------------------------------------------------------------------------
+# History window (Settings > History (Months), 19/11/2026): the Mini App only reads the
+# last N months of attendance, overtime, leave, explanations and payslips.
+# One "YYYY-MM" bound for both calendar months and pay periods.
+# ---------------------------------------------------------------------------
+HISTORY_MONTHS_MAX = 120
+
+
+def history_months():
+	"""Settings > History (Months); 0 = no limit."""
+	return max(setting_int("history_months", 12), 0)
+
+
+def history_from_month(today=None):
+	"""First "YYYY-MM" the Mini App may read, the current month counting as one
+	(12 in 2026-11 -> "2025-12"); None = no limit."""
+	months = history_months()
+	if not months:
+		return None
+	return shift_period(str(getdate(today or nowdate()))[:7], -(months - 1))
+
+
+def history_from_date(today=None):
+	"""First day of history_from_month(); None = no limit."""
+	month = history_from_month(today)
+	return datetime.date(int(month[:4]), int(month[5:7]), 1) if month else None

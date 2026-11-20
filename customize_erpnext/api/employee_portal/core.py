@@ -33,6 +33,8 @@ from customize_erpnext.employee_portal.utils import (
 	employee_access,
 	find_employees_by_phone,
 	get_settings,
+	history_from_month,
+	history_months,
 	is_review_phone,
 	phone_key,
 	setting_int,
@@ -220,6 +222,26 @@ def feature_enabled(name):
 
 def features():
 	return {name: feature_enabled(name) for name in FEATURES}
+
+
+def history_payload():
+	"""get_config.history (1.12.0): the window the Mini App may read; both null = no limit."""
+	start = history_from_month()
+	return {"months": history_months() if start else None, "from_month": start}
+
+
+def ensure_in_history(value, field):
+	"""VALIDATION when `value` - a "YYYY-MM" month / pay period, a date, or a year (int) -
+	is older than Settings > History (Months). Released apps show a VALIDATION `message`
+	as is, so an old month picker gets a readable refusal instead of data."""
+	start = history_from_month()
+	if not start:
+		return
+	too_old = value < int(start[:4]) if isinstance(value, int) else str(value)[:7] < start
+	if too_old:
+		raise PortalError(
+			"VALIDATION", _("Only the last {0} months can be viewed.").format(history_months()), field=field
+		)
 
 
 def _version_tuple(value):

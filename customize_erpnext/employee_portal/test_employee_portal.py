@@ -126,6 +126,11 @@ for _i, _emp in enumerate((EMP_A, EMP_B), start=1):
 		assert not utils.find_employees_by_phone(_phone), _phone
 		frappe.db.set_value("Employee", _emp, "custom_cell_phone_zalo", _phone, update_modified=False)
 
+# 1.12.0: Settings > History (Months) cuts what the Mini App reads. The sections below use
+# 2030-xx fixtures and real past records, so the window stays off until its own block.
+frappe.db.set_single_value("Employee Portal Settings", "history_months", 0)
+frappe.clear_document_cache("Employee Portal Settings", "Employee Portal Settings")
+
 
 # ---------------------------------------------------------------------------
 print("\n=== utils ===")
@@ -223,10 +228,34 @@ st = frappe.get_doc("Employee Portal Settings")
 for bad in ("34", "abc1234567890", "123456789"):
 	st.cb_chat_id_by_oa = bad
 	check(f"settings: ID by OA {bad!r} refused", refused(st.validate), "refused")
-saved_chat = frappe.db.get_value("Employee Portal Settings", None, ["cb_chat_id_by_oa", "cb_chat_name", "oa_chat_enabled", "oa_id"], as_dict=True)
-frappe.db.set_single_value("Employee Portal Settings", {"cb_chat_id_by_oa": "4295057266797901281", "cb_chat_name": "Ms. Unit - Payroll"})
+CHAT_KEYS = ["cb_chat_id_by_oa", "cb_chat_name", "oa_chat_enabled", "oa_id", "cb_chat_label", "cb_chat_message"]
+saved_chat = {k: frappe.db.get_single_value("Employee Portal Settings", k) for k in CHAT_KEYS}
+frappe.db.set_single_value("Employee Portal Settings", {"cb_chat_id_by_oa": "4295057266797901281", "cb_chat_name": "Ms. Unit - Payroll",
+	"cb_chat_label": "Chat C&B unit", "cb_chat_message": "Xin chào!, Tôi là [Họ tên] - [Mã nhân viên]"})
 frappe.clear_document_cache("Employee Portal Settings", "Employee Portal Settings")
-check("me.chat = C&B person", call(api.me, token=TOKEN_A)["data"]["chat"], {"type": "user", "id": "4295057266797901281", "name": "Ms. Unit - Payroll"})
+chat = call(api.me, token=TOKEN_A)["data"]["chat"]
+check("me.chat = C&B person", {k: chat.get(k) for k in ("type", "id", "name")}, {"type": "user", "id": "4295057266797901281", "name": "Ms. Unit - Payroll"})
+# 1.11.0: button text + greeting with the employee's own name / code filled in.
+name_a = frappe.db.get_value("Employee", EMP_A, "employee_name")
+check("me.chat label (1.11.0)", chat.get("label"), "Chat C&B unit")
+check("me.chat greeting filled in (1.11.0)", chat.get("message"), f"Xin chào!, Tôi là {name_a} - {EMP_A}")
+check("home.chat = me.chat", call(api.get_home, token=TOKEN_A)["data"]["chat"], chat)
+check("chat greeting is the CALLER's own", call(api.me, token=TOKEN_B)["data"]["chat"]["message"],
+	f"Xin chào!, Tôi là {frappe.db.get_value('Employee', EMP_B, 'employee_name')} - {EMP_B}")
+# 1.12.0: [Nhóm] = Employee.custom_group; no group -> the tag goes with the " - " before it.
+frappe.db.set_single_value("Employee Portal Settings", "cb_chat_message", "Xin chào!, Tôi là [Họ tên] - [Mã nhân viên] - [Nhóm]")
+frappe.clear_document_cache("Employee Portal Settings", "Employee Portal Settings")
+_group_a = frappe.db.get_value("Employee", EMP_A, "custom_group")
+frappe.db.set_value("Employee", EMP_A, "custom_group", "IT", update_modified=False)
+check("chat greeting with [Nhóm] (1.12.0)", call(api.me, token=TOKEN_A)["data"]["chat"]["message"], f"Xin chào!, Tôi là {name_a} - {EMP_A} - IT")
+frappe.db.set_value("Employee", EMP_A, "custom_group", None, update_modified=False)
+check("no group -> no dangling ' - '", call(api.me, token=TOKEN_A)["data"]["chat"]["message"], f"Xin chào!, Tôi là {name_a} - {EMP_A}")
+check("home.chat greeting without group too", call(api.get_home, token=TOKEN_A)["data"]["chat"]["message"], f"Xin chào!, Tôi là {name_a} - {EMP_A}")
+frappe.db.set_value("Employee", EMP_A, "custom_group", _group_a, update_modified=False)
+frappe.db.set_single_value("Employee Portal Settings", {"cb_chat_label": "", "cb_chat_message": "  "})
+frappe.clear_document_cache("Employee Portal Settings", "Employee Portal Settings")
+chat = call(api.me, token=TOKEN_A)["data"]["chat"]
+check("chat label / greeting empty -> null", (chat["label"], chat["message"]), (None, None))
 frappe.db.set_single_value("Employee Portal Settings", {"cb_chat_id_by_oa": None, "oa_chat_enabled": 1, "oa_id": "1234567890123456789"})
 frappe.clear_document_cache("Employee Portal Settings", "Employee Portal Settings")
 check("me.chat falls back to OA", call(api.me, token=TOKEN_A)["data"]["chat"]["type"], "oa")
@@ -235,6 +264,29 @@ frappe.clear_document_cache("Employee Portal Settings", "Employee Portal Setting
 check("me.chat None when neither", call(api.me, token=TOKEN_A)["data"]["chat"], None)
 frappe.db.set_single_value("Employee Portal Settings", dict(saved_chat))
 frappe.clear_document_cache("Employee Portal Settings", "Employee Portal Settings")
+st = frappe.get_doc("Employee Portal Settings")
+st.cb_chat_id_by_oa = None
+for bad in ("Chào [Ho ten] - [Mã nhân viên]", "x" * 501):
+	st.cb_chat_message = bad
+	check(f"settings: greeting {bad[:20]!r} refused", refused(st.validate), "refused")
+st.cb_chat_message = "Chào [Họ tên] ([Mã nhân viên])"
+check("settings: greeting with the 2 placeholders accepted", refused(st.validate), "saved")
+st.force_follow_delay = 301
+check("settings: reminder delay > 300 refused", refused(st.validate), "refused")
+check("render greeting", utils.render_chat_message("Hi [Họ tên] - [Mã nhân viên]", "TIQN-0001", "An"), "Hi An - TIQN-0001")
+check("render [Nhóm]", utils.render_chat_message("Hi [Họ tên] - [Mã nhân viên] - [Nhóm]", "TIQN-0001", "An", "Line 01"), "Hi An - TIQN-0001 - Line 01")
+check("render no group", utils.render_chat_message("Hi [Họ tên] - [Mã nhân viên] - [Nhóm]", "TIQN-0001", "An", None), "Hi An - TIQN-0001")
+check("render no group, tag first", utils.render_chat_message("[Nhóm] | [Họ tên]", "TIQN-0001", "An", ""), "An")
+st.force_follow_delay = 10
+st.cb_chat_message = "Xin chào!, Tôi là [Họ tên] - [Mã nhân viên] - [Nhóm]"
+check("settings: greeting with [Nhóm] accepted (1.12.0)", refused(st.validate), "saved")
+st.oa_intro = "x" * 1001
+check("settings: OA introduction > 1000 refused", refused(st.validate), "refused")
+st.oa_intro = "OA: Unit\nDòng 2"
+st.history_months = 121
+check("settings: History (Months) > 120 refused", refused(st.validate), "refused")
+st.history_months = 0
+check("settings: History (Months) 0 = no limit accepted", refused(st.validate), "saved")
 check("get_config does not expose the C&B ID", "cb_chat" in frappe.as_json(call(api.get_config)["data"]) or "4295057266797901281" in frappe.as_json(call(api.get_config)["data"]), False)
 check("set_id_by_oa: placeholder refused", code(call(api.set_id_by_oa, token=TOKEN_A, id_by_oa="34")), "VALIDATION")
 check("set_id_by_oa: stored on own account", (call(api.set_id_by_oa, token=TOKEN_A, id_by_oa="7664780689128284452")["ok"],
@@ -461,8 +513,65 @@ check("HR changed the phone", (code(r), (r.get("error") or {}).get("details", {}
 frappe.db.set_value("Employee", EMP_B, phone_field_b, real_phone_b, update_modified=False)
 
 r = call(api.set_oa_follow, token=TOKEN_A, action="DISMISSED")
-check("set_oa_follow DISMISSED", r["data"], {"followed": False, "show_invite": False})
+check("set_oa_follow DISMISSED", {k: r["data"][k] for k in ("followed", "show_invite")}, {"followed": False, "show_invite": False})
 check("set_oa_follow bad action", code(call(api.set_oa_follow, token=TOKEN_A, action="x")), "VALIDATION")
+
+# 1.11.0: reminder to follow the OA on every start + ID by OA after following. Old keys unchanged.
+OA_KEYS = ["force_follow_oa", "force_follow_delay", "oa_id", "oa_intro"]
+saved_oa = {k: frappe.db.get_single_value("Employee Portal Settings", k) for k in OA_KEYS}
+frappe.db.set_single_value("Employee Portal Settings", {"force_follow_oa": 1, "force_follow_delay": 7, "oa_id": "1234567890123456789",
+	"oa_intro": "  OA: Unit\nDòng 2  "})
+frappe.clear_document_cache("Employee Portal Settings", "Employee Portal Settings")
+frappe.db.set_value("TIQN Portal Account", zid_a, {"followed_oa": 0, "oa_invite_dismissed": 1, "id_by_oa": None})
+oa = call(api.me, token=TOKEN_A)["data"]["oa"]
+check("oa: every key (old + 1.11.0 + 1.12.0)", sorted(oa),
+	sorted(["followed", "show_invite", "oa_id", "force_follow", "force_follow_delay_seconds", "need_id_by_oa", "intro"]))
+check("oa.intro stripped, line breaks kept (1.12.0)", oa["intro"], "OA: Unit\nDòng 2")
+check("oa: reminder on although 'Để sau' was pressed", (oa["show_invite"], oa["force_follow"], oa["force_follow_delay_seconds"], oa["oa_id"]),
+	(False, True, 7, "1234567890123456789"))
+check("home.oa = me.oa", call(api.get_home, token=TOKEN_A)["data"]["oa"], oa)
+r = call(api.set_oa_follow, token=TOKEN_A, action="FOLLOWED")["data"]
+check("FOLLOWED without ID: reminder off, asks for the ID", (r["followed"], r["force_follow"], r["need_id_by_oa"]), (True, False, True))
+frappe.db.set_value("TIQN Portal Account", zid_a, "followed_oa", 0)
+check("FOLLOWED + bad id_by_oa refused, follow not saved",
+	(code(call(api.set_oa_follow, token=TOKEN_A, action="FOLLOWED", id_by_oa="34")), frappe.db.get_value("TIQN Portal Account", zid_a, "followed_oa")),
+	("VALIDATION", 0))
+r = call(api.set_oa_follow, token=TOKEN_A, action="FOLLOWED", id_by_oa="7664780689128284452")["data"]
+check("FOLLOWED + id_by_oa stored together", (r["followed"], r["need_id_by_oa"], frappe.db.get_value("TIQN Portal Account", zid_a, "id_by_oa")),
+	(True, False, "7664780689128284452"))
+r = call(api.set_oa_follow, token=TOKEN_A, action="UNFOLLOWED", id_by_oa="1111111111111")["data"]
+check("id_by_oa ignored unless FOLLOWED", (r["force_follow"], frappe.db.get_value("TIQN Portal Account", zid_a, "id_by_oa")), (True, "7664780689128284452"))
+# 1.12.0: the app reports UNFOLLOWED when getUserInfo says so at start - ID by OA is kept.
+check("UNFOLLOWED: not followed, ID kept, intro returned", (r["followed"], r["need_id_by_oa"], r["intro"]), (False, False, "OA: Unit\nDòng 2"))
+frappe.db.set_single_value("Employee Portal Settings", "oa_intro", " ")
+frappe.clear_document_cache("Employee Portal Settings", "Employee Portal Settings")
+check("oa.intro empty -> null", call(api.me, token=TOKEN_A)["data"]["oa"]["intro"], None)
+frappe.db.set_single_value("Employee Portal Settings", {"force_follow_oa": 0})
+frappe.clear_document_cache("Employee Portal Settings", "Employee Portal Settings")
+check("reminder setting off -> force_follow false", call(api.me, token=TOKEN_A)["data"]["oa"]["force_follow"], False)
+frappe.db.set_single_value("Employee Portal Settings", {"force_follow_oa": 1, "oa_id": None})
+frappe.clear_document_cache("Employee Portal Settings", "Employee Portal Settings")
+check("no OA ID -> force_follow false", call(api.me, token=TOKEN_A)["data"]["oa"]["force_follow"], False)
+frappe.db.set_single_value("Employee Portal Settings", saved_oa)
+frappe.clear_document_cache("Employee Portal Settings", "Employee Portal Settings")
+
+# 1.13.0: Settings > Home Notice, highlighted on the home screen; empty = null (nothing shown).
+saved_notice = frappe.db.get_single_value("Employee Portal Settings", "home_notice")
+frappe.db.set_single_value("Employee Portal Settings", "home_notice", "  Số tiền chỉ là minh họa.\nDòng 2  ")
+frappe.clear_document_cache("Employee Portal Settings", "Employee Portal Settings")
+check("home.notice stripped, line breaks kept (1.13.0)", call(api.get_home, token=TOKEN_A)["data"]["notice"], "Số tiền chỉ là minh họa.\nDòng 2")
+frappe.db.set_single_value("Employee Portal Settings", "home_notice", " \n ")
+frappe.clear_document_cache("Employee Portal Settings", "Employee Portal Settings")
+_h = call(api.get_home, token=TOKEN_A)["data"]
+check("home.notice blank -> null, key always present", ("notice" in _h, _h["notice"]), (True, None))
+check("me has no notice (home only)", "notice" in call(api.me, token=TOKEN_A)["data"], False)
+_s = frappe.get_doc("Employee Portal Settings")
+_s.home_notice = "x" * (utils.HOME_NOTICE_MAX + 1)
+check("Settings: Home Notice over the limit refused", refused_fn(_s.validate), "refused")
+_s.home_notice = "x" * utils.HOME_NOTICE_MAX
+check("Settings: Home Notice at the limit saved", refused_fn(_s.validate), "saved")
+frappe.db.set_single_value("Employee Portal Settings", "home_notice", saved_notice)
+frappe.clear_document_cache("Employee Portal Settings", "Employee Portal Settings")
 
 
 # ---------------------------------------------------------------------------
@@ -1264,7 +1373,7 @@ r = call(api.get_home, token=TOKEN_A)
 check("home: ok", r["ok"], True)
 check("home: today card", bool(r["data"]["today"] and r["data"]["today"]["state"]), True)
 check("home: annual leave", r["data"]["annual_leave"] is not None, True)
-check("home: every contract key", sorted(r["data"]), sorted(["employee", "access", "today", "annual_leave", "attendance", "overtime", "latest_payslip", "notifications", "oa", "chat"]))
+check("home: every contract key", sorted(r["data"]), sorted(["employee", "access", "today", "annual_leave", "attendance", "overtime", "latest_payslip", "notifications", "oa", "chat", "notice"]))
 
 r = call(api.get_attendance_calendar, token=TOKEN_A, month="2026-09")
 days = r["data"]["days"]
@@ -1360,6 +1469,85 @@ if own_la:
 other_ar = frappe.db.get_value("Attendance Request", {"employee": ["!=", EMP_A]}, "name")
 if other_ar:
 	check("explanation of someone else -> NOT_FOUND", code(call(api.get_attendance_request, token=TOKEN_A, id=other_ar)), "NOT_FOUND")
+
+# 1.12.0: Settings > History (Months) - the Mini App only reads the last N months (ERP itself
+# is not limited). One "YYYY-MM" bound for calendar months and pay periods.
+print("\n=== history window (1.12.0) ===")
+
+
+def _history(n):
+	frappe.db.set_single_value("Employee Portal Settings", "history_months", n)
+	frappe.clear_document_cache("Employee Portal Settings", "Employee Portal Settings")
+
+
+_history(12)
+check("history: 12 in 2026-11 -> from 2025-12", (utils.history_from_month("2026-11-19"), str(utils.history_from_date("2026-11-19"))),
+	("2025-12", "2025-12-01"))
+check("history: 12 in 2027-01 -> from 2026-02", utils.history_from_month("2027-01-05"), "2026-02")
+_history(1)
+check("history: 1 = the current month only", utils.history_from_month("2026-11-30"), "2026-11")
+_history(3)
+_start = utils.history_from_month()
+_from = utils.history_from_date()
+_old = utils.shift_period(_start, -1)
+check("history: 3 = this month and the 2 before", _start, utils.shift_period(today()[:7], -2))
+check("get_config.history", call(api.get_config)["data"]["history"], {"months": 3, "from_month": _start})
+check("calendar: first month of the window ok", call(api.get_attendance_calendar, token=TOKEN_A, month=_start)["ok"], True)
+r = call(api.get_attendance_calendar, token=TOKEN_A, month=_old)
+check("calendar: older month refused", (code(r), r["error"]["field"]), ("VALIDATION", "month"))
+check("refusal says how many months", "3" in r["error"]["message"], True)
+check("day: first day of the window ok", call(api.get_attendance_day, token=TOKEN_A, date=str(_from))["ok"], True)
+r = call(api.get_attendance_day, token=TOKEN_A, date=str(add_days(_from, -1)))
+check("day: the day before the window refused", (code(r), r["error"]["field"]), ("VALIDATION", "date"))
+for _fn in (api.get_attendance_summary, api.get_overtime):
+	r = call(_fn, token=TOKEN_A, period=_old)
+	check(f"{_fn.__name__}: older period refused", (code(r), r["error"]["field"]), ("VALIDATION", "period"))
+	check(f"{_fn.__name__}: period in the window ok", call(_fn, token=TOKEN_A, period=_start)["ok"], True)
+
+for _fn in (api.get_leave_balances, api.get_leave_applications):
+	r = call(_fn, token=TOKEN_A, year=_from.year - 1)
+	check(f"{_fn.__name__}: year before the window refused", (code(r), r["error"]["field"]), ("VALIDATION", "year"))
+r = call(api.get_leave_applications, token=TOKEN_A, year=_from.year, page_size=100)["data"]
+check("leave list: nothing that ended before the window", [i["id"] for i in r["items"] if i["to_date"] < str(_from)], [])
+check("leave list: no year before the window", [y for y in r["years_available"] if y < _from.year], [])
+if not r["has_more"]:
+	check("leave list: counts = what is listed", r["counts"]["ALL"], len(r["items"]))
+r = call(api.get_attendance_requests, token=TOKEN_A, page_size=100)["data"]
+check("explanation list: nothing that ended before the window", [i["id"] for i in r["items"] if i["to_date"] < str(_from)], [])
+for _dt_name, _fn in (("Leave Application", api.get_leave_application), ("Attendance Request", api.get_attendance_request)):
+	_old_doc = frappe.db.get_value(_dt_name, {"employee": EMP_A, "to_date": ["<", _from]}, "name")
+	if not _old_doc:
+		print(f"  (skip: no {_dt_name} of {EMP_A} before the window)")
+		continue
+	check(f"{_dt_name} before the window -> NOT_FOUND", code(call(_fn, token=TOKEN_A, id=_old_doc)), "NOT_FOUND")
+	_history(0)
+	check(f"{_dt_name}: readable again with no limit", call(_fn, token=TOKEN_A, id=_old_doc)["ok"], True)
+	_history(3)
+
+# Payslips: own 2031 fixtures, "today" moved to 2031-06 for the window only (3 -> from 2031-04).
+make_payslip(EMP_A, "2031-02")
+make_payslip(EMP_A, "2031-05")
+with mock.patch.object(utils, "nowdate", return_value="2031-06-15"):
+	r = call(api.get_payslip_periods, token=TOKEN_A, year=2031)["data"]
+	check("payslip list: only periods in the window", ([i["period"] for i in r["items"]], [y for y in r["years_available"] if y == 2030]),
+		(["2031-05"], []))
+	check("payslip before the window -> NOT_FOUND", code(call(api.get_payslip, token=TOKEN_A, period="2031-02")), "NOT_FOUND")
+	check("payslip in the window ok", call(api.get_payslip, token=TOKEN_A, period="2031-05")["ok"], True)
+	r = call(api.get_payslip_periods, token=TOKEN_A, year=2030)
+	check("payslip year before the window refused", (code(r), r["error"]["field"]), ("VALIDATION", "year"))
+	check("home: latest payslip in the window", call(api.get_home, token=TOKEN_A)["data"]["latest_payslip"]["period"], "2031-05")
+with mock.patch.object(utils, "nowdate", return_value="2031-12-15"):
+	check("home: no payslip in the window -> null", call(api.get_home, token=TOKEN_A)["data"]["latest_payslip"], None)
+check("ERP side is not limited (payslips stay on the record)",
+	sorted(frappe.get_all("TIQN Payslip", {"employee": EMP_A, "period": ["like", "2031-%"]}, pluck="period")), ["2031-02", "2031-05"])
+
+_history(0)
+check("history 0 -> get_config.history null", call(api.get_config)["data"]["history"], {"months": None, "from_month": None})
+check("history 0 -> older month readable", call(api.get_attendance_calendar, token=TOKEN_A, month=_old)["ok"], True)
+with mock.patch.object(utils, "nowdate", return_value="2031-06-15"):
+	check("history 0 -> every payslip listed", [i["period"] for i in call(api.get_payslip_periods, token=TOKEN_A, year=2031)["data"]["items"]],
+		["2031-05", "2031-02"])
+frappe.db.delete("TIQN Payslip", {"employee": EMP_A, "period": ["like", "2031-%"]})  # later sections count 2030-xx only
 
 print("\n=== signed document links ===")
 if own_la:
@@ -1626,6 +1814,20 @@ with mock.patch("customize_erpnext.api.employee_portal.payslip._published", boom
 	check("review: mark all read", call(api.mark_notifications_read, TOKEN_RV, all=1)["data"]["unread"], 0)
 	check("review: OA follow kept on the reviewer's own account",
 		(call(api.set_oa_follow, TOKEN_RV, action="FOLLOWED")["data"]["followed"], frappe.db.get_value("TIQN Portal Account", zid_rv, "followed_oa")), (True, 1))
+	# 1.11.0: Zalo's reviewers are never pushed to follow, never asked for the ID by OA.
+	saved_oa = {k: frappe.db.get_single_value("Employee Portal Settings", k) for k in ("force_follow_oa", "oa_id")}
+	frappe.db.set_single_value("Employee Portal Settings", {"force_follow_oa": 1, "oa_id": "1234567890123456789"})
+	frappe.clear_document_cache("Employee Portal Settings", "Employee Portal Settings")
+	frappe.db.set_value("TIQN Portal Account", zid_rv, {"followed_oa": 0, "id_by_oa": None})
+	rv_oa = [call(getattr(api, n), TOKEN_RV)["data"]["oa"] for n in ("me", "get_home")]
+	rv_oa.append(call(api.set_oa_follow, TOKEN_RV, action="FOLLOWED", id_by_oa="7664780689128284452")["data"])
+	check("review: no OA reminder, no ID request", [(o["force_follow"], o["need_id_by_oa"]) for o in rv_oa], [(False, False)] * 3)
+	_intro = (frappe.db.get_single_value("Employee Portal Settings", "oa_intro") or "").strip() or None
+	check("review: OA introduction as for everyone (1.12.0)", [o["intro"] for o in rv_oa], [_intro] * 3)
+	check("review: home notice as for everyone (1.13.0)", call(api.get_home, TOKEN_RV)["data"]["notice"],
+		(frappe.db.get_single_value("Employee Portal Settings", "home_notice") or "").strip() or None)
+	frappe.db.set_single_value("Employee Portal Settings", saved_oa)
+	frappe.clear_document_cache("Employee Portal Settings", "Employee Portal Settings")
 check("review: real data readers never called", boom.call_count, 0)
 check("review: no unsaved sample payslip reached the DB", frappe.db.count("TIQN Payslip", {"employee": demo.EMPLOYEE_ID}), 0)
 

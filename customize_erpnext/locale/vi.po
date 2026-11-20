@@ -90501,3 +90501,99 @@ msgstr "Công khai không cần đăng nhập tại /vehicle-policy và /vehicle
 #. source: tiqn
 msgid "Reviewer phone {0} is not a valid mobile number."
 msgstr "Số reviewer {0} không phải số di động hợp lệ."
+
+#. source: tiqn
+msgid "Home Screen"
+msgstr "Trang chủ"
+
+#. source: tiqn
+msgid "Shown on the home screen of the Mini App"
+msgstr "Hiện trên trang chủ của Mini App"
+
+#. source: tiqn
+msgid "Home Notice"
+msgstr "Thông báo trang chủ"
+
+#. source: tiqn
+msgid "Highlighted at the top of the Mini App home screen for every employee, shown as typed (Vietnamese, line breaks kept). Example: payslip amounts are only samples for testing. Empty = nothing shown"
+msgstr "Hiện nổi bật ở đầu trang chủ Mini App cho mọi nhân viên, đúng như đã gõ (tiếng Việt, giữ xuống dòng). Ví dụ: số tiền trên phiếu lương chỉ là minh họa để kiểm tra. Để trống = không hiện"
+
+#. source: tiqn
+msgid "History (Months)"
+msgstr "Số tháng dữ liệu"
+
+#. source: tiqn
+msgid "The Mini App only receives attendance, overtime, leave, explanations and payslips of the last N months, the current month included (12 in November = from December last year). ERP itself always shows everything. 0 = no limit"
+msgstr "Mini App chỉ nhận chấm công, tăng ca, nghỉ phép, giải trình và phiếu lương của N tháng gần nhất, tính cả tháng này (12 vào tháng 11 = từ tháng 12 năm trước). Trên ERP vẫn xem được hết. 0 = không giới hạn"
+
+#. source: tiqn
+msgid "The chat button in the Mini App opens the Official Account chat (Zalo Official Account below)"
+msgstr "Nút chat trên Mini App mở chat với Official Account (mục Zalo Official Account bên dưới)"
+
+#. source: tiqn
+msgid "Chat Button Text"
+msgstr "Chữ trên nút chat"
+
+#. source: tiqn
+msgid "Text of the chat button in the Mini App, shown as typed (Vietnamese). Empty = the app's own text"
+msgstr "Chữ trên nút chat của Mini App, đúng như đã gõ (tiếng Việt). Để trống = app dùng chữ có sẵn"
+
+#. source: tiqn
+msgid "Chat Greeting"
+msgstr "Lời chào soạn sẵn"
+
+#. source: tiqn
+msgid "Typed in advance when an employee opens the chat - they can still edit it before sending. [Họ tên], [Mã nhân viên] and [Nhóm] become the employee's name, code and group; a tag with no value is dropped with the \" - \" next to it. Empty = no message"
+msgstr "Soạn sẵn khi nhân viên mở chat - họ vẫn sửa được trước khi gửi. [Họ tên], [Mã nhân viên] và [Nhóm] được thay bằng tên, mã và nhóm của nhân viên; thẻ không có giá trị bị bỏ cùng dấu \" - \" bên cạnh. Để trống = không soạn sẵn"
+
+#. source: tiqn
+msgid "Chat with OA"
+msgstr "Chat với OA"
+
+#. source: tiqn
+msgid "The chat button of the Mini App opens the Official Account chat. Unticked = no chat button"
+msgstr "Nút chat của Mini App mở chat với Official Account. Bỏ tick = không có nút chat"
+
+#. source: tiqn
+msgid "OA Introduction"
+msgstr "Lời giới thiệu OA"
+
+#. source: tiqn
+msgid "Shown as typed (Vietnamese, line breaks kept) where the Mini App invites employees to follow the OA. Empty = the app's own text"
+msgstr "Hiện đúng như đã gõ (tiếng Việt, giữ xuống dòng) ở chỗ Mini App mời nhân viên quan tâm OA. Để trống = app dùng chữ có sẵn"
+
+#. source: tiqn
+msgid "Remind to Follow OA on Every Start"
+msgstr "Nhắc quan tâm OA mỗi lần mở app"
+
+#. source: tiqn
+msgid "Employees who have not followed the OA see a reminder a few seconds after opening the Mini App, every time until they follow. They can close it (\"Để sau\") and keep using the app - the reminder never locks it. Never shown to Zalo reviewers (Review Mode)"
+msgstr "Nhân viên chưa quan tâm OA thấy lời nhắc vài giây sau khi mở Mini App, mỗi lần mở cho tới khi quan tâm. Họ có thể đóng (\"Để sau\") và dùng app bình thường - lời nhắc không bao giờ khoá app. Không hiện cho reviewer Zalo (Review Mode)"
+
+#. source: tiqn
+msgid "Reminder Delay (Seconds)"
+msgstr "Chờ trước khi nhắc (giây)"
+
+#. source: tiqn
+msgid "Seconds after the Mini App opens (0 - 300)"
+msgstr "Số giây sau khi mở Mini App (0 - 300)"
+
+#. source: tiqn
+msgid "Only the last {0} months can be viewed."
+msgstr "Chỉ xem được dữ liệu {0} tháng gần nhất."
+
+#. source: tiqn
+msgid "{0} must be between 0 and {1}"
+msgstr "{0} phải từ 0 đến {1}"
+
+#. source: tiqn
+msgid "{0} can hold at most {1} characters"
+msgstr "{0} chỉ được tối đa {1} ký tự"
+
+#. source: tiqn
+msgid "{0}: unknown {1}. Only {2} can be used."
+msgstr "{0}: không nhận ra {1}. Chỉ dùng được {2}."
+
+#. source: tiqn
+msgid "{0} must be between 0 and 300"
+msgstr "{0} phải từ 0 đến 300"

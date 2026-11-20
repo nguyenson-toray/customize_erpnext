@@ -25,6 +25,7 @@ from customize_erpnext.api.employee_portal.core import (
 	fmt_date,
 	fmt_datetime,
 	hash_token,
+	history_payload,
 	hit_rate_limit,
 	portal_api,
 	request_header,
@@ -40,6 +41,7 @@ from customize_erpnext.employee_portal.utils import (
 	is_review_phone,
 	local_phone,
 	mask_phone,
+	render_chat_message,
 	setting_int,
 	strip_company_suffix,
 )
@@ -106,25 +108,59 @@ def avatar_url(image):
 	return get_url(f"{quote(unquote(image).split('?')[0])}?v={int(os.path.getmtime(path))}")
 
 
-def oa_payload(account):
+# Account fields oa_payload() reads - every caller fetches these.
+OA_ACCOUNT_FIELDS = ["followed_oa", "oa_invite_dismissed", "id_by_oa"]
+
+
+def oa_payload(account, review=False):
+	"""OA follow state of the signed-in account. `followed` / `show_invite` unchanged since
+	1.0; 1.11.0 adds (only adds - released apps ignore them):
+	- force_follow: Settings > Remind to Follow OA on Every Start is on and the account has
+	  not followed -> the app shows the reminder `force_follow_delay_seconds` after it opens,
+	  every start, even after "Để sau" (show_invite stays as it was). Never locks the app.
+	- need_id_by_oa: followed but no ID by OA stored yet -> getUserInfo() again, then
+	  set_id_by_oa (idByOA only exists once the user follows the OA).
+	1.12.0 adds `intro` (Settings > OA Introduction, plain text with line breaks; None =
+	the app's own text) for the invite card / home block / reminder.
+	Review Mode (`review`): never forced, never asks for the ID (Zalo's reviewers)."""
+	s = get_settings()
 	followed = bool(cint(account.get("followed_oa")))
 	return {
 		"followed": followed,
 		"show_invite": (not followed) and not cint(account.get("oa_invite_dismissed")) and feature_enabled("oa_invite"),
+		"oa_id": s.get("oa_id") or None,
+		"force_follow": bool(not review and not followed and cint(s.get("force_follow_oa")) and s.get("oa_id")),
+		"force_follow_delay_seconds": setting_int("force_follow_delay", 10),
+		"need_id_by_oa": bool(not review and followed and not account.get("id_by_oa")),
+		"intro": (s.get("oa_intro") or "").strip() or None,
 	}
 
 
-def chat_payload():
+def chat_payload(employee_id=None, full_name=None, group=None):
 	"""Where the "Chat with C&B" button goes: a 1-1 chat with the payroll staff member
 	set in Settings (their ID by OA), else the Official Account when its chat is on,
 	else None (hide the button). Never falls back to a zalo_user_id - it would show a
-	button that opens nothing. Authenticated endpoints only: it is a person's ID."""
+	button that opens nothing. Authenticated endpoints only: it is a person's ID.
+	1.11.0 adds `label` (button text, Settings > Chat Button Text) and `message` (Settings >
+	Chat Greeting with the employee's name / code filled in); None = the app's own text /
+	no message. 1.12.0: + [Nhóm] (Employee.custom_group); C&B Chat ID / Name are hidden in
+	Settings (19/11/2026: the OA is the only chat), so in practice only `type: "oa"` goes out."""
 	s = get_settings()
 	if s.get("cb_chat_id_by_oa"):
-		return {"type": "user", "id": s.cb_chat_id_by_oa, "name": s.get("cb_chat_name") or None}
-	if cint(s.oa_chat_enabled) and s.oa_id:
-		return {"type": "oa", "id": s.oa_id, "name": s.company_short_name or s.company_display_name or None}
-	return None
+		out = {"type": "user", "id": s.cb_chat_id_by_oa, "name": s.get("cb_chat_name") or None}
+	elif cint(s.oa_chat_enabled) and s.oa_id:
+		out = {"type": "oa", "id": s.oa_id, "name": s.company_short_name or s.company_display_name or None}
+	else:
+		return None
+	out["label"] = (s.get("cb_chat_label") or "").strip() or None
+	out["message"] = render_chat_message(s.get("cb_chat_message"), employee_id, full_name, group)
+	return out
+
+
+def employee_chat_payload(employee):
+	"""chat_payload() for a real employee (name / code / group from the Employee record)."""
+	e = frappe.db.get_value("Employee", employee, ["employee_name", "custom_group"], as_dict=True) or {}
+	return chat_payload(employee, e.get("employee_name"), e.get("custom_group"))
 
 
 # ---------------------------------------------------------------------------
@@ -158,6 +194,8 @@ def get_config():
 		# 1.9.0: starting state of the "Ẩn khoản 0đ" toggle (false = hide 0 lines when a
 		# payslip opens). get_payslip still sends every line with include_zero=1.
 		"payslip": {"show_zero_lines": bool(cint(s.show_zero_lines))},
+		# 1.12.0: Settings > History (Months) - older months / periods / years are refused.
+		"history": history_payload(),
 	}
 
 
@@ -313,7 +351,7 @@ def complete_login(zalo_user_id, raw_phone=None, login_method="ZALO_PHONE", zalo
 				"expires_on": fmt_datetime(expires_on),
 				"employee": demo.employee(),
 				"access": access_payload("FULL"),
-				"oa": oa_payload(account),
+				"oa": oa_payload(account, review=True),
 			}
 		)
 	elif result in ("ACTIVE", "READ_ONLY"):
@@ -504,9 +542,7 @@ def link_request_payload(zalo_user_id):
 @portal_api(methods=("GET",))
 def me():
 	c = ctx()
-	account = frappe.db.get_value(
-		"TIQN Portal Account", c.account, ["followed_oa", "oa_invite_dismissed", "phone"], as_dict=True
-	)
+	account = frappe.db.get_value("TIQN Portal Account", c.account, OA_ACCOUNT_FIELDS + ["phone"], as_dict=True)
 	return {
 		"employee": employee_payload(c.employee),
 		"access": access_payload(c),
@@ -515,7 +551,7 @@ def me():
 		"masked_phone": mask_phone(account.phone),
 		"session_expires_on": fmt_datetime(c.session_expires_on),
 		"oa": oa_payload(account),
-		"chat": chat_payload(),
+		"chat": employee_chat_payload(c.employee),
 	}
 
 
@@ -545,7 +581,9 @@ def logout():
 
 
 @portal_api(methods=("POST",))
-def set_oa_follow(action=None):
+def set_oa_follow(action=None, id_by_oa=None):
+	"""`id_by_oa` (optional, 1.11.0): getUserInfo().idByOA read right after followOA(),
+	stored like set_id_by_oa - only with FOLLOWED, ignored otherwise."""
 	action = (action or "").strip().upper()
 	values = {
 		"FOLLOWED": {"followed_oa": 1},
@@ -554,6 +592,14 @@ def set_oa_follow(action=None):
 	}.get(action)
 	if values is None:
 		raise PortalError("VALIDATION", _("action must be FOLLOWED, UNFOLLOWED or DISMISSED."), field="action")
+	if action == "FOLLOWED" and id_by_oa:
+		try:
+			value = clean_id_by_oa(id_by_oa)
+		except frappe.ValidationError:
+			frappe.clear_messages()
+			raise PortalError("VALIDATION", _("id_by_oa must be the Zalo ID by OA (digits only)."), field="id_by_oa")
+		if value:
+			values = {**values, "id_by_oa": value}
 	frappe.db.set_value("TIQN Portal Account", ctx().account, values)
-	account = frappe.db.get_value("TIQN Portal Account", ctx().account, ["followed_oa", "oa_invite_dismissed"], as_dict=True)
+	account = frappe.db.get_value("TIQN Portal Account", ctx().account, OA_ACCOUNT_FIELDS, as_dict=True)
 	return oa_payload(account)

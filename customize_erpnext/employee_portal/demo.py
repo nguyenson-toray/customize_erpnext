@@ -20,7 +20,7 @@ from frappe import _
 from frappe.utils import add_days, cint, flt, get_datetime, getdate, now_datetime, nowdate
 
 from customize_erpnext.api.employee_portal import attendance as att_api
-from customize_erpnext.api.employee_portal.auth import chat_payload, oa_payload
+from customize_erpnext.api.employee_portal.auth import OA_ACCOUNT_FIELDS, chat_payload, oa_payload
 from customize_erpnext.api.employee_portal.core import (
 	PortalError,
 	access_payload,
@@ -36,6 +36,7 @@ from customize_erpnext.employee_portal import attendance_data as ad
 from customize_erpnext.employee_portal.requests_common import DOCUMENT_LEAVE_TYPES, status_label
 from customize_erpnext.employee_portal.utils import (
 	expected_pay_date,
+	home_notice,
 	initials,
 	mask_phone,
 	period_bounds,
@@ -93,7 +94,7 @@ def _account(*fields):
 
 def me():
 	c = ctx()
-	account = _account("followed_oa", "oa_invite_dismissed", "phone")
+	account = _account(*OA_ACCOUNT_FIELDS, "phone")
 	return {
 		"employee": employee(),
 		"access": access_payload(c),
@@ -101,12 +102,12 @@ def me():
 		"login_method": c.login_method,
 		"masked_phone": mask_phone(account.phone),
 		"session_expires_on": fmt_datetime(c.session_expires_on),
-		"oa": oa_payload(account),
-		"chat": chat_payload(),
+		"oa": oa_payload(account, review=True),
+		"chat": chat_payload(EMPLOYEE_ID, FULL_NAME),
 	}
 
 
-def set_oa_follow(action=None):
+def set_oa_follow(action=None, id_by_oa=None):
 	values = {
 		"FOLLOWED": {"followed_oa": 1},
 		"UNFOLLOWED": {"followed_oa": 0},
@@ -115,7 +116,7 @@ def set_oa_follow(action=None):
 	if values is None:
 		raise PortalError("VALIDATION", _("action must be FOLLOWED, UNFOLLOWED or DISMISSED."), field="action")
 	frappe.db.set_value("TIQN Portal Account", ctx().account, values)
-	return oa_payload(_account("followed_oa", "oa_invite_dismissed"))
+	return oa_payload(_account(*OA_ACCOUNT_FIELDS), review=True)
 
 
 def set_id_by_oa(id_by_oa=None):
@@ -785,7 +786,7 @@ def mark_notifications_read(ids=None, all=None):
 # ---------------------------------------------------------------------------
 def get_home():
 	c = ctx()
-	account = _account("followed_oa", "oa_invite_dismissed")
+	account = _account(*OA_ACCOUNT_FIELDS)
 	data = {
 		"employee": employee(),
 		"access": access_payload(c),
@@ -795,8 +796,9 @@ def get_home():
 		"overtime": None,
 		"latest_payslip": None,
 		"notifications": None,
-		"oa": oa_payload(account),
-		"chat": chat_payload(),
+		"oa": oa_payload(account, review=True),
+		"chat": chat_payload(EMPLOYEE_ID, FULL_NAME),
+		"notice": home_notice(),  # same text as real employees see
 	}
 	if feature_enabled("attendance"):
 		data["today"] = _today_card()
