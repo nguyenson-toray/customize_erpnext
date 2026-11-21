@@ -3,12 +3,13 @@
 Triển khai theo `customize_erpnext/vehicle_management/README.md`.
 **File này là nguồn chính.** Đọc hết trước khi sửa bất cứ thứ gì trong module.
 
-**Tài liệu của module — chỉ có hai file, không còn prompt nào ở thư mục gốc app:**
+**Tài liệu của module — không còn prompt nào ở thư mục gốc app:**
 
 | File | Dùng khi |
 |---|---|
 | `README.md` (file này) | Cài đặt, kiến trúc, **các bẫy đã vấp**. Đọc trước khi sửa code. |
 | [`API_CONTRACT.md`](./API_CONTRACT.md) | Giao diện với Zalo Mini App: endpoint, định dạng, trạng thái, quyết định đã chốt. Đọc khi nối thêm client. |
+| [`HUONG_DAN_DIEU_HANH.md`](./HUONG_DAN_DIEU_HANH.md) | Hướng dẫn người điều hành (end-user). Đổi luồng / nhãn trên trang điều hành, lịch cố định, Role Map thì sửa luôn file này. |
 
 Chín file `ERPNEXT_*.md` ở thư mục gốc app (spec ban đầu, hợp đồng API, trả lời của đội Mini
 App, kịch bản dữ liệu test, spec trang, prompt Excel) **đã xoá** — nội dung còn giá trị đã
