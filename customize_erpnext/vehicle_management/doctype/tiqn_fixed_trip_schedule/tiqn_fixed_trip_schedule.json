@@ -108,7 +108,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-11-18 16:00:00.000000",
+ "modified": "2026-11-25 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Vehicle Management",
  "name": "TIQN Fixed Trip Schedule",
@@ -141,7 +141,7 @@
   }
  ],
  "row_format": "Dynamic",
- "search_fields": "driver,vehicle",
+ "search_fields": "vehicle",
  "show_title_field_in_link": 1,
  "sort_field": "creation",
  "sort_order": "DESC",

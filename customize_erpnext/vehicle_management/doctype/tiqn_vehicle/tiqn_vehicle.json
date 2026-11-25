@@ -55,7 +55,6 @@
   },
   {
    "default": "available",
-   "description": "Xe của công ty đối tác: TIQN không quản lý bảo dưỡng hay hư hỏng, chỉ cần biết dùng được hay không. `in_trip` do hệ thống tự đặt.",
    "fieldname": "status",
    "fieldtype": "Select",
    "in_list_view": 1,
@@ -79,7 +78,7 @@
  "grid_page_length": 50,
  "image_field": "image",
  "links": [],
- "modified": "2026-09-16 14:15:29.371079",
+ "modified": "2026-11-25 12:00:09.585657",
  "modified_by": "Administrator",
  "module": "Vehicle Management",
  "name": "TIQN Vehicle",
