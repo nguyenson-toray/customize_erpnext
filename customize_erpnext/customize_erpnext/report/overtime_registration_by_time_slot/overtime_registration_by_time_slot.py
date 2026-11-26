@@ -3,7 +3,8 @@
 #
 # Counts how many employees registered overtime in each (begin_time, end_time)
 # slot over a date window. "Employees" is DISTINCT employees — a person who
-# registered the same slot on many days counts once. Reuses the join pattern of
+# registered the same slot on many days counts once. With "Split by Date"
+# ticked, rows are (date, slot) and Employees is distinct per day. Reuses the join pattern of
 # the Overtime Registration Quantity report.
 
 import frappe
@@ -24,9 +25,10 @@ def execute(filters=None):
 	filters = frappe._dict(filters or {})
 	_apply_defaults(filters)
 
-	columns = get_columns()
-	data = get_data(filters)
-	chart = get_chart(data)
+	split = bool(filters.get("split_by_date"))
+	columns = get_columns(split)
+	data = get_data(filters, split)
+	chart = get_date_chart(data) if split else get_chart(data)
 	return columns, data, None, chart
 
 
@@ -39,8 +41,8 @@ def _apply_defaults(filters):
 		filters.status = "Draft"
 
 
-def get_columns():
-	return [
+def get_columns(split=False):
+	columns = [
 		{"label": _("Time Slot"), "fieldname": "time_slot", "fieldtype": "Data", "width": 130},
 		{"label": _("Begin Time"), "fieldname": "begin_time", "fieldtype": "Time", "width": 100},
 		{"label": _("End Time"), "fieldname": "end_time", "fieldtype": "Time", "width": 100},
@@ -49,9 +51,15 @@ def get_columns():
 		{"label": _("Days"), "fieldname": "days", "fieldtype": "Int", "width": 80},
 		{"label": _("Total Hours"), "fieldname": "total_hours", "fieldtype": "Float", "width": 110, "precision": 1},
 	]
+	if split:
+		# One row per day: "Days" is always 1, and a person registers a slot once
+		# a day, so "Registrations" just repeats "Employees"
+		columns = [c for c in columns if c["fieldname"] not in ("days", "registrations")]
+		columns.insert(0, {"label": _("Date"), "fieldname": "date", "fieldtype": "Date", "width": 100})
+	return columns
 
 
-def get_data(filters):
+def get_data(filters, split=False):
 	if frappe.get_meta("Overtime Registration").is_submittable:
 		conditions = [STATUS_DOCSTATUS.get(filters.status, STATUS_DOCSTATUS["Draft"])]
 	else:
@@ -76,8 +84,16 @@ def get_data(filters):
 
 	where_clause = "WHERE " + " AND ".join(conditions)
 
+	date_select = "detail.date AS date," if split else ""
+	group_by = "detail.begin_time, detail.end_time"
+	order_by = "registrations DESC, detail.begin_time"
+	if split:
+		group_by = "detail.date, " + group_by
+		order_by = "detail.date, " + order_by
+
 	query = f"""
 		SELECT
+			{date_select}
 			detail.begin_time AS begin_time,
 			detail.end_time AS end_time,
 			COUNT(DISTINCT detail.employee) AS employees,
@@ -92,8 +108,8 @@ def get_data(filters):
 		JOIN `tabOvertime Registration` parent ON parent.name = detail.parent
 		{section_join}
 		{where_clause}
-		GROUP BY detail.begin_time, detail.end_time
-		ORDER BY registrations DESC, detail.begin_time
+		GROUP BY {group_by}
+		ORDER BY {order_by}
 	"""
 
 	rows = frappe.db.sql(query, values, as_dict=True)
@@ -138,3 +154,35 @@ def get_chart(data):
 	}
 
 
+# Split by Date: x = dates, one stacked series per busiest slot, the rest
+# folded into "Other" so the legend stays readable.
+DATE_CHART_TOP_SLOTS = 6
+DATE_CHART_COLORS = ["#4F9DD9", "#F5A524", "#45B87A", "#E5534B", "#8E6CEF", "#2BB3B3", "#A0A0A0"]
+
+
+def get_date_chart(data):
+	if not data:
+		return None
+
+	dates = sorted({r["date"] for r in data})
+	slot_totals = {}
+	for r in data:
+		slot_totals[r["time_slot"]] = slot_totals.get(r["time_slot"], 0) + r["registrations"]
+	top = sorted(slot_totals, key=lambda s: slot_totals[s], reverse=True)[:DATE_CHART_TOP_SLOTS]
+	other_label = _("Other")
+	series = top + ([other_label] if len(slot_totals) > len(top) else [])
+
+	counts = {(s, d): 0 for s in series for d in dates}
+	for r in data:
+		slot = r["time_slot"] if r["time_slot"] in top else other_label
+		counts[(slot, r["date"])] += r["registrations"]
+
+	return {
+		"data": {
+			"labels": [frappe.format(d, {"fieldtype": "Date"}) for d in dates],
+			"datasets": [{"name": s, "values": [counts[(s, d)] for d in dates]} for s in series],
+		},
+		"type": "bar",
+		"barOptions": {"stacked": 1},
+		"colors": DATE_CHART_COLORS[: len(series)],
+	}

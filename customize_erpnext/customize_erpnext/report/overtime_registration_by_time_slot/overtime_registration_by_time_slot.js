@@ -35,6 +35,12 @@ frappe.query_reports["Overtime Registration by Time Slot"] = {
 			"label": __("Section"),
 			"fieldtype": "Link",
 			"options": "Section"
+		},
+		{
+			"fieldname": "split_by_date",
+			"label": __("Split by Date"),
+			"fieldtype": "Check",
+			"default": 0
 		}
 	],
 
