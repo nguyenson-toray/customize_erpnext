@@ -25,7 +25,7 @@
   {
    "added": 0,
    "child": 0,
-   "collapsible": 0,
+   "collapsible": 1,
    "hidden": 0,
    "icon": "data-table-duotone",
    "indent": 1,
@@ -86,7 +86,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-11-11 08:21:13.055849",
+ "modified": "2026-11-26 09:37:00.494254",
  "modified_by": "Administrator",
  "module": "Overtime Registration",
  "name": "Overtime",
