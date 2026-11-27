@@ -1,7 +1,7 @@
 {
  "actions": [],
  "autoname": "field:phone",
- "creation": "2026-10-24 15:00:00",
+ "creation": "2026-11-10 17:01:00.066382",
  "description": "Sent from the Zalo Mini App by someone whose Zalo phone matches no employee - one record per Zalo account, named after its Zalo phone, overwritten by each new request (at most 2 per day). HR checks it is really that employee, then approves (the Zalo phone is written to the employee's Zalo phone) or rejects.",
  "doctype": "DocType",
  "engine": "InnoDB",
@@ -108,7 +108,6 @@
    "description": "Phone of the Zalo account, confirmed by Zalo - also the ID of this request. Call it to check who sent the request. Approve writes it to the employee's Zalo phone",
    "fieldname": "phone",
    "fieldtype": "Data",
-   "in_list_view": 1,
    "label": "Zalo Phone",
    "options": "Phone",
    "read_only": 1,
@@ -120,7 +119,6 @@
    "description": "Requests sent from the Mini App by this Zalo account. A new request overwrites this record (older content: see the history below)",
    "fieldname": "request_count",
    "fieldtype": "Int",
-   "in_list_view": 1,
    "label": "Request Count",
    "read_only": 1
   },
@@ -135,7 +133,6 @@
   {
    "fieldname": "last_requested_on",
    "fieldtype": "Datetime",
-   "in_list_view": 1,
    "label": "Last Requested On",
    "read_only": 1
   },
@@ -177,9 +174,10 @@
    "read_only": 1
   }
  ],
+ "image_field": "zalo_avatar",
  "in_create": 1,
  "links": [],
- "modified": "2026-11-10 11:00:00.000000",
+ "modified": "2026-11-25 13:03:47.853588",
  "modified_by": "Administrator",
  "module": "Employee Portal",
  "name": "TIQN Portal Link Request",
@@ -199,6 +197,18 @@
    "read": 1,
    "report": 1,
    "role": "CnB",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "HR User",
+   "share": 1,
    "write": 1
   }
  ],
@@ -221,6 +231,5 @@
   }
  ],
  "title_field": "employee_name",
- "track_changes": 1,
- "image_field": "zalo_avatar"
+ "track_changes": 1
 }

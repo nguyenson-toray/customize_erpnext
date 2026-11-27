@@ -1,7 +1,8 @@
 {
  "actions": [],
+ "allow_import": 1,
  "autoname": "field:zalo_user_id",
- "creation": "2026-10-12 12:00:00",
+ "creation": "2026-11-10 17:01:00.186279",
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
@@ -32,7 +33,6 @@
    "description": "The user's Zalo ID inside THIS Mini App (different from the same person's ID in the vehicle Mini App). Created automatically when the user opens the app; HR may also create the account by hand from the ID the app shows.",
    "fieldname": "zalo_user_id",
    "fieldtype": "Data",
-   "in_list_view": 1,
    "label": "Zalo User ID",
    "reqd": 1,
    "set_only_once": 1,
@@ -69,10 +69,11 @@
    "fieldname": "phone",
    "fieldtype": "Data",
    "in_list_view": 1,
-   "label": "Phone"
+   "label": "Phone",
+   "read_only": 1
   },
   {
-   "description": "Zalo = confirmed by Zalo at sign-in · Manual = set by HR",
+   "description": "Zalo = confirmed by Zalo at sign-in \u00b7 Manual = set by HR",
    "fieldname": "phone_source",
    "fieldtype": "Select",
    "in_standard_filter": 1,
@@ -83,8 +84,6 @@
   {
    "fieldname": "last_result",
    "fieldtype": "Select",
-   "in_list_view": 1,
-   "in_standard_filter": 1,
    "label": "Last Login Result",
    "options": "\nACTIVE\nREAD_ONLY\nNOT_FOUND\nNO_PHONE\nEXPIRED\nDISABLED\nREVIEW",
    "read_only": 1
@@ -144,6 +143,8 @@
    "default": "0",
    "fieldname": "followed_oa",
    "fieldtype": "Check",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
    "label": "Followed OA",
    "read_only": 1
   },
@@ -151,6 +152,7 @@
    "default": "0",
    "fieldname": "oa_invite_dismissed",
    "fieldtype": "Check",
+   "hidden": 1,
    "label": "OA Invite Dismissed",
    "read_only": 1
   },
@@ -159,10 +161,10 @@
    "fieldtype": "Column Break"
   },
   {
-   "description": "Zalo getUserInfo().idByOA, sent by the Mini App. THIS is the ID that opens a 1-1 chat (copy it to Employee Portal Settings → C&B Chat ID for the payroll staff member). Empty until the Mini App is verified by the OA or the user follows the OA",
    "fieldname": "id_by_oa",
    "fieldtype": "Data",
-   "label": "ID by OA"
+   "label": "ID by OA",
+   "read_only": 1
   },
   {
    "collapsible": 1,
@@ -179,10 +181,11 @@
   }
  ],
  "links": [],
- "modified": "2026-11-10 11:00:00.000000",
+ "modified": "2026-11-27 14:23:23.147647",
  "modified_by": "Administrator",
  "module": "Employee Portal",
  "name": "TIQN Portal Account",
+ "naming_rule": "By fieldname",
  "owner": "Administrator",
  "permissions": [
   {
@@ -199,6 +202,17 @@
    "read": 1,
    "report": 1,
    "role": "CnB",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "HR User",
+   "share": 1,
    "write": 1
   }
  ],
