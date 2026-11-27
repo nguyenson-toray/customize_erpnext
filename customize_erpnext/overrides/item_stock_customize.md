@@ -63,10 +63,6 @@ Tổng hợp toàn bộ customization liên quan Item và Stock trong app `custo
 | Batch | before_insert | `api.batch.batch_utils.set_batch_defaults` (auto batch_id + custom_color) |
 | Item | validate | *(commented out — barcode auto-add đã tắt)* |
 
-### data_import hooks
-
-- `data_import_before_import`: `customize_erpnext.override_methods.item_attribute_import.before_import`
-
 ### Fixtures được export
 
 - **Custom Field**: Stock Entry, Stock Entry Detail, Stock Reconciliation, Stock Reconciliation Item, Stock Ledger Entry, Item, **Batch**, ...
@@ -243,16 +239,7 @@ Validate format và cảnh báo nếu trùng với abbr khác.
 
 Thêm hướng dẫn CSV format cho Item Attribute khi user mở Data Import.
 
-### Python — `get_last_abbreviation`
-
-API: `customize_erpnext.override_methods.item_attribute_import.get_last_abbreviation`
-
-- Trả về `abbr` cuối cùng của attribute đã có
-- Default: `"000"` cho Color/Size/Info, `"00"` cho Brand/Season
-
-### Python — `fix_missing_abbreviations`
-
-Chạy sau khi import qua Data Import — tự động sinh `abbr` cho các values bị thiếu.
+`abbr` tiếp theo tính ngay ở client từ danh sách giá trị đang có — không gọi server.
 
 ---
 
@@ -523,27 +510,9 @@ Whitelist API — trả về dict `{attribute_lower: attribute_value}` cho Item 
 
 ## 15. Python — Item Attribute Import
 
-**File**: `override_methods/item_attribute_import.py`
-
-### `get_last_abbreviation(attribute_name)` (whitelist)
-
-Trả về `abbr` cuối cùng của attribute:
-- Lấy danh sách `Item Attribute Values`, sort theo `idx`, trả về `abbr` của dòng cuối
-- Default: `"000"` cho Color/Size/Info; `"00"` cho Brand/Season
-
-### `get_next_code(max_code)`
-
-Sinh mã tiếp theo theo base-36 (0-9, A-Z):
-- Hỗ trợ 2 hoặc 3 ký tự
-- Tự động carry over: `Z9 → ZA`, `ZZ → 00` (reset)
-
-### `before_import(data_import_doc)` (hook)
-
-Chạy trước Data Import cho Item Attribute — hiển thị thông báo.
-
-### `after_import(data_import_doc)` (hook)
-
-Chạy sau Data Import — gọi `fix_missing_abbreviations` để tự sinh `abbr` cho các dòng thiếu.
+🗑 Đã xoá 27/11/2026 cùng thư mục `override_methods/` — dead code: `get_last_abbreviation` không ai gọi
+(JS tự tính `abbr`), còn `before_import` / `after_import` khai qua `data_import_before_import`, hook mà
+Frappe không hỗ trợ nên chưa từng chạy.
 
 ---
 
