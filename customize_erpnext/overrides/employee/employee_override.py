@@ -11,8 +11,8 @@ Three changes:
    must not lock them out of their own account.
 3. `custom_resignation_application` — virtual Link back to the submitted
    Resignation Application (see the property below).
-4. `validate` — dựng `permanent_address` / `current_address` bằng tiếng Anh từ bộ field
-   `custom_*_address_*` tiếng Việt (xem `employee_address.py`).
+4. `validate` — dựng `custom_*_address_full` (tiếng Việt) và `permanent_address` /
+   `current_address` (tiếng Anh) từ bộ field `custom_*_address_*` (xem `employee_address.py`).
 
 Extends HRMS's `EmployeeMaster`, not ERPNext's `Employee`: HRMS already claims
 `override_doctype_class["Employee"]`, and `customize_erpnext` loads after it, so
@@ -26,17 +26,21 @@ from customize_erpnext.api.employee.employee_validation import split_employee_na
 from customize_erpnext.customize_erpnext.doctype.employee_maternity.employee_status_sync import (
 	is_inactive_for_maternity,
 )
-from customize_erpnext.overrides.employee.employee_address import sync_english_addresses
+from customize_erpnext.overrides.employee.employee_address import (
+	sync_english_addresses,
+	sync_full_addresses,
+)
 
 
 class CustomEmployee(EmployeeMaster):
 	def validate(self):
-		"""Như core, cộng thêm bản tiếng Anh của hai địa chỉ.
+		"""Như core, cộng thêm địa chỉ full tiếng Việt + bản tiếng Anh của hai địa chỉ.
 
 		Đặt ở controller chứ không ở JS: Data Import và API không đi qua JS, mà phần lớn địa chỉ
 		trên site này vào bằng Data Import.
 		"""
 		super().validate()
+		sync_full_addresses(self)
 		sync_english_addresses(self)
 
 	def set_employee_name(self):

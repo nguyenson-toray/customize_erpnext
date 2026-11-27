@@ -280,6 +280,45 @@ def sync_english_addresses(doc):
 			doc.set(target, value)
 
 
+def vietnamese_address_full(village: str, commune: str, province: str) -> str:
+	"""`thôn, xã, tỉnh`, bỏ phần rỗng — cùng định dạng employee.js từng dựng trước 27/11/2026."""
+	return ", ".join(p for p in (village, commune, province) if p)
+
+
+def sync_full_addresses(doc):
+	"""Ghi `custom_<loại>_address_full` (tiếng Việt) từ thôn + xã + tỉnh. Gọi trong `validate`.
+
+	🔴 Đây là NƠI DUY NHẤT dựng ô full (từ 27/11/2026). Trước đó có 3 nơi, mỗi nơi một quy tắc:
+	JS trên form (dựng lại ở MỌI lần lưu), `_rebuild_address_full` của Self Update, và không gì cả
+	cho Data Import / API — đo 27/11/2026, 565 hồ sơ lưu qua server có bản tiếng Anh mà ô full
+	tiếng Việt rỗng. Ô full là read-only nên không cần JS xem trước; form tải lại sau khi lưu.
+
+	Cùng quy tắc với `sync_english_addresses`:
+
+	1. Ô full rỗng mà có thôn/xã/tỉnh -> điền.
+	2. Thôn/xã/tỉnh vừa đổi trong lần lưu này -> dựng lại; đổi thành rỗng hết thì xoá ô full.
+	3. Còn lại -> KHÔNG đụng. Nhiều ô full cũ chi tiết hơn bộ 3 field (`Xóm 3, Thôn Minh Thành, …`
+	   trong khi thôn chỉ là `Minh Thành`) — dựng lại ở mọi lần lưu là xoá mất phần đó.
+	"""
+	before = doc.get_doc_before_save()
+
+	for prefix in ADDRESS_PAIRS:
+		target = f"custom_{prefix}_address_full"
+		current_full = cstr(doc.get(target)).strip()
+		parts = _vn_parts(doc, prefix)
+		changed = bool(before) and _vn_parts(before, prefix) != parts
+
+		if current_full and not changed:
+			continue
+
+		if not any(parts) and not changed:
+			continue
+
+		value = vietnamese_address_full(*parts)
+		if value != current_full:
+			doc.set(target, value)
+
+
 @frappe.whitelist()
 def translate_address(village: str = "", commune: str = "", province: str = "") -> str:
 	"""Dịch một địa chỉ — cho JS gọi khi người dùng vừa sửa ô tiếng Việt trên form.

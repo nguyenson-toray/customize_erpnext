@@ -205,12 +205,10 @@ from .desk import (  # noqa: F401
 	get_submission_view,
 )
 from .sync import (  # noqa: F401
-	_ADDRESS_GROUPS,
 	_coerce_for_employee,
 	_row_key,
 	_sync_table_rows,
 	_rows_with_names,
-	_rebuild_address_full,
 	review_forms,
 	get_syncable_fields,
 	sync_to_employee,

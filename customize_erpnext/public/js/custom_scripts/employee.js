@@ -180,7 +180,9 @@ frappe.ui.form.on('Employee', {
         const same = parts.every(p => (frm.doc[to[p]] || '') === (frm.doc[from[p]] || ''));
         if (current_filled && !same) {
             frappe.confirm(
-                __('Overwrite current address?') + '<br><br>' + frappe.utils.escape_html(frm.doc[to.full] || ''),
+                __('Overwrite current address?') + '<br><br>' + frappe.utils.escape_html(
+                    ['village', 'commune', 'province'].map(p => frm.doc[to[p]]).filter(Boolean).join(', ')
+                ),
                 run
             );
         } else {
@@ -189,14 +191,12 @@ frappe.ui.form.on('Employee', {
     },
     // Current Address handlers
     custom_current_address_village: function (frm) {
-        build_address_full_for_type(frm, 'current');
         translate_address_to_english(frm, 'current');
     },
     // Autocomplete lưu nguyên chữ đã gõ khi rời ô — enforce_choice xoá giá trị không có
     // trong danh sách. set_value('') gọi lại chính handler này với giá trị rỗng.
     custom_current_address_commune: function (frm) {
         if (!customize_erpnext.vn_address.enforce_choice(frm, 'custom_current_address_commune')) return;
-        build_address_full_for_type(frm, 'current');
         translate_address_to_english(frm, 'current');
     },
     custom_current_address_province: function (frm) {
@@ -207,12 +207,10 @@ frappe.ui.form.on('Employee', {
 
     // Permanent Address handlers
     custom_permanent_address_village: function (frm) {
-        build_address_full_for_type(frm, 'permanent');
         translate_address_to_english(frm, 'permanent');
     },
     custom_permanent_address_commune: function (frm) {
         if (!customize_erpnext.vn_address.enforce_choice(frm, 'custom_permanent_address_commune')) return;
-        build_address_full_for_type(frm, 'permanent');
         translate_address_to_english(frm, 'permanent');
     },
     custom_permanent_address_province: function (frm) {
@@ -222,7 +220,9 @@ frappe.ui.form.on('Employee', {
     },
 
     // 🚧 TẠM TẮT 21/08/2026 — field custom_place_of_origin_address_* đã bị gỡ khỏi
-    //    Employee. Giữ nguyên để khai lại sau; bỏ comment là chạy như cũ.
+    //    Employee. Giữ nguyên để khai lại sau. ⚠ build_address_full_for_type đã bỏ 27/11/2026
+    //    (ô full do server dựng) — khai lại thì thêm 'place_of_origin' vào ADDRESS_PAIRS ở
+    //    employee_address.py thay vì bỏ comment 2 dòng build bên dưới.
     // // Place of Origin Address handlers
     // custom_place_of_origin_address_village: function (frm) {
     //     build_address_full_for_type(frm, 'place_of_origin');
@@ -257,11 +257,8 @@ frappe.ui.form.on('Employee', {
             }
         });
 
-        // Build all address full fields before saving
-        build_address_full_for_type(frm, 'permanent');
-        build_address_full_for_type(frm, 'current');
-        // 🚧 TẠM TẮT 21/08/2026 — quê quán đã gỡ khỏi Employee.
-        // build_address_full_for_type(frm, 'place_of_origin');
+        // custom_*_address_full do server dựng (employee_address.sync_full_addresses) — không
+        // dựng ở đây: JS dựng lại ở mọi lần lưu từng xoá mất địa chỉ full chi tiết hơn bộ 3 field.
     },
 });
 function set_resignnation_fields_read_only(frm) {
@@ -401,9 +398,6 @@ function handle_province_change(frm, address_type) {
         frm.set_value(fields.commune, '');
         customize_erpnext.vn_address.set_options(frm, fields.commune, []);
     }
-
-    // Build full address
-    build_address_full_for_type(frm, address_type);
 }
 
 /**
@@ -443,34 +437,6 @@ function translate_address_to_english(frm, address_type) {
 }
 
 /**
- * Build full address for a specific address type
- * @param {object} frm - Form object
- * @param {string} address_type - 'permanent', 'current', or 'place_of_origin'
- */
-function build_address_full_for_type(frm, address_type) {
-    const fields = ADDRESS_TYPES[address_type];
-    let address_parts = [];
-
-    // Add village if exists
-    if (frm.doc[fields.village]) {
-        address_parts.push(frm.doc[fields.village]);
-    }
-
-    // Add commune if exists
-    if (frm.doc[fields.commune]) {
-        address_parts.push(frm.doc[fields.commune]);
-    }
-
-    // Add province if exists
-    if (frm.doc[fields.province]) {
-        address_parts.push(frm.doc[fields.province]);
-    }
-
-    // Set full address
-    frm.set_value(fields.full, address_parts.join(', '));
-}
-
-/**
  * Copy address from one type to another
  * @param {object} frm - Form object
  * @param {string} from_type - Source address type
@@ -486,9 +452,6 @@ async function copy_address(frm, from_type, to_type) {
     await load_commune_options_for_type(frm, to_type, frm.doc[from_fields.province]);
     await frm.set_value(to_fields.commune, frm.doc[from_fields.commune]);
     await frm.set_value(to_fields.village, frm.doc[from_fields.village]);
-
-    // Build full address
-    build_address_full_for_type(frm, to_type);
 }
 // Legacy sync dialog functions removed - now using shared_fingerprint_sync.js
 // Maternity Tracking child table events removed - now managed by Employee Maternity doctype

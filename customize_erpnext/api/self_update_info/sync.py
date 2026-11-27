@@ -24,31 +24,6 @@ from .access import (
 )
 
 
-# Address groups on Employee whose "_full" is rebuilt = village, commune, province.
-_ADDRESS_GROUPS = [
-	{
-		"province": "custom_current_address_province",
-		"commune": "custom_current_address_commune",
-		"village": "custom_current_address_village",
-		"full": "custom_current_address_full",
-	},
-	{
-		"province": "custom_permanent_address_province",
-		"commune": "custom_permanent_address_commune",
-		"village": "custom_permanent_address_village",
-		"full": "custom_permanent_address_full",
-	},
-	# 🚧 TẠM TẮT 21/08/2026 — field custom_place_of_origin_address_* đã bị gỡ khỏi Employee.
-	#    Giữ nguyên để khai lại sau; bỏ comment cả khối là chạy như cũ.
-	# {
-	# "province": "custom_place_of_origin_address_province",
-	# "commune": "custom_place_of_origin_address_commune",
-	# "village": "custom_place_of_origin_address_village",
-	# "full": "custom_place_of_origin_address_full",
-	# },
-]
-
-
 def _coerce_for_employee(value, fieldtype):
 	"""Convert a submitted (string) value to something safe for emp.set()."""
 	if value is None:
@@ -123,16 +98,6 @@ def _sync_table_rows(emp, f, rows):
 def _rows_with_names(pairs):
 	"""Dòng phiếu kèm `name` dòng Employee đã ghép/tạo (gọi sau emp.save, dòng mới mới có name)."""
 	return [{"name": child.name, **{k: v for k, v in r.items() if k != "name"}} for r, child in pairs]
-
-
-def _rebuild_address_full(emp, changed_fieldnames):
-	"""Recompute custom_*_address_full = village + commune + province (like the
-	Employee form) for any address group whose parts were touched."""
-	for g in _ADDRESS_GROUPS:
-		if not any(g[k] in changed_fieldnames for k in ("province", "commune", "village")):
-			continue
-		parts = [emp.get(g["village"]), emp.get(g["commune"]), emp.get(g["province"])]
-		emp.set(g["full"], ", ".join([p for p in parts if p]))
 
 
 @frappe.whitelist()
@@ -251,7 +216,7 @@ def sync_to_employee(names, fields=None):
 					continue
 				emp.set(fn, _coerce_for_employee(saved.get(fn), f["fieldtype"]))
 				changed.append(fn)
-			_rebuild_address_full(emp, set(changed))
+			# custom_*_address_full do Employee.validate dựng (employee_address.sync_full_addresses).
 			emp.save(ignore_permissions=True)
 
 			doc.status = "Synced"
