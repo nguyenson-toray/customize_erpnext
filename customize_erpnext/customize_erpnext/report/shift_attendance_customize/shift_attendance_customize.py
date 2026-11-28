@@ -298,6 +298,40 @@ def get_data(filters):
 	return data
 
 
+def get_maternity_count(filters):
+	"""Count Employee Maternity records overlapping the date range, honouring the
+	Employee / Department / Group / Shift filters.
+
+	Most employees on maternity leave have NO Attendance in the range, so the count
+	can't be derived from `data`: filter through the Employee master instead
+	(department / custom_group / default_shift)."""
+	from_date = filters.get("from_date") if filters else None
+	to_date = (filters.get("to_date") if filters else None) or from_date
+	if not from_date:
+		return 0
+
+	maternity = frappe.qb.DocType("Employee Maternity")
+	employee = frappe.qb.DocType("Employee")
+	query = (
+		frappe.qb.from_(maternity)
+		.left_join(employee)
+		.on(maternity.employee == employee.name)
+		.select(frappe.query_builder.functions.Count(maternity.name))
+		.where(maternity.maternity_from_date <= to_date)
+		.where(maternity.maternity_to_date >= from_date)
+	)
+	if filters.get("employee"):
+		query = query.where(maternity.employee == filters["employee"])
+	if filters.get("department"):
+		query = query.where(employee.department == filters["department"])
+	if filters.get("group"):
+		query = query.where(employee.custom_group == filters["group"])
+	if filters.get("shift"):
+		query = query.where(employee.default_shift == filters["shift"])
+
+	return cint(query.run()[0][0])
+
+
 def get_report_summary(data, filters):
 	"""Generate report summary with required statistics"""
 	# Hide report summary in Summary mode
@@ -310,13 +344,7 @@ def get_report_summary(data, filters):
 	present_records = on_leave_records = maternity_records = absent_records = late_entries = early_exits = 0
 
 	# Maternity count from Employee Maternity (source of truth — no Leave Application needed)
-	from_date = filters.get("from_date") if filters else None
-	to_date = (filters.get("to_date") if filters else None) or from_date
-	if from_date:
-		maternity_records = frappe.db.count("Employee Maternity", filters=[
-			["maternity_from_date", "<=", to_date],
-			["maternity_to_date", ">=", from_date],
-		])
+	maternity_records = get_maternity_count(filters)
 
 	for entry in data:
 		# Check status (may contain HTML tags after formatting)
