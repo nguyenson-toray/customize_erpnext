@@ -1,6 +1,6 @@
 """ERPNext -> MongoDB: push one Overtime Registration into the legacy OtRegister.
 
-Form button "Sync to MongoDB" (System Manager / HR Manager / HR User only).
+Form button and List view button "Sync to MongoDB" (System Manager / HR Manager / HR User only).
 - One MongoDB document per row, requestNo = the registration name (OTR-...).
 - Re-sync replaces: every document with that requestNo is deleted first.
 - Registrations that came FROM MongoDB (row reason "Request number: ...") are
@@ -35,19 +35,26 @@ def _as_mongo_date(value):
     return datetime(d.year, d.month, d.day)
 
 
-@frappe.whitelist()
-def sync_to_mongodb(name):
-    frappe.only_for(SYNC_ROLES)
-    doc = frappe.get_doc("Overtime Registration", name)
-    doc.check_permission("read")
+def _is_from_mongodb(doc):
+    """Imported by the MongoDB -> ERPNext OT sync: every row's reason carries
+    "Request number: ..." (registrations created in ERPNext never do)."""
+    return any("Request number:" in (row.reason or "") for row in doc.ot_employees)
 
+
+def _skip_reason(doc):
+    """Why this registration cannot be pushed to MongoDB, or None."""
     if doc.docstatus == 2:
-        frappe.throw(_("Cancelled registrations cannot be synced to MongoDB."))
-    if any("Request number:" in (row.reason or "") for row in doc.ot_employees):
-        frappe.throw(_("This registration was imported from MongoDB and cannot be synced back."))
+        return _("Cancelled registrations cannot be synced to MongoDB.")
+    if _is_from_mongodb(doc):
+        return _("This registration was imported from MongoDB and cannot be synced back.")
+    if not _build_records(doc):
+        return _("No complete rows (employee, date, begin and end time) to sync.")
+    return None
 
+
+def _build_records(doc):
     request_date = _as_mongo_date(doc.request_date or doc.creation)
-    records = [
+    return [
         {
             "requestNo": doc.name,
             "requestDate": request_date,
@@ -60,20 +67,99 @@ def sync_to_mongodb(name):
         for row in doc.ot_employees
         if row.employee and row.date and row.begin_time and row.end_time
     ]
-    if not records:
-        frappe.throw(_("No complete rows (employee, date, begin and end time) to sync."))
+
+
+def _push(collection, doc):
+    """Replace this registration's rows in MongoDB; returns (inserted, deleted)."""
+    records = _build_records(doc)
+    deleted = collection.delete_many({"requestNo": doc.name}).deleted_count
+    collection.insert_many(records)
+    doc.add_comment("Info", _("Synced {0} row(s) to MongoDB ({1} old row(s) replaced)").format(
+        len(records), deleted))
+    return len(records), deleted
+
+
+def _collection(db):
+    return db[frappe.conf.get("biometric_mongodb_ot_collection", "OtRegister")]
+
+
+@frappe.whitelist()
+def sync_to_mongodb(name):
+    frappe.only_for(SYNC_ROLES)
+    doc = frappe.get_doc("Overtime Registration", name)
+    doc.check_permission("read")
+
+    reason = _skip_reason(doc)
+    if reason:
+        frappe.throw(reason)
 
     client, db = _get_mongo()
     try:
-        collection = db[frappe.conf.get("biometric_mongodb_ot_collection", "OtRegister")]
-        deleted = collection.delete_many({"requestNo": doc.name}).deleted_count
-        collection.insert_many(records)
+        inserted, deleted = _push(_collection(db), doc)
     finally:
         client.close()
+    return {"inserted": inserted, "deleted": deleted}
 
-    doc.add_comment("Info", _("Synced {0} row(s) to MongoDB ({1} old row(s) replaced)").format(
-        len(records), deleted))
-    return {"inserted": len(records), "deleted": deleted}
+
+MAX_BULK = 200
+
+
+@frappe.whitelist()
+def sync_many_to_mongodb(names, dry_run=1):
+    """List view "Sync to MongoDB" (selected registrations).
+
+    dry_run=1: only classify -> {"ready": [{name, rows, synced_before}], "skipped": [{name, reason}]}
+    dry_run=0: push the ready ones -> adds "synced": [{name, inserted, deleted}], "failed": [{name, error}]
+    Same rules as the form button: registrations imported from MongoDB, cancelled
+    ones and ones without a complete row are skipped, never pushed.
+    """
+    frappe.only_for(SYNC_ROLES)
+    names = frappe.parse_json(names) if isinstance(names, str) else (names or [])
+    names = list(dict.fromkeys(names))
+    if not names:
+        frappe.throw(_("Select at least one registration."))
+    if len(names) > MAX_BULK:
+        frappe.throw(_("Select at most {0} registrations at a time.").format(MAX_BULK))
+
+    ready, skipped = [], []
+    for name in names:
+        if not frappe.db.exists("Overtime Registration", name):
+            skipped.append({"name": name, "reason": _("Not found")})
+            continue
+        doc = frappe.get_doc("Overtime Registration", name)
+        if not doc.has_permission("read"):
+            skipped.append({"name": name, "reason": _("No permission")})
+            continue
+        reason = _skip_reason(doc)
+        if reason:
+            skipped.append({"name": name, "reason": reason})
+        else:
+            ready.append(doc)
+
+    result = {
+        "ready": [{"name": d.name, "rows": len(_build_records(d)),
+                   "synced_before": bool(_was_synced(d.name))} for d in ready],
+        "skipped": skipped,
+    }
+    if frappe.utils.cint(dry_run) or not ready:
+        return result
+
+    synced, failed = [], []
+    client, db = _get_mongo()
+    try:
+        collection = _collection(db)
+        for doc in ready:
+            try:
+                inserted, deleted = _push(collection, doc)
+                frappe.db.commit()  # keep the "Synced" comment of every pushed registration
+                synced.append({"name": doc.name, "inserted": inserted, "deleted": deleted})
+            except Exception as e:
+                frappe.db.rollback()
+                failed.append({"name": doc.name, "error": str(e)})
+    finally:
+        client.close()
+    result.update({"synced": synced, "failed": failed})
+    return result
 
 
 def _was_synced(name):
@@ -101,8 +187,7 @@ def remove_from_mongodb(doc, method=None):
     except Exception as e:
         frappe.throw(_("Cannot reach MongoDB to remove this registration's OT, so it was not cancelled/deleted. Please try again later. ({0})").format(e))
     try:
-        collection = db[frappe.conf.get("biometric_mongodb_ot_collection", "OtRegister")]
-        deleted = collection.delete_many({"requestNo": doc.name}).deleted_count
+        deleted = _collection(db).delete_many({"requestNo": doc.name}).deleted_count
     finally:
         client.close()
     if method == "on_cancel":

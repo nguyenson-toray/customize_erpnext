@@ -5,8 +5,94 @@ frappe.listview_settings["Overtime Registration"] = {
 		listview.page.add_inner_button(__("Help"), function () {
 			show_ot_help_dialog();
 		});
+		// Same roles as the form button; the server enforces them too
+		if (frappe.user.has_role(["System Manager", "HR Manager", "HR User"])) {
+			listview.page.add_inner_button(__("Sync to MongoDB"), () => {
+				ot_sync_selected_to_mongodb(listview);
+			});
+		}
 	}
 };
+
+const OT_MONGO_METHOD =
+	"customize_erpnext.customize_erpnext.doctype.overtime_registration.overtime_registration_mongodb.sync_many_to_mongodb";
+
+// List button "Sync to MongoDB" (ticked rows): the server classifies the selection first
+// (dry run). Registrations imported FROM MongoDB (rows "Request number: ..."),
+// cancelled ones and ones without a complete row are listed as skipped and never pushed.
+function ot_sync_selected_to_mongodb(listview) {
+	const names = listview.get_checked_items(true);
+	if (!names.length) {
+		frappe.msgprint(__("Select at least one registration."));
+		return;
+	}
+	frappe.call({
+		method: OT_MONGO_METHOD,
+		args: { names, dry_run: 1 },
+		freeze: true,
+		freeze_message: __("Checking..."),
+	}).then((r) => {
+		const res = r.message || {};
+		const ready = res.ready || [];
+		const skipped = res.skipped || [];
+		const esc = frappe.utils.escape_html;
+
+		let html = "";
+		if (ready.length) {
+			html += `<p><b>${__("Will be synced ({0})", [ready.length])}</b></p><ul>`;
+			html += ready.map((d) => `<li>${esc(d.name)} · ${__("{0} row(s)", [d.rows])}${
+				d.synced_before ? ` · <i>${__("synced before, rows will be replaced")}</i>` : ""
+			}</li>`).join("");
+			html += "</ul>";
+		}
+		if (skipped.length) {
+			html += `<p><b>${__("Skipped ({0})", [skipped.length])}</b></p><ul>`;
+			html += skipped.map((d) => `<li>${esc(d.name)}: ${esc(d.reason)}</li>`).join("");
+			html += "</ul>";
+		}
+
+		if (!ready.length) {
+			frappe.msgprint({ title: __("Nothing to sync"), message: html, indicator: "orange" });
+			return;
+		}
+
+		const dialog = new frappe.ui.Dialog({
+			title: __("Sync to MongoDB"),
+			fields: [{ fieldtype: "HTML", options: `<div style="max-height:60vh;overflow:auto">${html}</div>` }],
+			primary_action_label: __("Sync {0} registration(s)", [ready.length]),
+			primary_action() {
+				dialog.hide();
+				frappe.call({
+					method: OT_MONGO_METHOD,
+					args: { names: ready.map((d) => d.name), dry_run: 0 },
+					freeze: true,
+					freeze_message: __("Syncing to MongoDB..."),
+				}).then((r2) => {
+					const out = r2.message || {};
+					const synced = out.synced || [];
+					const failed = (out.failed || []).concat(
+						(out.skipped || []).map((d) => ({ name: d.name, error: d.reason }))
+					);
+					const rows = synced.reduce((s, d) => s + d.inserted, 0);
+					let msg = `<p>${__("Synced {0} registration(s), {1} row(s) to MongoDB", [synced.length, rows])}</p>`;
+					if (failed.length) {
+						msg += `<p><b>${__("Not synced ({0})", [failed.length])}</b></p><ul>`
+							+ failed.map((d) => `<li>${esc(d.name)}: ${esc(d.error)}</li>`).join("")
+							+ "</ul>";
+					}
+					frappe.msgprint({
+						title: __("Sync to MongoDB"),
+						message: msg,
+						indicator: failed.length ? "orange" : "green",
+					});
+					listview.clear_checked_items();
+					listview.refresh();
+				});
+			},
+		});
+		dialog.show();
+	});
+}
 
 function show_ot_help_dialog() {
 	if (!document.getElementById("ot-help-dialog-css")) {

@@ -18,6 +18,16 @@ def get_hour_reduction_hours():
     return flt(get_attendance_settings().hour_reduction_hours)
 
 
+# Max OT hours per employee per day, summed over every registration that is
+# not cancelled (user 03/12/2026): Mon-Sat 4h, Sunday 12h.
+MAX_OT_HOURS_WEEKDAY = 4
+MAX_OT_HOURS_SUNDAY = 12
+
+
+def max_ot_hours_for(date):
+    return MAX_OT_HOURS_SUNDAY if getdate(date).weekday() == 6 else MAX_OT_HOURS_WEEKDAY
+
+
 def maternity_adjusted_end(shift_end):
     """Shift end time reduced by maternity benefit hours."""
     shift_end_dt = datetime.combine(datetime.today(), shift_end)
@@ -51,6 +61,9 @@ class OvertimeRegistration(Document):
 
         # 5. Liên tục với OT cùng ngày
         self.validate_ot_continuity_same_day()
+
+        # 6. Tổng giờ OT/ngày/nhân viên (mọi phiếu): T2-T7 tối đa 4h, CN tối đa 12h
+        self.validate_max_ot_hours_per_day()
 
         # Calculate totals
         self.calculate_totals_and_apply_reason()
@@ -444,6 +457,73 @@ class OvertimeRegistration(Document):
                             entry1['date']
                         ))
 
+    def validate_max_ot_hours_per_day(self):
+        """Total OT of one employee on one day, this registration plus every other
+        one not cancelled, must not exceed 4h (Mon-Sat) / 12h (Sunday).
+
+        Registrations imported from MongoDB (rows "Request number: ...") are not
+        checked: the 18:00 import saves through validate and legacy data already
+        has days above the limit. Overlapping rows are counted once (intervals merged).
+        """
+        if any("Request number:" in (d.reason or "") for d in self.ot_employees or []):
+            return
+
+        mine = {}
+        for d in self.ot_employees or []:
+            if d.employee and d.date and d.begin_time and d.end_time:
+                mine.setdefault((d.employee, str(getdate(d.date))), []).append(
+                    (_to_seconds(d.begin_time), _to_seconds(d.end_time)))
+        if not mine:
+            return
+
+        others, other_names = {}, {}
+        for r in frappe.db.sql("""
+            SELECT child.employee, child.date, child.parent,
+                   child.begin_time AS `from`, child.end_time AS `to`
+            FROM `tabOvertime Registration Detail` AS child
+            JOIN `tabOvertime Registration` AS parent ON child.parent = parent.name
+            WHERE child.employee IN %(employees)s
+              AND child.date IN %(dates)s
+              AND parent.name != %(name)s
+              AND parent.docstatus < 2
+              AND IFNULL(parent.workflow_state, '') != 'Rejected'
+        """, {
+            "employees": list({k[0] for k in mine}),
+            "dates": list({k[1] for k in mine}),
+            "name": self.name or "new",
+        }, as_dict=1):
+            key = (r.employee, str(getdate(r.date)))
+            if key in mine and r["from"] is not None and r["to"] is not None:
+                others.setdefault(key, []).append((_to_seconds(r["from"]), _to_seconds(r["to"])))
+                other_names.setdefault(key, set()).add(r.parent)
+
+        errors = []
+        for key in sorted(mine, key=lambda k: (k[1], k[0])):
+            employee, date = key
+            limit = max_ot_hours_for(date)
+            total = _merged_hours(mine[key] + others.get(key, []))
+            if total <= limit + 1e-6:
+                continue
+            employee_name = next((d.employee_name for d in self.ot_employees
+                                  if d.employee == employee and d.employee_name), "")
+            msg = _("{0} - {1} on {2}: {3}h of OT, maximum {4}h").format(
+                employee, employee_name, frappe.format(date, {"fieldtype": "Date"}),
+                "%g" % flt(total, 2), limit)
+            if key in other_names:
+                msg += " " + _("(including {0})").format(", ".join(sorted(other_names[key])))
+            errors.append(msg)
+
+        if errors:
+            shown = errors[:20]
+            more = len(errors) - len(shown)
+            frappe.throw(
+                _("Overtime per employee per day is limited to {0}h from Monday to Saturday and {1}h on Sunday:").format(
+                    MAX_OT_HOURS_WEEKDAY, MAX_OT_HOURS_SUNDAY)
+                + "<br><ul><li>" + "</li><li>".join(frappe.utils.escape_html(e) for e in shown) + "</li></ul>"
+                + (_("... and {0} more").format(more) if more > 0 else ""),
+                title=_("Too many overtime hours"),
+            )
+
     def validate_conflicting_ot_requests(self):
         """Prevent conflicts and check continuity with existing submitted overtime registrations"""
         if not self.ot_employees:
@@ -661,6 +741,29 @@ def get_ot_registered_elsewhere(employees, dates, current_doc_name="new"):
         "to": str(r.end_time),
         "doc": r.parent,
     } for r in rows]
+
+def _to_seconds(value):
+    """Time / timedelta / 'H:MM[:SS]' -> seconds since midnight."""
+    if hasattr(value, "total_seconds"):
+        return int(value.total_seconds())
+    t = get_time(value)
+    return t.hour * 3600 + t.minute * 60 + t.second
+
+
+def _merged_hours(intervals):
+    """Hours covered by (start, end) second intervals, overlaps counted once."""
+    total, cur_start, cur_end = 0, None, None
+    for start, end in sorted(i for i in intervals if i[1] > i[0]):
+        if cur_end is None or start > cur_end:
+            if cur_end is not None:
+                total += cur_end - cur_start
+            cur_start, cur_end = start, end
+        else:
+            cur_end = max(cur_end, end)
+    if cur_end is not None:
+        total += cur_end - cur_start
+    return total / 3600
+
 
 def times_overlap(from1, to1, from2, to2):
     """
