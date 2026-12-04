@@ -24,6 +24,75 @@ MAX_OT_HOURS_WEEKDAY = 4
 MAX_OT_HOURS_SUNDAY = 12
 
 
+# Roles that may still edit / delete a registration already synced to MongoDB
+# (synced = printed, approved and sent to the payroll team).
+SYNCED_EDIT_ROLES = ("HR Manager", "HR User", "System Manager")
+
+
+def can_edit_synced(user=None):
+    user = user or frappe.session.user
+    return user == "Administrator" or bool(set(frappe.get_roles(user)) & set(SYNCED_EDIT_ROLES))
+
+
+def _pushed_rows_signature(doc):
+    """What Sync to MongoDB sends per row, as a comparable sorted list."""
+    return sorted(
+        (d.employee or "", str(getdate(d.date)) if d.date else "",
+         _hhmm_key(d.begin_time), _hhmm_key(d.end_time))
+        for d in doc.ot_employees or []
+    )
+
+
+def _hhmm_key(value):
+    # "17:00", "17:00:00", time and timedelta all compare equal
+    return f"{_to_seconds(value) // 60:05d}" if value else ""
+
+
+def reason_key(text):
+    """Comparison key for reasons: case, punctuation, spacing and Vietnamese
+    accents ignored ("SX hàng Mammut." == "sx hang mammut")."""
+    import re
+    import unicodedata
+    text = unicodedata.normalize("NFD", (text or "").replace("đ", "d").replace("Đ", "D"))
+    text = "".join(c for c in text if unicodedata.category(c) != "Mn").lower()
+    return " ".join(re.sub(r"[^\w\s]|_", " ", text).split())
+
+
+def _group_set_key(text):
+    """Order-insensitive key of a ", " separated group list."""
+    return tuple(sorted({reason_key(g) for g in (text or "").split(",") if reason_key(g)}))
+
+
+def summarize_row_groups(rows):
+    """Distinct groups of the rows joined by ", ": the group with the most
+    employees first, ties in row order."""
+    order, members = [], {}
+    for row in rows or []:
+        group = (row.get("group") or "").strip()
+        if not group:
+            continue
+        if group not in members:
+            order.append(group)
+            members[group] = set()
+        members[group].add(row.get("employee") or row.get("name"))
+    order.sort(key=lambda g: -len(members[g]))  # stable: ties keep row order
+    return ", ".join(order)
+
+
+def summarize_row_reasons(rows):
+    """Distinct row reasons in row order (first spelling kept), joined by "; ".
+    Near-duplicates (see reason_key) count once. Reasons of rows imported from
+    MongoDB ("... Request number: ...") are left out."""
+    seen, keys = [], set()
+    for row in rows or []:
+        text = (row.get("reason") or "").strip()
+        key = reason_key(text)
+        if key and "Request number:" not in text and key not in keys:
+            keys.add(key)
+            seen.append(text)
+    return "; ".join(seen)
+
+
 def max_ot_hours_for(date):
     return MAX_OT_HOURS_SUNDAY if getdate(date).weekday() == 6 else MAX_OT_HOURS_WEEKDAY
 
@@ -37,8 +106,12 @@ def maternity_adjusted_end(shift_end):
 class OvertimeRegistration(Document):
     def validate(self):
         """Validation khi lưu (Save) - theo thứ tự"""
+        self.check_synced_lock(_("edited"))
+        self.set_common_group()
         self.set_requester_and_approver()
         self.validate_approver_for_workflow()
+        self.set_common_reason()
+        self.set_synced_to_mongodb()
 
         # Pre-load shift and maternity data for all employees to avoid N+1 queries
         self._preload_employee_data()
@@ -99,6 +172,74 @@ class OvertimeRegistration(Document):
             self.approver_full_name = frappe.db.get_value(
                 "Employee", {"user_id": self.approver}, "employee_name"
             ) or frappe.utils.get_fullname(self.approver)
+
+    def set_common_group(self):
+        """Group (printed): the distinct groups of the rows' employees, joined
+        by ", ". Follows the rows while it is empty, the creator's own group
+        (the default) or the summary of the rows before this save; a value the
+        user typed is kept. No rows -> creator's group (set_requester_and_approver)."""
+        summary = summarize_row_groups(self.ot_employees)
+        if not summary:
+            return
+        current = (self.request_by_group or "").strip()
+        if not current:
+            self.request_by_group = summary
+            return
+        before_rows = (self.get_doc_before_save() or frappe._dict()).get("ot_employees")
+        auto_values = {_group_set_key(summarize_row_groups(before_rows)), _group_set_key(summary)}
+        emp = self.get_requester_employee()
+        if emp and emp.custom_group:
+            auto_values.add(_group_set_key(emp.custom_group))
+        if _group_set_key(current) in auto_values:
+            self.request_by_group = summary
+
+    def set_common_reason(self):
+        """Common reason (printed): left empty -> filled from the rows' reasons.
+        Never overwrites what the user typed (the form keeps it in step while
+        it still matches the rows' summary)."""
+        current = (self.reason or "").strip()
+        if not current:
+            self.reason = summarize_row_reasons(self.ot_employees)
+            return
+        # Still the automatic summary of the rows as they were before this save
+        # (not typed by the user) -> follow the rows, whatever client saved it
+        before = self.get_doc_before_save()
+        if before and reason_key(current) == reason_key(summarize_row_reasons(before.ot_employees)):
+            self.reason = summarize_row_reasons(self.ot_employees) or current
+
+    def check_synced_lock(self, action):
+        """A registration synced to MongoDB (printed, approved, sent to payroll)
+        can only be edited / deleted by HR or an administrator. System flows
+        (MongoDB import, sync) run with ignore_permissions and are not blocked."""
+        if self.flags.ignore_permissions or can_edit_synced():
+            return
+        if self.is_new():
+            return
+        before = self.get_doc_before_save()
+        synced = before.synced_to_mongodb if before else frappe.db.get_value(
+            "Overtime Registration", self.name, "synced_to_mongodb")
+        if synced:
+            frappe.throw(
+                _("This registration has been approved, so it cannot be {0}. Please ask HR.").format(action),
+                frappe.PermissionError,
+                title=_("Registration locked"),
+            )
+
+    def on_trash(self):
+        self.check_synced_lock(_("deleted"))
+
+    def set_synced_to_mongodb(self):
+        """Imported from MongoDB -> already there (ticked). A registration pushed
+        by "Sync to MongoDB" is unticked when the pushed values of its rows
+        (employee, date, begin, end) change, so it shows up as "not synced"."""
+        if any("Request number:" in (d.reason or "") for d in self.ot_employees or []):
+            self.synced_to_mongodb = 1
+            return
+        if not self.synced_to_mongodb or self.is_new():
+            return
+        before = self.get_doc_before_save()
+        if before and _pushed_rows_signature(before) != _pushed_rows_signature(self):
+            self.synced_to_mongodb = 0
 
     def validate_approver_for_workflow(self):
         """Workflow has ONE approval level: the requester's Leave Approver.

@@ -36,6 +36,7 @@ frappe.ui.form.on("Overtime Registration", {
         render_ot_help_banner(frm);
         render_ot_inline_pivot_button(frm);
         add_sync_to_mongodb_button(frm);
+        apply_ot_synced_lock(frm);
         if (frm.is_new() && !ot_tour_seen()) {
             frappe.utils.sleep(600).then(() => start_ot_form_tour(frm));
         }
@@ -53,9 +54,11 @@ frappe.ui.form.on("Overtime Registration", {
                 fieldname: ['name', 'custom_group']
             }).then(emp => {
                 if (!emp || !emp.name) return;
+                frm.__ot_creator_group = emp.custom_group || '';
                 if (!frm.doc.request_by_group && emp.custom_group) {
                     frm.set_value('request_by_group', emp.custom_group);
                 }
+                ot_sync_common_group(frm);
                 set_approver_for_employee(frm, emp.name);
             }).catch(() => { /* no Employee read permission — server fills on save */ });
         }
@@ -87,6 +90,7 @@ frappe.ui.form.on("Overtime Registration", {
     validate(frm) {
         // Auto-remove empty rows before validation
         remove_empty_overtime_rows(frm, true);
+        ot_sync_common_reason(frm);
 
         // Validate required fields
         if (!validate_required_fields(frm)) {
@@ -135,7 +139,9 @@ function _get_dialog_state(frm) {
             addedBatches: [],             // batches written this session (for ledger + undo)
             otBlocked: {},                // employee -> reason (maternity, no OT) — get_ot_blocked_employees
             otExisting: {},               // employee -> date -> [{from, to, doc}] in OTHER forms
-            otExistingKey: ''             // group|week the otExisting map was loaded for
+            otExistingKey: '',            // group|week the otExisting map was loaded for
+            autoUnticked: new Map(),      // employee -> chip info, unticked only because registered elsewhere on every selected day
+            lastReason: ''                // reason typed in the dialog (kept when it is reopened)
         };
     }
     return frm._ot_dialog_state;
@@ -526,6 +532,7 @@ function show_ot_registration_dialog(frm) {
     }
     state.selectedEmployees.clear();
     state.selectedDays.clear();
+    if (state.autoUnticked) state.autoUnticked.clear(); else state.autoUnticked = new Map();
     state.employeeList = [];
     state.weekOffset = OT_DEFAULT_WEEK_OFFSET;
     state.searchTerm = '';
@@ -581,7 +588,13 @@ function show_ot_registration_dialog(frm) {
                 fieldtype: 'Small Text',
                 fieldname: 'reason',
                 label: __('Reason'),
-                reqd: 1
+                reqd: 1,
+                // Kept across group changes and when the dialog is reopened
+                default: ot_default_dialog_reason(frm) || undefined,
+                onchange: function () {
+                    const v = (this.get_value && this.get_value()) || '';
+                    _get_dialog_state(frm).lastReason = v;
+                }
             },
             { fieldtype: 'Column Break' },
             { fieldtype: 'HTML', fieldname: 'team_html' }
@@ -898,10 +911,18 @@ function update_ot_roster(frm) {
     // those days are skipped when adding (user chốt 13/11/2026, option a).
     const reg = {};
     employees.forEach(emp => { reg[emp.name] = ot_registration_status(state, emp.name); });
+    // Changing days/time must not lose the selection: remember who was unticked
+    // only for that reason and tick them again once they can be registered.
     let unticked = false;
     employees.forEach(emp => {
-        if (reg[emp.name] && reg[emp.name].all && state.selectedEmployees.has(emp.name)) {
+        const all = !!(reg[emp.name] && reg[emp.name].all);
+        if (all && state.selectedEmployees.has(emp.name)) {
+            state.autoUnticked.set(emp.name, state.selectedEmployees.get(emp.name));
             state.selectedEmployees.delete(emp.name);
+            unticked = true;
+        } else if (!all && state.autoUnticked.has(emp.name) && !ot_hidden_reason(state, emp.name)) {
+            state.selectedEmployees.set(emp.name, state.autoUnticked.get(emp.name));
+            state.autoUnticked.delete(emp.name);
             unticked = true;
         }
     });
@@ -959,6 +980,7 @@ function update_ot_roster(frm) {
         } else {
             state.selectedEmployees.delete(empId);
         }
+        state.autoUnticked.delete(empId);
         $row.toggleClass('checked', this.checked);
         $roster.find('.ot-roster-all').prop('checked', selectable.length > 0 && selectable.every(e => state.selectedEmployees.has(e.name)));
         update_ot_chips(frm);
@@ -977,6 +999,7 @@ function update_ot_roster(frm) {
             } else {
                 state.selectedEmployees.delete(emp.name);
             }
+            state.autoUnticked.delete(emp.name);
         });
         update_ot_roster(frm);
         update_ot_chips(frm);
@@ -1006,6 +1029,7 @@ function update_ot_chips(frm) {
 
     $chips.find('button[data-remove]').on('click', function () {
         state.selectedEmployees.delete($(this).attr('data-remove'));
+        state.autoUnticked.delete($(this).attr('data-remove'));
         update_ot_roster(frm);
         update_ot_chips(frm);
     });
@@ -1124,6 +1148,7 @@ function clear_selected_employees(frm) {
 
     frappe.confirm(__('Are you sure you want to clear all selected employees?'), () => {
         state.selectedEmployees.clear();
+        state.autoUnticked.clear();
         update_ot_roster(frm);
         update_ot_chips(frm);
         frappe.show_alert({
@@ -1246,9 +1271,11 @@ function save_overtime_registration_native(frm) {
         });
 
         frm.refresh_field('ot_employees');
+        ot_sync_common_reason(frm);
 
         // Batch mode: stay open for the next batch without re-picking the group.
-        // Days and employee selection reset; time + reason stay.
+        // Days reset; employees, time and reason stay (pick other days for the
+        // same people, or untick / change group for another batch).
         state.addedBatches.push({
             rows: row_names,
             employees: added_employees.size,
@@ -1256,7 +1283,7 @@ function save_overtime_registration_native(frm) {
             man_hours: row_names.length * duration_hours
         });
         state.selectedDays.clear();
-        state.selectedEmployees.clear();
+        state.lastReason = reason;
         render_ot_day_tiles(frm);
         update_ot_roster(frm);
         update_ot_chips(frm);
@@ -1355,6 +1382,7 @@ function undo_last_ot_batch(frm) {
     const names = new Set(batch.rows);
     frm.doc.ot_employees = (frm.doc.ot_employees || []).filter(d => !names.has(d.name));
     frm.refresh_field('ot_employees');
+    ot_sync_common_reason(frm);
     update_ot_session(frm);
 
     frappe.show_alert({
@@ -2456,4 +2484,132 @@ function add_ot_dialog_step_numbers(dialog) {
     label('time_begin').prepend(ot_step_badge(4));
     label('reason').prepend(ot_step_badge(5));
     dialog.get_primary_btn().prepend(ot_step_badge(7));
+}
+
+
+// Common reason (parent field "reason", printed by V3): follows the rows'
+// reasons while the user has not edited it; once edited it is left alone
+// (clear it to make it follow the rows again). The server fills it when empty.
+// Same key as reason_key() on the server: case, punctuation, spacing and
+// Vietnamese accents ignored, so "SX hàng Mammut." and "sx hang mammut" count once
+function ot_reason_key(text) {
+    return (text || '').replace(/đ/g, 'd').replace(/Đ/g, 'D')
+        .normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+        .replace(/[^\p{L}\p{N}\s]|_/gu, ' ').split(/\s+/).filter(Boolean).join(' ');
+}
+
+function ot_reason_summary(frm) {
+    const seen = [];
+    const keys = new Set();
+    (frm.doc.ot_employees || []).forEach(row => {
+        const text = (row.reason || '').trim();
+        const key = ot_reason_key(text);
+        if (key && !text.includes('Request number:') && !keys.has(key)) {
+            keys.add(key);
+            seen.push(text);
+        }
+    });
+    return seen.join('; ');
+}
+
+function ot_sync_common_reason(frm) {
+    const summary = ot_reason_summary(frm);
+    const current = (frm.doc.reason || '').trim();
+    if (!current || ot_reason_key(current) === ot_reason_key(frm.__ot_auto_reason)) {
+        if (summary !== current) {
+            frm.doc.reason = summary;
+            frm.refresh_field('reason');
+            frm.dirty();
+        }
+    }
+    frm.__ot_auto_reason = summary;
+    ot_sync_common_group(frm);
+}
+
+// Group (parent field "request_by_group", printed by V3): the distinct groups of
+// the rows, joined by ", ". Follows the rows while it is empty, the creator's own
+// group (the default) or the last automatic value; a typed value is left alone.
+// Most employees first; ties keep row order (same as summarize_row_groups)
+function ot_group_summary(frm) {
+    const order = [];
+    const members = {};
+    (frm.doc.ot_employees || []).forEach(row => {
+        const g = (row.group || '').trim();
+        if (!g) return;
+        if (!members[g]) { order.push(g); members[g] = new Set(); }
+        members[g].add(row.employee || row.name);
+    });
+    return order
+        .map((g, i) => [g, i])
+        .sort((a, b) => members[b[0]].size - members[a[0]].size || a[1] - b[1])
+        .map(x => x[0])
+        .join(', ');
+}
+
+function ot_sync_common_group(frm) {
+    const summary = ot_group_summary(frm);
+    if (!summary) return;
+    const current = (frm.doc.request_by_group || '').trim();
+    // Order-insensitive: a value that only differs in group order is still automatic
+    const set_key = (text) => [...new Set((text || '').split(',').map(ot_reason_key).filter(Boolean))].sort().join('|');
+    const auto = [frm.__ot_auto_group, frm.__ot_creator_group, summary].map(set_key);
+    if (!current || auto.includes(set_key(current))) {
+        if (summary !== current) {
+            frm.doc.request_by_group = summary;
+            frm.refresh_field('request_by_group');
+            frm.dirty();
+        }
+    }
+    frm.__ot_auto_group = summary;
+}
+
+frappe.ui.form.on('Overtime Registration', {
+    onload_post_render(frm) {
+        // A saved reason / group equal to the rows' summary keeps following the rows
+        frm.__ot_auto_reason = ot_reason_summary(frm);
+        frm.__ot_auto_group = ot_group_summary(frm);
+    },
+    ot_employees_add(frm) { ot_sync_common_reason(frm); },
+    ot_employees_remove(frm) { ot_sync_common_reason(frm); },
+});
+
+frappe.ui.form.on('Overtime Registration Detail', {
+    reason(frm) { ot_sync_common_reason(frm); },
+    group(frm) { ot_sync_common_group(frm); },
+});
+
+
+// Reason pre-filled in "Select Employees for Overtime Registration": the last one
+// typed in this form's dialog, else the reason of the last row added from ERP.
+function ot_default_dialog_reason(frm) {
+    const state = _get_dialog_state(frm);
+    if (state.lastReason) return state.lastReason;
+    const rows = (frm.doc.ot_employees || []).filter(r =>
+        (r.reason || '').trim() && !(r.reason || '').includes('Request number:'));
+    return rows.length ? rows[rows.length - 1].reason : '';
+}
+
+
+// Synced to MongoDB = printed, approved and sent to the payroll team: read-only
+// for everyone but HR / administrators (the server enforces it on save and delete).
+const OT_SYNCED_EDIT_ROLES = ['HR Manager', 'HR User', 'System Manager'];
+
+function ot_can_edit_synced() {
+    return frappe.session.user === 'Administrator' || frappe.user.has_role(OT_SYNCED_EDIT_ROLES);
+}
+
+function apply_ot_synced_lock(frm) {
+    if (frm.is_new() || !frm.doc.synced_to_mongodb) return;
+    if (ot_can_edit_synced()) {
+        frm.set_intro(__('This registration has been approved'), 'blue');
+        return;
+    }
+    frm.set_intro(__('This registration has been approved'), 'orange');
+    frm.set_read_only();
+    frm.disable_save();
+    // "Add Employees" only; "View Summary Table" / print next to it stay
+    const field = frm.fields_dict.get_employees_button;
+    if (field && field.$wrapper) field.$wrapper.find('button').first().hide();
+    // Rebuild the "…" menu without Delete / Duplicate-style write actions
+    if (frm.toolbar) frm.toolbar.refresh();
 }

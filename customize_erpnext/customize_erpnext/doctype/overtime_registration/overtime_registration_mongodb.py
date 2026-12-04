@@ -74,6 +74,7 @@ def _push(collection, doc):
     records = _build_records(doc)
     deleted = collection.delete_many({"requestNo": doc.name}).deleted_count
     collection.insert_many(records)
+    frappe.db.set_value("Overtime Registration", doc.name, "synced_to_mongodb", 1, update_modified=False)
     doc.add_comment("Info", _("Synced {0} row(s) to MongoDB ({1} old row(s) replaced)").format(
         len(records), deleted))
     return len(records), deleted
@@ -191,4 +192,5 @@ def remove_from_mongodb(doc, method=None):
     finally:
         client.close()
     if method == "on_cancel":
+        frappe.db.set_value("Overtime Registration", doc.name, "synced_to_mongodb", 0, update_modified=False)
         doc.add_comment("Info", _("Removed {0} row(s) from MongoDB").format(deleted))

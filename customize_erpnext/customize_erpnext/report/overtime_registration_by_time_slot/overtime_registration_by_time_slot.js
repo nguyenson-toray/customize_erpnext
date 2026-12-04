@@ -14,7 +14,7 @@ frappe.query_reports["Overtime Registration by Time Slot"] = {
 			"fieldname": "to_date",
 			"label": __("To Date"),
 			"fieldtype": "Date",
-			"default": frappe.datetime.add_days(frappe.datetime.week_end(), 7),
+			"default": frappe.datetime.week_end(),
 			"reqd": 1
 		},
 		{
@@ -40,7 +40,7 @@ frappe.query_reports["Overtime Registration by Time Slot"] = {
 			"fieldname": "split_by_date",
 			"label": __("Split by Date"),
 			"fieldtype": "Check",
-			"default": 0
+			"default": 1
 		}
 	],
 
