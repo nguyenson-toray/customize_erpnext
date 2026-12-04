@@ -89,11 +89,12 @@
   },
   {
    "fieldname": "request_by_group",
-   "fieldtype": "Data",
+   "fieldtype": "Link",
    "in_filter": 1,
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Group",
+   "options": "Group",
    "read_only": 1
   },
   {
@@ -136,7 +137,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-07 13:46:00.407143",
+ "modified": "2026-12-04 09:00:00.000000",
  "modified_by": "Administrator",
  "module": "Customize Erpnext",
  "name": "Overtime Registration",
