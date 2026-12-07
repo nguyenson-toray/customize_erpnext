@@ -2547,6 +2547,8 @@ function ot_group_summary(frm) {
 }
 
 function ot_sync_common_group(frm) {
+    // Imported from MongoDB: Group stays as imported (empty), same rule as the server
+    if ((frm.doc.ot_employees || []).some(row => (row.reason || '').includes('Request number:'))) return;
     const summary = ot_group_summary(frm);
     if (!summary) return;
     const current = (frm.doc.request_by_group || '').trim();
@@ -2598,7 +2600,19 @@ function ot_can_edit_synced() {
     return frappe.session.user === 'Administrator' || frappe.user.has_role(OT_SYNCED_EDIT_ROLES);
 }
 
+function ot_synced_locked(frm) {
+    return !frm.is_new() && !!frm.doc.synced_to_mongodb && !ot_can_edit_synced();
+}
+
 function apply_ot_synced_lock(frm) {
+    // Frappe adds "Delete" to the "…" menu from the role permission alone (read-only
+    // does not remove it): skip it while this registration is locked. frm/toolbar are
+    // reused for every registration opened, so the check runs on each rebuild.
+    if (frm.toolbar && !frm.toolbar._ot_delete_guard) {
+        const add_delete = frm.toolbar.add_delete.bind(frm.toolbar);
+        frm.toolbar.add_delete = () => (ot_synced_locked(frm) ? null : add_delete());
+        frm.toolbar._ot_delete_guard = true;
+    }
     if (frm.is_new() || !frm.doc.synced_to_mongodb) return;
     if (ot_can_edit_synced()) {
         frm.set_intro(__('This registration has been approved'), 'blue');

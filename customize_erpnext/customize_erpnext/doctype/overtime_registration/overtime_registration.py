@@ -177,7 +177,11 @@ class OvertimeRegistration(Document):
         """Group (printed): the distinct groups of the rows' employees, joined
         by ", ". Follows the rows while it is empty, the creator's own group
         (the default) or the summary of the rows before this save; a value the
-        user typed is kept. No rows -> creator's group (set_requester_and_approver)."""
+        user typed is kept. No rows -> creator's group (set_requester_and_approver).
+        Registrations imported from MongoDB ("Request number:" rows) are left as they come
+        (no Group), like the common reason."""
+        if any("Request number:" in (d.reason or "") for d in self.ot_employees or []):
+            return
         summary = summarize_row_groups(self.ot_employees)
         if not summary:
             return

@@ -9,6 +9,7 @@ Form button and List view button "Sync to MongoDB" (System Manager / HR Manager 
   so a pushed registration is never pulled back as a new one.
 """
 
+import re
 from datetime import datetime
 
 import frappe
@@ -194,3 +195,129 @@ def remove_from_mongodb(doc, method=None):
     if method == "on_cancel":
         frappe.db.set_value("Overtime Registration", doc.name, "synced_to_mongodb", 0, update_modified=False)
         doc.add_comment("Info", _("Removed {0} row(s) from MongoDB").format(deleted))
+
+
+MAX_COMPARE_DAYS = 62
+
+
+def _request_no_created(request_no):
+    """Creation time of a MongoDB request: legacy numbers carry it
+    (V4-20261205075944[-1] -> 2026-12-05 07:59:44); "OTR-..." were pushed from
+    ERPNext -> that registration's creation."""
+    m = re.search(r"(\d{14})", request_no or "")
+    if m:
+        try:
+            return datetime.strptime(m.group(1), "%Y%m%d%H%M%S").strftime("%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            return None
+    if (request_no or "").startswith("OTR-"):
+        created = frappe.db.get_value("Overtime Registration", request_no, "creation")
+        return str(created)[:19] if created else None
+    return None
+
+
+@frappe.whitelist()
+def compare_with_mongodb(from_date, to_date):
+    """List view "Compare with MongoDB": OT rows of ERPNext vs OtRegister for a date range.
+
+    Compared per (employee, date) on the set of time slots (begin-end); cancelled
+    registrations are left out. Returns the (employee, date) pairs that differ:
+    kind = "erp_only" | "mongo_only" | "time_diff", each side listing its slots
+    with the ERPNext registration / MongoDB requestNo. Identical duplicate rows in
+    MongoDB count once, and legacy 0-hour rows (begin >= end, never imported) are
+    only counted, not compared.
+    Administrator only.
+    """
+    if frappe.session.user != "Administrator":
+        frappe.throw(_("Only Administrator can compare with MongoDB."), frappe.PermissionError)
+    d_from, d_to = getdate(from_date), getdate(to_date)
+    if d_from > d_to:
+        frappe.throw(_("From Date must be before To Date."))
+    if (d_to - d_from).days + 1 > MAX_COMPARE_DAYS:
+        frappe.throw(_("Choose at most {0} days.").format(MAX_COMPARE_DAYS))
+
+    marker = "Request number:"
+    erp_rows = frappe.db.sql("""
+        SELECT d.employee, d.employee_name, d.date, d.begin_time, d.end_time, d.reason,
+            p.name AS registration, p.synced_to_mongodb, p.creation
+        FROM `tabOvertime Registration Detail` d
+        JOIN `tabOvertime Registration` p ON p.name = d.parent
+        WHERE p.docstatus < 2 AND d.date BETWEEN %(from)s AND %(to)s
+            AND d.employee IS NOT NULL AND d.begin_time IS NOT NULL AND d.end_time IS NOT NULL
+    """, {"from": d_from, "to": d_to}, as_dict=1)
+
+    client, db = _get_mongo()
+    try:
+        mongo_rows = list(_collection(db).find(
+            {"otDate": {"$gte": _as_mongo_date(d_from),
+                        "$lt": _as_mongo_date(frappe.utils.add_days(d_to, 1))}},
+            {"_id": 0, "requestNo": 1, "otDate": 1, "otTimeBegin": 1, "otTimeEnd": 1,
+             "empId": 1, "name": 1},
+        ))
+    finally:
+        client.close()
+
+    names = {}
+    # (employee, date) -> {(begin, end): [source, ...]}
+    erp, mongo = {}, {}
+    for r in erp_rows:
+        key = (r.employee, str(r.date))
+        names.setdefault(r.employee, r.employee_name or "")
+        imported = marker in (r.reason or "")
+        source = {
+            "ref": r.registration,
+            "request_no": r.reason.split(marker, 1)[1].strip() if imported else None,
+            "synced": bool(r.synced_to_mongodb),
+            "created": str(r.creation)[:19],
+        }
+        erp.setdefault(key, {}).setdefault((_hhmm(r.begin_time), _hhmm(r.end_time)), []).append(source)
+
+    zero_hour = 0
+    for r in mongo_rows:
+        ot_date, emp = r.get("otDate"), r.get("empId")
+        if not isinstance(ot_date, datetime) or not emp:
+            continue
+        try:
+            slot = (_hhmm(r.get("otTimeBegin")), _hhmm(r.get("otTimeEnd")))
+        except (ValueError, IndexError):
+            continue
+        if slot[0] >= slot[1]:
+            zero_hour += 1
+            continue
+        key = (str(emp), ot_date.strftime("%Y-%m-%d"))
+        names.setdefault(key[0], r.get("name") or "")
+        refs = mongo.setdefault(key, {}).setdefault(slot, [])
+        request_no = str(r.get("requestNo") or "")
+        if request_no not in [s["ref"] for s in refs]:
+            refs.append({"ref": request_no, "created": _request_no_created(request_no)})
+
+    def slots(side, key):
+        return [{"begin": b, "end": e, "sources": src}
+                for (b, e), src in sorted(side.get(key, {}).items())]
+
+    diffs = []
+    for key in erp.keys() | mongo.keys():
+        e_slots, m_slots = set(erp.get(key, {})), set(mongo.get(key, {}))
+        if e_slots == m_slots:
+            continue
+        kind = "time_diff" if e_slots and m_slots else ("erp_only" if e_slots else "mongo_only")
+        diffs.append({
+            "kind": kind,
+            "employee": key[0],
+            "employee_name": names.get(key[0], ""),
+            "date": key[1],
+            "erp": slots(erp, key),
+            "mongo": slots(mongo, key),
+        })
+    order = {"time_diff": 0, "erp_only": 1, "mongo_only": 2}
+    diffs.sort(key=lambda d: (d["date"], order[d["kind"]], d["employee"]))
+
+    return {
+        "from_date": str(d_from),
+        "to_date": str(d_to),
+        "erp_pairs": len(erp),
+        "mongo_pairs": len(mongo),
+        "matched": len(erp.keys() & mongo.keys()) - sum(d["kind"] == "time_diff" for d in diffs),
+        "zero_hour": zero_hour,
+        "diffs": diffs,
+    }
