@@ -20,8 +20,10 @@ class TIQNPayslipStructure(Document):
 	period. `valid_to` (the period before the next structure) is derived, kept by
 	refresh_valid_to.
 
-	Once payslips use a structure only the labels and the formula text can change -
-	their snapshot keeps the old ones until "Apply Labels to Payslips".
+	Once PUBLISHED payslips use a structure only the labels and the formula text can
+	change - their snapshot keeps the old ones until "Apply Labels to Payslips". Draft /
+	Withdrawn payslips do not lock it (user, 03/12/2026: withdraw, fix the lines, upload
+	again); publishing refuses those whose lines no longer match (payslip_admin._check_structure).
 	"""
 
 	def validate(self):
@@ -38,17 +40,26 @@ class TIQNPayslipStructure(Document):
 		self.block_locked_changes()
 		self.block_periods_taken()
 
+	def onload(self):
+		# The form locks the Lines table once payslips use the structure (03/12/2026).
+		if self.is_new():
+			return
+		counts = dict(frappe.db.sql(
+			f"SELECT status, COUNT(*) FROM `tab{pss.PAYSLIP_DT}` WHERE structure = %s GROUP BY status", self.name
+		))
+		self.set_onload("payslips", {"total": sum(counts.values()), "published": counts.get("Published", 0)})
+
 	def on_update(self):
 		pss.refresh_valid_to()
 
 	def after_delete(self):
 		pss.refresh_valid_to()
 
-	def used(self):
-		return not self.is_new() and frappe.db.exists(pss.PAYSLIP_DT, {"structure": self.name})
+	def published(self):
+		return not self.is_new() and frappe.db.exists(pss.PAYSLIP_DT, {"structure": self.name, "status": "Published"})
 
 	def block_locked_changes(self):
-		if not self.used():
+		if not self.published():
 			return
 		before = self.get_doc_before_save()
 		if before and (
@@ -57,9 +68,9 @@ class TIQNPayslipStructure(Document):
 		):
 			frappe.throw(
 				_(
-					"Payslips already use this structure: only the labels and the formula text can change. "
-					"To add, remove or renumber lines, Duplicate it with a new Valid From Period "
-					"(or delete the Draft payslips of its periods first)."
+					"Published payslips use this structure: only the labels and the formula text can change. "
+					"To add, remove or renumber lines, withdraw them first (then upload them again), "
+					"or Duplicate it with a new Valid From Period."
 				)
 			)
 

@@ -23,6 +23,7 @@ import uuid
 from unittest import mock
 
 import frappe
+from customize_erpnext.employee_portal.utils import strip_company_suffix
 from frappe.utils import add_days, add_to_date, flt, formatdate, getdate, now_datetime, today
 
 import customize_erpnext.api.employee_portal as api
@@ -966,7 +967,17 @@ f3 = frappe.get_doc({"doctype": "File", "file_name": f"unit3-{RUN}.xlsx", "is_pr
 data3 = payslip_admin.parse_upload(f3.file_url)
 check("template layout: no header errors", (data3["header_errors"], data3["missing_components"]), ([], []))
 rows3 = {r["row"]: r for r in data3["rows"]}
-check("template layout: matching Period From/To ok", (rows3[2]["errors"], rows3[2]["section"], rows3[2]["group"]), ([], "HR-GA", "IT"))
+check("template layout: matching Period From/To ok", rows3[2]["errors"], [])
+# 07/12/2026: Department / Section / Group / Designation come from the Employee record.
+_ps = frappe.get_doc("TIQN Payslip", frappe.db.get_value("TIQN Payslip", {"employee": EMP_A, "period": "2030-07"}))
+_ps.section, _ps.group, _ps.department, _ps.designation = "Typed", "Typed", "Typed", "Typed"
+_ps.save(ignore_permissions=True)
+_e = frappe.db.get_value("Employee", EMP_A, ["department", "custom_section", "custom_group", "designation"], as_dict=True)
+check(
+	"payslip dept/section/group/designation = Employee, not typed / file",
+	(_ps.department, _ps.section, _ps.group, _ps.designation),
+	(strip_company_suffix(_e.department), _e.custom_section or None, _e.custom_group or None, _e.designation or None),
+)
 check("template layout: Period From before the period is an error", any("2030-08" in e for e in rows3[3]["errors"]), True)
 check("template layout: unreadable Period From is an error", bool(rows3[4]["errors"]), True)
 check("template layout: dates inside the period read", (rows3[5]["errors"], str(rows3[5]["period_from"]), str(rows3[5]["period_to"]), str(rows3[5]["pay_date"])),
@@ -1064,11 +1075,11 @@ check("print: Vietnamese number format", (payslip_print._fmt_money(17214001), pa
 	("17.214.001", "1.234,5", "26"))
 _net_rows = [r for r in payslip_print.payslip_context(frappe.get_doc("TIQN Payslip", {"employee": EMP_A, "period": "2030-07"}))["rows"] if r.is_net]
 check("print: net pay line (Report Column Net) has VNĐ as its unit", [r.unit for r in _net_rows], ["VNĐ"])
-check("print: file name {Period}_{section}_{group}_{employee}_{employee_name}.pdf",
+check("print: file name {employee}_{employee_name}_{Period}_{section}_{group}.pdf",
 	payslip_print.pdf_filename(frappe._dict(period="2030-07", section="HR-GA", group="IT", employee=EMP_A, employee_name="Nguyễn A/B")),
-	f"2030-07_HR-GA_IT_{EMP_A}_Nguyễn A B.pdf")
+	f"{EMP_A}_Nguyễn A B_2030-07_HR-GA_IT.pdf")
 check("print: empty parts left out", payslip_print.pdf_filename(frappe._dict(period="2030-07", section=None, group="", employee=EMP_A, employee_name="X")),
-	f"2030-07_{EMP_A}_X.pdf")
+	f"{EMP_A}_X_2030-07.pdf")
 payslip_print.download_pdf(frappe.as_json(print_names))
 with _zip.ZipFile(io.BytesIO(frappe.response["filecontent"])) as zf:
 	check("print: several -> ZIP with one PDF each", (frappe.response["filename"], len(zf.namelist())), (f"2030-07_{len(print_names)} payslips.zip", len(print_names)))
@@ -2058,6 +2069,90 @@ rp = payslip_admin.get_report_periods()
 check("report periods filter: periods with payslips, newest first, default = newest",
 	([x["value"] for x in rp["periods"]] == sorted({x["value"] for x in rp["periods"]}, reverse=True), "2030-07" in [x["value"] for x in rp["periods"]], rp["default"] == rp["periods"][0]["value"]),
 	(True, True, True))
+
+
+# ---------------------------------------------------------------------------
+print("\n=== single payslip publish / withdraw (30/11/2026) ===")
+SP = "2030-12"
+sp_a = make_payslip(EMP_A, SP, status="Draft")[0].name
+sp_b = make_payslip(EMP_B, SP, status="Draft")[0].name
+
+
+def sp_notes(token):
+	return [i for i in call(api.get_notifications, token=token, page_size=100)["data"]["items"]
+		if i["type"] == "PAYSLIP_PUBLISHED" and i["target"]["id"] == SP]
+
+
+def sp_status():
+	return (frappe.db.get_value("TIQN Payslip", sp_a, "status"), frappe.db.get_value("TIQN Payslip", sp_b, "status"))
+
+
+res = payslip_admin.publish_payslips(frappe.as_json([sp_a]))
+check("single publish: only A", (res["published"], res["notified"], res["skipped"], sp_status()), (1, 1, [], ("Published", "Draft")))
+check("single publish: published_on / by set", bool(frappe.db.get_value("TIQN Payslip", sp_a, "published_on")) and frappe.db.get_value("TIQN Payslip", sp_a, "published_by"), "Administrator")
+check("single publish: A sees the payslip, B's draft hidden", (call(api.get_payslip, token=TOKEN_A, period=SP)["ok"], code(call(api.get_payslip, token=TOKEN_B, period=SP))), (True, "NOT_FOUND"))
+check("single publish: personal notification to A only", (len(sp_notes(TOKEN_A)), len(sp_notes(TOKEN_B))), (1, 0))
+check("single publish: no company-wide row", frappe.db.exists("TIQN Portal Notification", {"audience": "All", "type": "PAYSLIP_PUBLISHED", "target_id": SP}), None)
+res = payslip_admin.publish_payslips([sp_a])
+check("publish an already Published payslip: skipped", (res["published"], len(res["skipped"])), (0, 1))
+check("unknown payslip refused", refused_fn(lambda: payslip_admin.publish_payslips(["no-such-payslip"])), "refused")
+check("empty list refused", refused_fn(lambda: payslip_admin.publish_payslips("[]")), "refused")
+frappe.set_user("Guest")
+try:
+	payslip_admin.withdraw_payslips([sp_a])
+	check("single withdraw needs CnB", "allowed", "refused")
+except frappe.PermissionError:
+	frappe.clear_messages()
+	check("single withdraw needs CnB", "refused", "refused")
+frappe.set_user("Administrator")
+_struct_b = frappe.db.get_value("TIQN Payslip", sp_b, "structure")
+frappe.db.set_value("TIQN Payslip", sp_b, "structure", "UNIT-other-structure", update_modified=False)
+check("single publish: wrong structure refused", refused_fn(lambda: payslip_admin.publish_payslips([sp_b])), "refused")
+frappe.db.set_value("TIQN Payslip", sp_b, "structure", _struct_b, update_modified=False)
+
+res = payslip_admin.withdraw_payslips([sp_a, sp_b])
+check("single withdraw: A withdrawn, B (Draft) skipped", (res["withdrawn"], len(res["skipped"]), sp_status()), (1, 1, ("Withdrawn", "Draft")))
+check("single withdraw: A's payslip and notification gone", (code(call(api.get_payslip, token=TOKEN_A, period=SP)), len(sp_notes(TOKEN_A))), ("NOT_FOUND", 0))
+check("single withdraw: personal row deleted", frappe.db.exists("TIQN Portal Notification", {"type": "PAYSLIP_PUBLISHED", "target_id": SP}), None)
+check("single withdraw: comment on the payslip", frappe.db.exists("Comment", {"reference_doctype": "TIQN Payslip", "reference_name": sp_a, "comment_type": "Info", "content": ["like", "%Administrator%"]}) is not None, True)
+
+# Two people published together: one row, withdrawing one keeps the other on it.
+payslip_admin.publish_payslips([sp_a, sp_b])
+row = frappe.get_all("TIQN Portal Notification", filters={"type": "PAYSLIP_PUBLISHED", "target_id": SP}, pluck="name")
+check("ticked publish: one personal row, both on it", (len(row), sorted(e.employee for e in frappe.get_doc("TIQN Portal Notification", row[0]).employees)), (1, sorted([EMP_A, EMP_B])))
+payslip_admin.withdraw_payslips([sp_b])
+check("withdraw B: A still notified, B not", (len(sp_notes(TOKEN_A)), len(sp_notes(TOKEN_B)), sp_status()), (1, 0, ("Published", "Withdrawn")))
+
+# Whole period after that: B republished; A has a personal row -> sees ONE notification, not two.
+res = payslip_admin.publish_period(SP)
+check("period publish after single: B only, notified", (res["published"], res["notified"], sp_status()), (1, True, ("Published", "Published")))
+check("late publish with no company-wide row yet: company-wide created", bool(frappe.db.exists("TIQN Portal Notification", {"audience": "All", "type": "PAYSLIP_PUBLISHED", "target_id": SP})), True)
+check("A (personal row) does not also see the company-wide one", len(sp_notes(TOKEN_A)), 1)
+check("B sees the company-wide one", len(sp_notes(TOKEN_B)), 1)
+payslip_admin.withdraw_period(SP)
+check("withdraw period: company-wide AND personal rows gone", frappe.db.count("TIQN Portal Notification", {"type": "PAYSLIP_PUBLISHED", "target_id": SP}), 0)
+
+# Late payslip when the company-wide row already exists: personal notification, no double.
+# After withdraw_period both are Withdrawn. Park B (status set directly) so the next
+# publish_period takes A alone, then B comes back as the late upload.
+frappe.db.set_value("TIQN Payslip", sp_b, "status", "Published", update_modified=False)  # parked: not picked by publish_period
+payslip_admin.publish_period(SP)  # A only -> company-wide row
+check("late: A sees the company-wide row", [i["id"] for i in sp_notes(TOKEN_A)] == [frappe.db.get_value("TIQN Portal Notification", {"audience": "All", "type": "PAYSLIP_PUBLISHED", "target_id": SP})], True)
+res = payslip_admin.publish_period(SP)
+check("late: nothing left to publish", (res["published"], res["notified"]), (0, False))
+frappe.db.set_value("TIQN Payslip", sp_b, "status", "Draft", update_modified=False)  # the late upload
+res = payslip_admin.publish_period(SP)
+check("late payslip published later: notified (personal)", (res["published"], res["notified"]), (1, True))
+b_notes = sp_notes(TOKEN_B)
+check("late: B sees ONE notification, its personal one", (len(b_notes), frappe.db.get_value("TIQN Portal Notification", b_notes[0]["id"], "audience") if b_notes else None), (1, "Employees"))
+
+# Final settlement alone: no notification (same rule as the period).
+payslip_admin.withdraw_payslips([sp_b])
+frappe.db.set_value("TIQN Payslip", sp_b, "final_settlement", 1, update_modified=False)
+res = payslip_admin.publish_payslips([sp_b])
+personal_b = frappe.db.sql("""SELECT COUNT(*) FROM `tabTIQN Portal Notification` n JOIN `tabTIQN Portal Notification Recipient` r ON r.parent = n.name
+	WHERE n.type = 'PAYSLIP_PUBLISHED' AND n.target_id = %s AND r.employee = %s""", (SP, EMP_B))[0][0]
+check("single publish of a final settlement: no notification sent", (res["published"], res["notified"], personal_b), (1, 0, 0))
 
 
 # ---------------------------------------------------------------------------

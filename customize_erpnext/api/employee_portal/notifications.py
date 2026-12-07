@@ -38,7 +38,8 @@ def seen_on(account):
 
 # Picked employees (Table MultiSelect) + company-wide ones. A company-wide
 # PAYSLIP_PUBLISHED is shown only to employees who have a published payslip for that
-# period (ONE row per period, not one per employee).
+# period (ONE row per period, not one per employee) and no personal PAYSLIP_PUBLISHED of
+# that period (single payslips published later get one, 30/11/2026 - never both).
 VISIBLE = """
 	((n.audience = 'Employees'
 	  AND EXISTS (SELECT 1 FROM `tabTIQN Portal Notification Recipient` r
@@ -46,8 +47,14 @@ VISIBLE = """
 	                AND r.parentfield = 'employees' AND r.employee = %(employee)s))
 	 OR (n.audience = 'All'
 	     AND (n.type != 'PAYSLIP_PUBLISHED'
-	          OR EXISTS (SELECT 1 FROM `tabTIQN Payslip` p
-	                     WHERE p.employee = %(employee)s AND p.period = n.target_id AND p.status = 'Published'))))
+	          OR (EXISTS (SELECT 1 FROM `tabTIQN Payslip` p
+	                      WHERE p.employee = %(employee)s AND p.period = n.target_id AND p.status = 'Published')
+	              AND NOT EXISTS (SELECT 1 FROM `tabTIQN Portal Notification` m
+	                              JOIN `tabTIQN Portal Notification Recipient` mr
+	                                ON mr.parent = m.name AND mr.parenttype = 'TIQN Portal Notification'
+	                               AND mr.parentfield = 'employees'
+	                              WHERE m.audience = 'Employees' AND m.type = 'PAYSLIP_PUBLISHED'
+	                                AND m.target_id = n.target_id AND mr.employee = %(employee)s)))))
 """
 UNREAD = "(%(seen_on)s IS NULL OR n.creation > %(seen_on)s)"
 FIELDS = "n.name, n.audience, n.type, n.title, n.body, n.creation, n.target_screen, n.target_id"

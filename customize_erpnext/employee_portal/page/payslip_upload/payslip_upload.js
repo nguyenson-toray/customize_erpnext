@@ -293,6 +293,7 @@ class PayslipUploadPage {
 
 // "Download Template": monthly (pick the pay period) or resigned employees of a period
 // (relieving date range inside it) - employee columns pre-filled, HR types the numbers.
+// Sections / Groups narrow the employee list (03/12/2026).
 function payslip_template_dialog(api) {
 	frappe.call({ method: `${api}.get_template_periods`, type: 'GET' }).then((r) => {
 		const m = r.message || {};
@@ -355,6 +356,36 @@ function payslip_template_dialog(api) {
 					mandatory_depends_on: 'eval:doc.resigned',
 					description: __('Must be inside the selected period.'),
 				},
+				{
+					fieldtype: 'Check',
+					fieldname: 'sample',
+					label: __('With sample data'),
+					description: __(
+						'The first 10 rows get sample numbers (yellow, Note starts with [SAMPLE]) to show what goes in each column. Upload refuses those rows until the real numbers are typed and the Note is cleared.'
+					),
+				},
+				{ fieldtype: 'Section Break' },
+				{
+					fieldtype: 'MultiSelectList',
+					fieldname: 'sections',
+					label: __('Sections'),
+					options: 'Section',
+					get_data: (txt) => frappe.db.get_link_options('Section', txt),
+					description: __('Empty = every section.'),
+				},
+				{ fieldtype: 'Column Break' },
+				{
+					fieldtype: 'MultiSelectList',
+					fieldname: 'groups',
+					label: __('Groups'),
+					options: 'Group',
+					// Only the groups of the picked sections, if any.
+					get_data: (txt) => {
+						const sections = (d && d.get_value('sections')) || [];
+						return frappe.db.get_link_options('Group', txt, sections.length ? { parrent: ['in', sections] } : {});
+					},
+					description: __('Empty = every group.'),
+				},
 			],
 			primary_action_label: __('Download'),
 			primary_action: (v) => {
@@ -371,6 +402,10 @@ function payslip_template_dialog(api) {
 						return;
 					}
 					q += `&resigned=1&from_date=${encodeURIComponent(v.from_date)}&to_date=${encodeURIComponent(v.to_date)}`;
+				}
+				if (v.sample) q += '&sample=1';
+				for (const f of ['sections', 'groups']) {
+					if ((v[f] || []).length) q += `&${f}=${encodeURIComponent(JSON.stringify(v[f]))}`;
 				}
 				d.hide();
 				window.open(`/api/method/${api}.download_template?${q}`);

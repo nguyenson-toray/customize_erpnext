@@ -10,6 +10,7 @@ from customize_erpnext.employee_portal import payslip_structure as pss
 from customize_erpnext.employee_portal.utils import (
 	expected_pay_date,
 	period_bounds,
+	strip_company_suffix,
 	validate_period,
 )
 
@@ -29,16 +30,34 @@ class TIQNPayslip(Document):
 	payslip_structure.py), written by Payslip Upload. A later structure never changes it.
 
 	Status is changed only through `employee_portal.payslip_admin` (Publish /
-	Withdraw), never by editing the field or by Data Import - publishing also creates
+	Withdraw - a period, or single payslips from the form / list), never by editing the field or by Data Import - publishing also creates
 	the employee's notification.
 	"""
 
 	def validate(self):
 		self.period = validate_period(self.period)
+		self.set_employee_details()
 		self.set_dates()
 		self.set_lines()
 		self.block_status_change()
 		self.block_published_edits()
+
+	def set_employee_details(self):
+		"""Department / Section / Group / Designation come from the Employee record, never
+		from the Excel file (user, 07/12/2026). Refreshed on every save - upload, publish,
+		withdraw - but frozen while Published: the employee may already have read it."""
+		before = None if self.is_new() else self.get_doc_before_save()
+		if before and before.status == "Published" and self.status == "Published":
+			return
+		emp = frappe.db.get_value(
+			"Employee", self.employee, ["department", "custom_section", "custom_group", "designation"], as_dict=True
+		)
+		if not emp:
+			return
+		self.department = strip_company_suffix(emp.department) or None
+		self.section = emp.custom_section or None
+		self.group = emp.custom_group or None
+		self.designation = emp.designation or None
 
 	def set_dates(self):
 		"""Period From / To = the period (26th -> 25th), cut to the days the employee was
@@ -97,7 +116,7 @@ class TIQNPayslip(Document):
 		before = None if self.is_new() else self.get_doc_before_save()
 		old = before.status if before else "Draft"
 		if (self.status or "Draft") != old:
-			frappe.throw(_("Change the status on the Payslip Upload page (Publish / Withdraw), not here."))
+			frappe.throw(_("Change the status with the Publish / Withdraw button on the payslip, or on the Payslip Upload page - not here."))
 
 	def block_published_edits(self):
 		"""An employee may already have read a published payslip. Changing numbers under
@@ -117,4 +136,4 @@ class TIQNPayslip(Document):
 			or before.period != self.period
 			or (before.get("note") or "") != (self.get("note") or "")
 		):
-			frappe.throw(_("This payslip is published. Withdraw it on the Payslip Upload page before changing it."))
+			frappe.throw(_("This payslip is published. Withdraw it first (Withdraw button on the payslip, or Withdraw the period on the Payslip Upload page)."))

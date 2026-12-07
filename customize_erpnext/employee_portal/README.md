@@ -143,7 +143,7 @@ Employee Portal Settings. Sinh bằng `scripts/build_navigation.py` (đừng s�
 5. Theo dõi: report **Payslip Period Summary** (Published / Viewed / Not Viewed, lương cơ bản / tăng ca / tổng /
    khấu trừ / thực lĩnh theo Report Column, ngày xem đầu); **Payslip Detail** = mọi dòng của kỳ (xuất Excel).
 6. **In phiếu** (27/10, `payslip_print.py` + `payslip_print.html`): nút **Download PDF** trên form và trên list. Chỉ **A4** (khổ A5 thì C&B chọn trên máy in). 1 phiếu → PDF; nhiều
-   phiếu → ZIP mỗi phiếu 1 PDF, tên `{Period}_{section}_{group}_{employee}_{employee_name}.pdf` (bỏ ký tự cấm, bỏ
+   phiếu → ZIP mỗi phiếu 1 PDF, tên `{employee}_{employee_name}_{Period}_{section}_{group}.pdf` (từ 07/12/2026) (bỏ ký tự cấm, bỏ
    phần rỗng). Bố cục = phiếu giấy (`phiếu lương.png`): song ngữ English/label Mini App, đủ 44 dòng (0 = "-"), dưới
    bảng 2 dòng "Transfer deadline/Hạn chuyển khoản" (Pay Date) + "Remark/Ghi chú" (= Note; không có cột Remark từng dòng), Dept = Section - Group, Draft/Withdrawn có chữ chìm "BẢN NHÁP / DRAFT". Đầu trang: logo (tên công ty đã bỏ, 28/10). Số kiểu Việt Nam
    (`17.214.001`, `24,5`); dòng có Report Column = Net ghi "VNĐ" ở cột ĐVT, các dòng khác không ghi đơn vị tiền. Lề trên/dưới 7 mm, phải khai bằng CSS `.print-format`

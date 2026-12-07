@@ -1,8 +1,7 @@
 {
  "actions": [],
- "allow_import": 0,
  "autoname": "format:PS-{period}-{employee}",
- "creation": "2026-10-12 12:00:00",
+ "creation": "2026-12-03 14:29:14.468136",
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
@@ -68,21 +67,27 @@
    "label": "Employee Name"
   },
   {
+   "description": "From the Employee record, refreshed on every save until the payslip is published (not from the Excel file)",
    "fieldname": "department",
    "fieldtype": "Data",
-   "label": "Department"
+   "label": "Department",
+   "read_only": 1
   },
   {
+   "description": "From the Employee record, refreshed on every save until the payslip is published (not from the Excel file)",
    "fieldname": "section",
    "fieldtype": "Data",
    "in_standard_filter": 1,
-   "label": "Section"
+   "label": "Section",
+   "read_only": 1
   },
   {
+   "description": "From the Employee record, refreshed on every save until the payslip is published (not from the Excel file)",
    "fieldname": "group",
    "fieldtype": "Data",
    "in_standard_filter": 1,
-   "label": "Group"
+   "label": "Group",
+   "read_only": 1
   },
   {
    "fieldname": "column_break_main",
@@ -93,7 +98,6 @@
    "fieldname": "period",
    "fieldtype": "Data",
    "in_list_view": 1,
-   "in_standard_filter": 1,
    "label": "Period",
    "reqd": 1,
    "search_index": 1
@@ -142,16 +146,16 @@
   },
   {
    "default": "Draft",
-   "description": "Only Published payslips are visible in the Mini App. Use the Payslip Upload page to publish or withdraw",
+   "description": "Only Published payslips are visible in the Mini App. Publish / withdraw this payslip with its Publish / Withdraw button, or a whole period on the Payslip Upload page",
    "fieldname": "status",
    "fieldtype": "Select",
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Status",
+   "no_copy": 1,
    "options": "Draft\nPublished\nWithdrawn",
    "read_only": 1,
-   "reqd": 1,
-   "no_copy": 1
+   "reqd": 1
   },
   {
    "description": "From the line whose Report Column is Net (Payslip Structure) - kept for the list view, filters and the API",
@@ -170,8 +174,8 @@
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Final Settlement",
-   "read_only": 1,
-   "no_copy": 1
+   "no_copy": 1,
+   "read_only": 1
   },
   {
    "fieldname": "column_break_status",
@@ -181,16 +185,16 @@
    "fieldname": "published_on",
    "fieldtype": "Datetime",
    "label": "Published On",
-   "read_only": 1,
-   "no_copy": 1
+   "no_copy": 1,
+   "read_only": 1
   },
   {
    "fieldname": "published_by",
    "fieldtype": "Link",
    "label": "Published By",
+   "no_copy": 1,
    "options": "User",
-   "read_only": 1,
-   "no_copy": 1
+   "read_only": 1
   },
   {
    "fieldname": "viewed_column",
@@ -202,16 +206,15 @@
    "fieldtype": "Datetime",
    "in_list_view": 1,
    "label": "First Viewed On",
-   "read_only": 1,
-   "no_copy": 1
+   "no_copy": 1,
+   "read_only": 1
   },
   {
    "fieldname": "import_batch",
    "fieldtype": "Data",
-   "in_standard_filter": 1,
    "label": "Import Batch",
-   "read_only": 1,
-   "no_copy": 1
+   "no_copy": 1,
+   "read_only": 1
   },
   {
    "fieldname": "tab_detail",
@@ -219,81 +222,81 @@
    "label": "Detail"
   },
   {
-   "fetch_from": "employee.designation",
+   "description": "From the Employee record, refreshed on every save until the payslip is published (not from the Excel file)",
    "fieldname": "designation",
    "fieldtype": "Data",
-   "in_standard_filter": 1,
-   "label": "Designation"
+   "label": "Designation",
+   "read_only": 1
   },
   {
+   "description": "From the line whose Report Column is Standard Days (Payslip Structure)",
    "fieldname": "standard_days",
    "fieldtype": "Float",
    "label": "Standard Working Days",
-   "read_only": 1,
-   "description": "From the line whose Report Column is Standard Days (Payslip Structure)"
+   "read_only": 1
   },
   {
+   "description": "From the line whose Report Column is Actual Days",
    "fieldname": "actual_days",
    "fieldtype": "Float",
    "label": "Actual Working Days",
-   "read_only": 1,
-   "description": "From the line whose Report Column is Actual Days"
+   "read_only": 1
   },
   {
+   "description": "Sum of the lines whose Report Column is OT Hours",
    "fieldname": "ot_hours",
    "fieldtype": "Float",
    "label": "Overtime Hours",
-   "read_only": 1,
-   "description": "Sum of the lines whose Report Column is OT Hours"
+   "read_only": 1
   },
   {
+   "description": "From the line whose Report Column is Basic",
    "fieldname": "basic_pay",
    "fieldtype": "Float",
    "label": "Basic Salary",
    "precision": "0",
-   "read_only": 1,
-   "description": "From the line whose Report Column is Basic"
+   "read_only": 1
   },
   {
+   "description": "From the line whose Report Column is Overtime",
    "fieldname": "overtime_pay",
    "fieldtype": "Float",
    "label": "Overtime Pay",
    "precision": "0",
-   "read_only": 1,
-   "description": "From the line whose Report Column is Overtime"
+   "read_only": 1
   },
   {
+   "description": "From the line whose Report Column is Gross",
    "fieldname": "gross_pay",
    "fieldtype": "Float",
    "label": "Gross Pay",
    "precision": "0",
-   "read_only": 1,
-   "description": "From the line whose Report Column is Gross"
+   "read_only": 1
   },
   {
+   "description": "From the line whose Report Column is Deductions",
    "fieldname": "total_deductions",
    "fieldtype": "Float",
    "label": "Total Deductions",
    "precision": "0",
-   "read_only": 1,
-   "description": "From the line whose Report Column is Deductions"
+   "read_only": 1
   },
   {
+   "description": "Structure of the period when the payslip was imported. The payslip keeps its own copy of the lines",
    "fieldname": "structure",
    "fieldtype": "Link",
+   "in_standard_filter": 1,
    "label": "Payslip Structure",
    "options": "TIQN Payslip Structure",
-   "read_only": 1,
-   "in_standard_filter": 1,
-   "description": "Structure of the period when the payslip was imported. The payslip keeps its own copy of the lines"
+   "read_only": 1
   },
   {
+   "description": "Changes whenever the payslip content changes (Mini App cache key, contract 1.9.0)",
    "fieldname": "content_version",
    "fieldtype": "Data",
-   "label": "Content Version",
    "hidden": 1,
-   "read_only": 1,
-   "description": "Changes whenever the payslip content changes (Mini App cache key, contract 1.9.0)"
+   "label": "Content Version",
+   "read_only": 1
   },
   {
    "fieldname": "lines_html",
@@ -301,16 +304,16 @@
    "label": "Payslip Lines"
   },
   {
+   "description": "The payslip's own copy of the lines and numbers (employee_portal/payslip_structure.py)",
    "fieldname": "lines_json",
    "fieldtype": "Long Text",
-   "label": "Lines (JSON)",
    "hidden": 1,
-   "read_only": 1,
-   "description": "The payslip's own copy of the lines and numbers (employee_portal/payslip_structure.py)"
+   "label": "Lines (JSON)",
+   "read_only": 1
   }
  ],
  "links": [],
- "modified": "2026-10-28 17:00:00.000000",
+ "modified": "2026-12-07 13:59:24.000000",
  "modified_by": "Administrator",
  "module": "Employee Portal",
  "name": "TIQN Payslip",
@@ -321,7 +324,6 @@
    "create": 1,
    "delete": 1,
    "export": 1,
-   "import": 1,
    "print": 1,
    "read": 1,
    "report": 1,
@@ -333,7 +335,6 @@
    "create": 1,
    "delete": 1,
    "export": 1,
-   "import": 1,
    "print": 1,
    "read": 1,
    "report": 1,

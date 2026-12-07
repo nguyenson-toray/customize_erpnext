@@ -10,7 +10,7 @@ not a Remark column per line): transfer deadline (Pay Date) and Remark = the pay
 - `payslip_print_html(doc)`: Jinja method (hooks.py) - the "TIQN Payslip" Print Format
   renders this, so the form's Print / Ctrl+P shows the same page.
 - `download_pdf(names)` (form button): 1 payslip -> PDF straight back. Files are named
-  `{Period}_{section}_{group}_{employee}_{employee_name}.pdf`.
+  `{employee}_{employee_name}_{Period}_{section}_{group}.pdf` (07/12/2026).
 - List "Download PDF" (27/10/2026: one button for ticked payslips, a whole period or
   chosen employees,
   ~1,000 payslips = ~2 min, over the 120 s request timeout): `start_pdf_job` ->
@@ -147,8 +147,9 @@ def payslip_print_html(doc):
 
 
 def pdf_filename(doc):
-	"""{Period}_{section}_{group}_{employee}_{employee_name}.pdf - empty parts left out."""
-	parts = [doc.period, doc.section, doc.group, doc.employee, doc.employee_name]
+	"""{employee}_{employee_name}_{Period}_{section}_{group}.pdf - empty parts left out
+	(user, 07/12/2026: the employee first)."""
+	parts = [doc.employee, doc.employee_name, doc.period, doc.section, doc.group]
 	parts = [" ".join(FILENAME_BAD.sub(" ", str(p)).split()) for p in parts if p]
 	return "_".join(p for p in parts if p) + ".pdf"
 

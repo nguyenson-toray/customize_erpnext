@@ -2,8 +2,8 @@
 # For license information, please see license.txt
 
 """Desk side of payslips: Excel template, upload (preview -> import as Draft),
-publish and withdraw. Used by the `payslip-upload` page (the TIQN Payslip list has no
-import / publish buttons since 27/10/2026). CnB (and System Manager) only.
+publish and withdraw - a whole period from the `payslip-upload` page, single payslips
+(30/11/2026) from the TIQN Payslip form / ticked rows of the list. CnB (and System Manager) only.
 
 Excel layout (one row per employee; template since 24/10/2026):
 
@@ -53,7 +53,7 @@ from customize_erpnext.customize_erpnext.doctype.attendance_calculation_setting.
 )
 from customize_erpnext.employee_portal import payslip_structure as pss
 from customize_erpnext.employee_portal.doctype.tiqn_payslip.tiqn_payslip import FINAL_SETTLEMENT_PAY_DAYS
-from customize_erpnext.employee_portal.notify import notify_all
+from customize_erpnext.employee_portal.notify import notify, notify_all
 from customize_erpnext.employee_portal.utils import (
 	expected_pay_date,
 	parse_period_cell,
@@ -279,14 +279,19 @@ def _standard_days_column(lines, headers):
 
 
 @frappe.whitelist(methods=["GET"])
-def download_template(period=None, resigned=0, from_date=None, to_date=None):
+def download_template(period=None, resigned=0, from_date=None, to_date=None, sections=None, groups=None, sample=0):
 	"""Excel template, employee columns filled in - HR only types the numbers.
 	`period`: monthly template. `resigned` + `period` (+ optional from/to inside it, empty =
 	the whole period): employees whose relieving date falls in that range - every row then
 	belongs to `period` (26/10/2026: the range can no longer span periods).
+	`sections` / `groups` (03/12/2026): only employees whose Section / Group is in the list
+	(both given = both must match; empty = everyone).
+	`sample` (05/12/2026): the first rows get sample numbers (payslip_sample) - marked
+	[SAMPLE] in Note and refused by parse_upload.
 	Neither: header + one example row."""
 	_check_role()
-	resigned = cint(resigned)
+	resigned, sample = cint(resigned), cint(sample)
+	sections, groups = _str_list(sections), _str_list(groups)
 	from openpyxl import Workbook
 	from openpyxl.styles import Alignment, Font, PatternFill
 
@@ -326,6 +331,11 @@ def download_template(period=None, resigned=0, from_date=None, to_date=None):
 	blanks = [None] * (len(headers) - len(TEMPLATE_IDENT))
 	if period or resigned:
 		employees = resigned_employees(from_date, to_date) if resigned else template_employees(period)
+		if sections or groups:
+			employees = [
+				e for e in employees
+				if (not sections or e.custom_section in sections) and (not groups or e.custom_group in groups)
+			]
 		# Standard working days filled in (user, 31/10/2026): the same for everyone of a
 		# period / Holiday List, HR only checks it.
 		std_col, std_cache = _standard_days_column(lines, headers), {}
@@ -342,6 +352,10 @@ def download_template(period=None, resigned=0, from_date=None, to_date=None):
 				 strip_company_suffix(e.department), e.custom_section, e.custom_group, None]
 				+ values
 			)
+		if sample and employees:
+			from customize_erpnext.employee_portal import payslip_sample
+
+			payslip_sample.fill(ws, lines, employees, headers, len(TEMPLATE_IDENT), amount_header, qty_header)
 	else:
 		example_from, example_to = period_bounds("2026-10")
 		ws.append([1, "2026-10", example_from, example_to, None, "TIQN-0001", "", "", "", "", "", ""] + blanks)
@@ -370,12 +384,28 @@ def download_template(period=None, resigned=0, from_date=None, to_date=None):
 	if period or resigned:
 		# Holds the employee list of that moment: data file -> time stamp (app-wide rule).
 		what = f"{period} Resigned {from_date.strftime('%y%m%d')}-{to_date.strftime('%y%m%d')}" if resigned else period
+		for picked, many in ((sections, "Sections"), (groups, "Groups")):
+			if picked:
+				what += " " + (_safe_name(picked[0]) if len(picked) == 1 else f"{len(picked)} {many}")
+		if sample:
+			what += " SAMPLE"
 		filename = f"Payslip {what} {now_datetime().strftime('%y%m%d %H%M%S')}.xlsx"
 	else:
 		filename = "payslip_template.xlsx"
 	frappe.response["filename"] = filename
 	frappe.response["filecontent"] = out.getvalue()
 	frappe.response["type"] = "binary"
+
+
+def _str_list(value):
+	"""A JSON list / one value / list from the client -> [unique non-empty strings]."""
+	if isinstance(value, str):
+		value = frappe.parse_json(value) if value.strip().startswith("[") else [value]
+	return list(dict.fromkeys(str(v) for v in (value or []) if v))
+
+
+def _safe_name(value):
+	return re.sub(r'[\\/:*?"<>|]+', "-", value).strip()
 
 
 # ---------------------------------------------------------------------------
@@ -565,6 +595,8 @@ def parse_upload(file_url):
 		note = str(cell("note") or "").strip() or None
 		if note and len(note) > NOTE_MAX:
 			errors.append(_("Note is longer than {0} characters.").format(NOTE_MAX))
+		if note and note.startswith("[SAMPLE]"):
+			errors.append(_("Sample row of the template: type the real numbers and clear the Note."))
 		if period:
 			start, end = period_bounds(period)
 			first, last = dates["period_from"] or start, dates["period_to"] or end
@@ -654,9 +686,8 @@ def parse_upload(file_url):
 				"employee": employee,
 				"employee_raw": str(raw_emp),
 				"employee_name": str(cell("employee_name") or "").strip() or None,
-				"department": str(cell("department") or "").strip() or None,
-				"section": str(cell("section") or "").strip() or None,
-				"group": str(cell("group") or "").strip() or None,
+				# Department / Section / Group columns are only for reading: the payslip takes
+				# them from the Employee record (07/12/2026).
 				"note": note,
 				"period": period,
 				**dates,
@@ -732,9 +763,6 @@ def _import_rows(rows, batch, file_url, user, structure):
 			{
 				"employee": r["employee"],
 				"employee_name": r["employee_name"] or frappe.db.get_value("Employee", r["employee"], "employee_name"),
-				"department": r["department"],
-				"section": r["section"],
-				"group": r["group"],
 				"period": r["period"],
 				# Empty = worked out again by the controller (joined / left during the period).
 				"period_from": r.get("period_from"),
@@ -830,39 +858,27 @@ def publish_period(period):
 	"""Publish every Draft / Withdrawn payslip of `period`, then ONE company-wide
 	notification for the period (shown only to employees with a published payslip).
 	Final settlements (left during the period, paid separately) alone send none: HR
-	tells those people directly; the notification belongs to the monthly payroll."""
+	tells those people directly; the notification belongs to the monthly payroll.
+	When the period's notification already exists (late payslips published later), the
+	newly published monthly payslips get a personal one instead - the old row may already
+	count as read for them."""
 	_check_role()
 	rows = frappe.get_all(
 		"TIQN Payslip",
 		filters={"period": period, "status": ["in", ["Draft", "Withdrawn"]]},
-		fields=["name", "final_settlement"],
+		fields=["name", "employee", "final_settlement"],
 	)
-	names = [r.name for r in rows]
-	expected = pss.structure_for_period(period)
-	stale = frappe.get_all(
-		"TIQN Payslip",
-		filters={"name": ("in", names or [""]), "structure": ("!=", expected or "")},
-		pluck="employee",
-	)
-	if stale:
-		frappe.throw(
-			_("{0} payslip(s) of {1} do not use its Payslip Structure {2} (e.g. {3}). Upload them again.").format(
-				len(stale), period, expected or "-", ", ".join(stale[:5])
-			)
-		)
-	monthly = sum(1 for r in rows if not r.final_settlement)
-	now = now_datetime()
-	label = period_label(period)
-	for name in names:
-		doc = frappe.get_doc("TIQN Payslip", name)
-		doc.status = "Published"
-		doc.flags.portal_status_change = True
-		doc.published_on = now
-		doc.published_by = frappe.session.user
-		doc.save(ignore_permissions=True)
+	_check_structure(period, rows)
+	_set_published(rows)
+	monthly = [r.employee for r in rows if not r.final_settlement]
+	notified = False
 	if monthly:
-		notify_all("PAYSLIP_PUBLISHED", "Payslip {0}", "has been published", title_args=(label,), target_id=period)
-	return {"published": len(names), "final_settlement": len(names) - monthly, "notified": bool(monthly)}
+		if _period_notification(period):
+			_notify_employees(period, monthly)
+		else:
+			notify_all("PAYSLIP_PUBLISHED", "Payslip {0}", "has been published", title_args=(period_label(period),), target_id=period)
+		notified = True
+	return {"published": len(rows), "final_settlement": len(rows) - len(monthly), "notified": notified}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -876,12 +892,150 @@ def withdraw_period(period):
 		doc.flags.portal_status_change = True
 		doc.save(ignore_permissions=True)
 	# A "payslip published" pointing at a withdrawn payslip only leads to "not found".
-	# Publishing again creates a fresh one (shown as new).
+	# Publishing again creates a fresh one (shown as new). Company-wide AND personal ones.
 	for n in frappe.get_all(
 		"TIQN Portal Notification", filters={"type": "PAYSLIP_PUBLISHED", "target_id": period}, pluck="name"
 	):
 		frappe.delete_doc("TIQN Portal Notification", n, ignore_permissions=True, force=True)
 	return {"withdrawn": len(names)}
+
+
+@frappe.whitelist(methods=["POST"])
+def publish_payslips(names):
+	"""Publish single payslips (form button / ticked rows of the list), user 30/11/2026.
+	Same checks as publish_period, per period. Monthly payslips get a PERSONAL notification:
+	the company-wide one of the period, if any, is old news for them. Already Published
+	ones are skipped and reported."""
+	_check_role()
+	rows = _payslip_rows(names)
+	todo = [r for r in rows if r.status in ("Draft", "Withdrawn")]
+	skipped = [_("{0} {1}: already published").format(r.employee, period_label(r.period)) for r in rows if r.status == "Published"]
+	periods = sorted({r.period for r in todo})
+	for period in periods:
+		_check_structure(period, [r for r in todo if r.period == period])
+	_set_published(todo)
+	notified = 0
+	for period in periods:
+		monthly = [r.employee for r in todo if r.period == period and not r.final_settlement]
+		if monthly:
+			_notify_employees(period, monthly)
+			notified += len(monthly)
+	return {"published": len(todo), "notified": notified, "skipped": skipped}
+
+
+@frappe.whitelist(methods=["POST"])
+def withdraw_payslips(names):
+	"""Withdraw single payslips: only these employees stop seeing them. The company-wide
+	notification of the period hides itself for them (it needs a Published payslip); their
+	personal one goes. A comment on the payslip records who withdrew it."""
+	_check_role()
+	rows = _payslip_rows(names)
+	todo = [r for r in rows if r.status == "Published"]
+	skipped = [
+		_("{0} {1}: not published").format(r.employee, period_label(r.period)) for r in rows if r.status != "Published"
+	]
+	for r in todo:
+		doc = frappe.get_doc("TIQN Payslip", r.name)
+		doc.status = "Withdrawn"
+		doc.flags.portal_status_change = True
+		doc.save(ignore_permissions=True)
+		doc.add_comment("Info", _("Withdrawn by {0}").format(frappe.session.user))
+		_drop_personal_notification(r.period, r.employee)
+	return {"withdrawn": len(todo), "skipped": skipped}
+
+
+def _payslip_rows(names):
+	names = frappe.parse_json(names) if isinstance(names, str) else names
+	names = list(dict.fromkeys(names or []))
+	if not names:
+		frappe.throw(_("Pick at least one payslip."))
+	rows = frappe.get_all(
+		"TIQN Payslip",
+		filters={"name": ("in", names)},
+		fields=["name", "employee", "period", "status", "final_settlement"],
+	)
+	missing = set(names) - {r.name for r in rows}
+	if missing:
+		frappe.throw(_("Payslip not found: {0}").format(", ".join(sorted(missing))))
+	return rows
+
+
+def _check_structure(period, rows):
+	"""Every payslip must use the period's Payslip Structure (upload again otherwise)."""
+	expected = pss.structure_for_period(period)
+	stale = frappe.get_all(
+		"TIQN Payslip",
+		filters={"name": ("in", [r.name for r in rows] or [""]), "structure": ("!=", expected or "")},
+		pluck="employee",
+	)
+	if stale:
+		frappe.throw(
+			_("{0} payslip(s) of {1} do not use its Payslip Structure {2} (e.g. {3}). Upload them again.").format(
+				len(stale), period, expected or "-", ", ".join(stale[:5])
+			)
+		)
+	# The structure's lines may have changed after the upload (allowed while none of its
+	# payslips is Published, 03/12/2026): those payslips must be uploaded again.
+	signature = pss.structural_signature(pss.structure_lines(expected))
+	old = [
+		ps.employee
+		for ps in frappe.get_all(
+			"TIQN Payslip", filters={"name": ("in", [r.name for r in rows] or [""])}, fields=["employee", "lines_json"]
+		)
+		if pss.structural_signature(pss.snapshot_of(ps)) != signature
+	]
+	if old:
+		frappe.throw(
+			_("{0} payslip(s) of {1} were uploaded before the lines of Payslip Structure {2} changed (e.g. {3}). Upload them again.").format(
+				len(old), period, expected, ", ".join(sorted(old)[:5])
+			)
+		)
+
+
+def _set_published(rows):
+	now = now_datetime()
+	for r in rows:
+		doc = frappe.get_doc("TIQN Payslip", r.name)
+		doc.status = "Published"
+		doc.flags.portal_status_change = True
+		doc.published_on = now
+		doc.published_by = frappe.session.user
+		doc.save(ignore_permissions=True)
+
+
+def _period_notification(period):
+	return frappe.db.get_value(
+		"TIQN Portal Notification", {"audience": "All", "type": "PAYSLIP_PUBLISHED", "target_id": period}
+	)
+
+
+def _notify_employees(period, employees):
+	"""One personal "Payslip MM/YYYY" row for these employees. Anyone with a personal row
+	of the period no longer sees the company-wide one (notifications.VISIBLE) - no double.
+	Their older personal row of the period goes: the new one replaces it."""
+	for e in employees:
+		_drop_personal_notification(period, e)
+	notify(employees, "PAYSLIP_PUBLISHED", "Payslip {0}", "has been published", title_args=(period_label(period),), target_id=period)
+
+
+def _drop_personal_notification(period, employee):
+	"""Take `employee` off the personal PAYSLIP_PUBLISHED rows of `period`; a row left
+	with nobody is deleted."""
+	rows = frappe.get_all(
+		"TIQN Portal Notification",
+		filters={"audience": "Employees", "type": "PAYSLIP_PUBLISHED", "target_id": period},
+		pluck="name",
+	)
+	for name in rows:
+		doc = frappe.get_doc("TIQN Portal Notification", name)
+		keep = [r for r in doc.employees if r.employee != employee]
+		if len(keep) == len(doc.employees):
+			continue
+		if keep:
+			doc.set("employees", keep)
+			doc.save(ignore_permissions=True)
+		else:
+			frappe.delete_doc("TIQN Portal Notification", name, ignore_permissions=True, force=True)
 
 
 @frappe.whitelist(methods=["POST"])

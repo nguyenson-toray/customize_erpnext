@@ -20,9 +20,9 @@
    "fieldtype": "Data",
    "in_list_view": 1,
    "label": "Valid From Period",
+   "no_copy": 1,
    "reqd": 1,
-   "unique": 1,
-   "no_copy": 1
+   "unique": 1
   },
   {
    "description": "Last pay period that uses these lines: the one before the next structure's Valid From Period. Set by the system; empty = no next structure yet",
@@ -59,11 +59,11 @@
   }
  ],
  "links": [],
- "modified": "2026-10-29 14:00:00.000000",
+ "modified": "2026-12-03 14:28:13.368650",
  "modified_by": "Administrator",
  "module": "Employee Portal",
  "name": "TIQN Payslip Structure",
- "naming_rule": "Expression (old style)",
+ "naming_rule": "Expression",
  "owner": "Administrator",
  "permissions": [
   {
@@ -92,8 +92,10 @@
   }
  ],
  "row_format": "Dynamic",
+ "show_title_field_in_link": 1,
  "sort_field": "valid_from",
  "sort_order": "DESC",
  "states": [],
+ "title_field": "valid_from",
  "track_changes": 1
 }

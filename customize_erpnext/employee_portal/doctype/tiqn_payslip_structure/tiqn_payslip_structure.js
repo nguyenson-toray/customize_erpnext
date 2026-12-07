@@ -11,9 +11,65 @@ frappe.ui.form.on('TIQN Payslip Structure', {
 	refresh(frm) {
 		show_periods(frm);
 		if (frm.is_new()) return;
+		lock_lines(frm);
 		frm.add_custom_button(__('Apply Labels to Payslips'), () => apply_labels(frm));
 	},
 });
+
+// Once PUBLISHED payslips use the structure the server refuses any change but labels /
+// formula text (block_locked_changes): the Lines table is read-only so nobody adds, deletes
+// or retypes a line by mistake (03/12/2026). Draft / Withdrawn payslips do not lock it. "Edit Labels" opens only the label columns, for "Apply
+// Labels to Payslips".
+const LABEL_FIELDS = ['label_en', 'label_vi', 'formula_display'];
+
+function lock_lines(frm) {
+	const used = (frm.doc.__onload || {}).payslips || {};
+	const locked = !!used.published;
+	const labels_open = locked && frm.__labels_open === frm.doc.name;
+	frm.set_df_property('valid_from', 'read_only', locked ? 1 : 0);
+	frm.set_df_property('lines', 'read_only', locked && !labels_open ? 1 : 0);
+	frm.set_df_property('lines', 'cannot_add_rows', locked ? 1 : 0);
+	frm.set_df_property('lines', 'cannot_delete_rows', locked ? 1 : 0);
+	// Label mode: the other columns read-only. Set on the form's copy of the line fields
+	// (new rows copy it) and on each row's own copy (rows already drawn keep theirs).
+	const grid = frm.fields_dict.lines.grid;
+	const fields = [frappe.meta.get_docfields('TIQN Payslip Structure Line', frm.doc.name)];
+	for (const row of grid.grid_rows || []) if (row && row.docfields) fields.push(row.docfields);
+	for (const list of fields) {
+		for (const df of list) {
+			if (!df.fieldname || ['Column Break', 'Section Break'].includes(df.fieldtype)) continue;
+			df.read_only = labels_open && !LABEL_FIELDS.includes(df.fieldname) ? 1 : 0;
+		}
+	}
+	frm.refresh_field('lines');
+	frm.set_intro('');
+	if (!locked) {
+		// Draft / Withdrawn payslips keep the lines they were uploaded with.
+		if (used.total) {
+			frm.set_intro(
+				__('{0} Draft / Withdrawn payslip(s) use this structure. If you change the lines, upload them again before publishing.', [used.total]),
+				'yellow'
+			);
+		}
+		return;
+	}
+	frm.set_intro(
+		__('{0} published payslip(s) use this structure: the lines are locked. To add, remove or renumber lines, withdraw them first (then upload them again), or Duplicate it with a new Valid From Period.', [
+			used.published,
+		]) +
+			' ' +
+			(labels_open
+				? __('Only the labels and the formula text can be edited now: Save, then Apply Labels to Payslips.')
+				: __('To fix a label or the formula text, click Edit Labels.')),
+		labels_open ? 'orange' : 'blue'
+	);
+	if (!labels_open) {
+		frm.add_custom_button(__('Edit Labels'), () => {
+			frm.__labels_open = frm.doc.name;
+			frm.refresh();
+		});
+	}
+}
 
 // Pay period "2026-10" = 26/09/2026 - 25/10/2026 (utils.period_bounds).
 function period_dates(period) {

@@ -1,8 +1,9 @@
 // Copyright (c) 2026, IT Team - TIQN and contributors
 // For license information, please see license.txt
 
-// TIQN Payslip list: status colours + "Download PDF". Importing, publishing and
-// withdrawing are on the Payslip Upload page only (27/10/2026: list buttons removed).
+// TIQN Payslip list: status colours + "Download PDF" + Actions > Publish / Withdraw of the
+// TICKED payslips (30/11/2026). Importing and publishing / withdrawing a whole period are
+// on the Payslip Upload page.
 
 frappe.listview_settings['TIQN Payslip'] = {
 	add_fields: ['status', 'period', 'net_pay'],
@@ -14,8 +15,43 @@ frappe.listview_settings['TIQN Payslip'] = {
 		if (!frappe.user.has_role(['CnB', 'System Manager'])) return;
 		// A4 PDFs of the ticked payslips or of a whole period (~1,000): built in the background.
 		listview.page.add_inner_button(__('Download PDF'), () => payslip_pdf_dialog(listview));
+		listview.page.add_actions_menu_item(__('Publish', null, 'Payslip'), () => ticked_status_action(listview, 'publish_payslips'), false);
+		listview.page.add_actions_menu_item(__('Withdraw', null, 'Payslip'), () => ticked_status_action(listview, 'withdraw_payslips'), false);
 	},
 };
+
+function ticked_status_action(listview, method) {
+	const names = listview.get_checked_items(true);
+	if (!names.length) return;
+	const question =
+		method === 'publish_payslips'
+			? __('Publish {0} ticked payslips? The employees see them in the Mini App immediately.', [names.length])
+			: __('Withdraw {0} ticked payslips? They disappear from the Mini App until published again.', [names.length]);
+	frappe.confirm(question, () =>
+		frappe
+			.call({
+				method: `customize_erpnext.employee_portal.payslip_admin.${method}`,
+				args: { names: JSON.stringify(names) },
+				freeze: true,
+			})
+			.then((r) => {
+				const m = r.message || {};
+				const done = m.published !== undefined ? __('Published {0} payslips', [m.published]) : __('Withdrew {0} payslips', [m.withdrawn]);
+				const skipped = m.skipped || [];
+				if (skipped.length) {
+					frappe.msgprint({
+						title: done,
+						indicator: 'orange',
+						message: `${__('Skipped')}:<br>${skipped.map((s) => frappe.utils.escape_html(s)).join('<br>')}`,
+					});
+				} else {
+					frappe.show_alert({ message: done, indicator: 'green' });
+				}
+				listview.clear_checked_items();
+				listview.refresh();
+			})
+	);
+}
 
 // "Download PDF": the ticked payslips (default when any are ticked) or by filters - a
 // period and / or employees (no period = every period of theirs) or Sections or one Group
