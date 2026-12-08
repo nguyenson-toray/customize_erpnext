@@ -1,0 +1,226 @@
+{
+ "actions": [],
+ "creation": "2026-11-28 10:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "employee",
+  "employee_name",
+  "designation",
+  "date_of_joining",
+  "column_break_main",
+  "from_date",
+  "level",
+  "gross",
+  "status",
+  "salary_section",
+  "base",
+  "custom_technical_allowance",
+  "custom_position_allowance",
+  "custom_accommodation_allowance",
+  "custom_commuting_allowance",
+  "custom_phone_allowance",
+  "column_break_salary",
+  "custom_pccc_allowance",
+  "custom_atvs_allowance",
+  "custom_supporting_stages_allowance",
+  "custom_attendance_incentive",
+  "custom_responsibility_incentive",
+  "custom_work_efficiency_incentive",
+  "result_section",
+  "message",
+  "column_break_result",
+  "salary_structure_assignment",
+  "note"
+ ],
+ "fields": [
+  {
+   "columns": 2,
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Employee",
+   "options": "Employee"
+  },
+  {
+   "columns": 2,
+   "fetch_from": "employee.employee_name",
+   "fieldname": "employee_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Employee Name",
+   "read_only": 1
+  },
+  {
+   "fetch_from": "employee.designation",
+   "fieldname": "designation",
+   "fieldtype": "Data",
+   "label": "Designation",
+   "read_only": 1
+  },
+  {
+   "fetch_from": "employee.date_of_joining",
+   "fieldname": "date_of_joining",
+   "fieldtype": "Date",
+   "label": "Date of Joining",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_main",
+   "fieldtype": "Column Break"
+  },
+  {
+   "columns": 1,
+   "description": "Start of the salary: for a new hire, the joining date (probation contract).",
+   "fieldname": "from_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "From Date"
+  },
+  {
+   "columns": 1,
+   "description": "Fills Basic Salary, Technical, Commuting and Attendance from the salary scale; edit the amounts if needed.",
+   "fieldname": "level",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Level",
+   "non_negative": 1
+  },
+  {
+   "columns": 2,
+   "fieldname": "gross",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Gross",
+   "read_only": 1
+  },
+  {
+   "columns": 2,
+   "fieldname": "status",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Status",
+   "read_only": 1
+  },
+  {
+   "fieldname": "salary_section",
+   "fieldtype": "Section Break",
+   "label": "Salary in Labour Contract"
+  },
+  {
+   "fieldname": "base",
+   "fieldtype": "Currency",
+   "label": "Basic Salary",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "custom_technical_allowance",
+   "fieldtype": "Currency",
+   "label": "Technical Allowance",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "custom_position_allowance",
+   "fieldtype": "Currency",
+   "label": "Position Allowance",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "custom_accommodation_allowance",
+   "fieldtype": "Currency",
+   "label": "Accommodation Allowance",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "custom_commuting_allowance",
+   "fieldtype": "Currency",
+   "label": "Commuting Allowance",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "custom_phone_allowance",
+   "fieldtype": "Currency",
+   "label": "Phone Allowance",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "column_break_salary",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "custom_pccc_allowance",
+   "fieldtype": "Currency",
+   "label": "Fire Prevention Allowance",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "custom_atvs_allowance",
+   "fieldtype": "Currency",
+   "label": "Safety & Hygiene Allowance",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "custom_supporting_stages_allowance",
+   "fieldtype": "Currency",
+   "label": "Supporting Stages Allowance",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "custom_attendance_incentive",
+   "fieldtype": "Currency",
+   "label": "Attendance Incentive",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "custom_responsibility_incentive",
+   "fieldtype": "Currency",
+   "label": "Responsibility Incentive",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "custom_work_efficiency_incentive",
+   "fieldtype": "Currency",
+   "label": "Work Efficiency Incentive",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "result_section",
+   "fieldtype": "Section Break",
+   "label": "Result"
+  },
+  {
+   "fieldname": "message",
+   "fieldtype": "Small Text",
+   "label": "Message",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_result",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "salary_structure_assignment",
+   "fieldtype": "Link",
+   "label": "Salary Structure Assignment",
+   "options": "Salary Structure Assignment",
+   "read_only": 1
+  },
+  {
+   "fieldname": "note",
+   "fieldtype": "Small Text",
+   "label": "Note"
+  }
+ ],
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-02 14:58:49.663441",
+ "modified_by": "Administrator",
+ "module": "Customize Erpnext",
+ "name": "Contract Salary Tool Row",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

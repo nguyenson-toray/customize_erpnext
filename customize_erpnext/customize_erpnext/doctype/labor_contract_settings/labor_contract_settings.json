@@ -6,7 +6,33 @@
  "field_order": [
   "section_weekly_email",
   "weekly_email_enabled",
-  "weekly_email_recipients"
+  "weekly_email_recipients",
+  "tab_printing",
+  "section_representative",
+  "representative_name",
+  "representative_salutation_vi",
+  "representative_salutation_en",
+  "column_break_representative",
+  "representative_title_vi",
+  "representative_title_en",
+  "representative_nationality_vi",
+  "representative_nationality_en",
+  "section_company",
+  "company_name_vi",
+  "company_name_en",
+  "company_phone",
+  "company_email",
+  "column_break_company",
+  "company_address_vi",
+  "company_address_en",
+  "workplace_vi",
+  "workplace_en",
+  "section_print_other",
+  "sign_place_vi",
+  "sign_place_en",
+  "column_break_print_other",
+  "employee_nationality_vi",
+  "employee_nationality_en"
  ],
  "fields": [
   {
@@ -29,11 +55,156 @@
    "fieldtype": "Small Text",
    "label": "Recipients",
    "mandatory_depends_on": "weekly_email_enabled"
+  },
+  {
+   "fieldname": "tab_printing",
+   "fieldtype": "Tab Break",
+   "label": "Printing"
+  },
+  {
+   "description": "Printed as the employer side of every contract and appendix (Print Contract). Text in both languages, as on the paper contract.",
+   "fieldname": "section_representative",
+   "fieldtype": "Section Break",
+   "label": "Employer Representative"
+  },
+  {
+   "description": "e.g. KITAJIMA MOTOHARU. Also printed under the employer signature.",
+   "fieldname": "representative_name",
+   "fieldtype": "Data",
+   "label": "Representative Name"
+  },
+  {
+   "default": "Ông",
+   "fieldname": "representative_salutation_vi",
+   "fieldtype": "Data",
+   "label": "Salutation (Vietnamese)"
+  },
+  {
+   "default": "MR.",
+   "fieldname": "representative_salutation_en",
+   "fieldtype": "Data",
+   "label": "Salutation (English)"
+  },
+  {
+   "fieldname": "column_break_representative",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "e.g. Trưởng Chi Nhánh",
+   "fieldname": "representative_title_vi",
+   "fieldtype": "Data",
+   "label": "Title (Vietnamese)"
+  },
+  {
+   "description": "e.g. Head of Branch",
+   "fieldname": "representative_title_en",
+   "fieldtype": "Data",
+   "label": "Title (English)"
+  },
+  {
+   "description": "e.g. NHẬT BẢN",
+   "fieldname": "representative_nationality_vi",
+   "fieldtype": "Data",
+   "label": "Nationality (Vietnamese)"
+  },
+  {
+   "description": "e.g. JAPAN",
+   "fieldname": "representative_nationality_en",
+   "fieldtype": "Data",
+   "label": "Nationality (English)"
+  },
+  {
+   "fieldname": "section_company",
+   "fieldtype": "Section Break",
+   "label": "Company"
+  },
+  {
+   "description": "One printed line per line.",
+   "fieldname": "company_name_vi",
+   "fieldtype": "Small Text",
+   "label": "Company Name (Vietnamese)"
+  },
+  {
+   "description": "One printed line per line.",
+   "fieldname": "company_name_en",
+   "fieldtype": "Small Text",
+   "label": "Company Name (English)"
+  },
+  {
+   "fieldname": "company_phone",
+   "fieldtype": "Data",
+   "label": "Telephone"
+  },
+  {
+   "fieldname": "company_email",
+   "fieldtype": "Data",
+   "label": "Email"
+  },
+  {
+   "fieldname": "column_break_company",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "company_address_vi",
+   "fieldtype": "Small Text",
+   "label": "Address (Vietnamese)"
+  },
+  {
+   "fieldname": "company_address_en",
+   "fieldtype": "Small Text",
+   "label": "Address (English)"
+  },
+  {
+   "description": "Empty = the company address.",
+   "fieldname": "workplace_vi",
+   "fieldtype": "Small Text",
+   "label": "Working Place (Vietnamese)"
+  },
+  {
+   "description": "Empty = the company address.",
+   "fieldname": "workplace_en",
+   "fieldtype": "Small Text",
+   "label": "Working Place (English)"
+  },
+  {
+   "fieldname": "section_print_other",
+   "fieldtype": "Section Break",
+   "label": "Other"
+  },
+  {
+   "default": "Quảng Ngãi",
+   "description": "Printed before the document date: \"Quảng Ngãi, Ngày …\".",
+   "fieldname": "sign_place_vi",
+   "fieldtype": "Data",
+   "label": "Signing Place (Vietnamese)"
+  },
+  {
+   "default": "Quang Ngai",
+   "fieldname": "sign_place_en",
+   "fieldtype": "Data",
+   "label": "Signing Place (English)"
+  },
+  {
+   "fieldname": "column_break_print_other",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Việt Nam",
+   "description": "The employee record has no nationality yet: printed for every employee.",
+   "fieldname": "employee_nationality_vi",
+   "fieldtype": "Data",
+   "label": "Employee Nationality (Vietnamese)"
+  },
+  {
+   "default": "Vietnamese",
+   "fieldname": "employee_nationality_en",
+   "fieldtype": "Data",
+   "label": "Employee Nationality (English)"
   }
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-10-22 19:00:00.000000",
+ "modified": "2026-12-02 15:02:00.998387",
  "modified_by": "Administrator",
  "module": "Customize Erpnext",
  "name": "Labor Contract Settings",

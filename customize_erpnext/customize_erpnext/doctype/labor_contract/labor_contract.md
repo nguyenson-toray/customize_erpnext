@@ -123,10 +123,20 @@ next_sign_date   = end_date + 1                                 # khi có cả e
 
 ## 4. Vòng đời & các đường tạo record
 
-### 4.1. Trigger A — Nhân viên mới (tự động)
+> **Nguyên tắc (user 28/11/2026, plan `.claude/plans/contract_bound_to_ssa.md`): mọi HĐ / phụ lục luôn gắn 1
+> Salary Structure Assignment** (`salary_structure_assignment`, khối Salary, permlevel 1). Tạo mới bắt buộc có SSA
+> đã submit (kiểm ở server — `contract_salary.apply_contract_snapshot`); không có SSA thì **không đường nào tạo HĐ**.
+> Đường chính: **SSA → Create Labor Contract** (nút trên form SSA; list SSA chọn nhiều → Actions):
+> NV chưa có HĐ → HĐ thử việc (từ ngày nhận việc) · HĐ hiện hành đã ký, tới giai đoạn kế tiếp → HĐ kế tiếp (tái ký,
+> lương không đổi dùng lại SSA cũ) · SSA bắt đầu sau ngày bắt đầu HĐ hiện hành → Phụ lục lương (change_type L).
+> HR User (không có quyền field lương) không tạo được HĐ — chỉ System Manager / HR Manager / CnB.
+> Huỷ SSA đang gắn HĐ đã ký → chặn; SSA amend → HĐ chưa ký tự chuyển sang bản mới. HĐ cũ chưa có SSA được gắn
+> SSA hiệu lực ngày bắt đầu khi SSA đó submit (chỉ khi đang trống, cả HĐ đã ký).
 
-`hooks.py` → `doc_events["Employee"]["after_insert"]`
-→ `create_initial_contract_on_employee_insert` (bật lại 21/10/2026)
+### 4.1. Trigger A — Nhân viên mới — **ĐÃ BỎ 28/11/2026**
+
+Hook `Employee.after_insert` → `create_initial_contract_on_employee_insert` không còn khai trong hooks.py: NV mới
+chưa có HĐ cho tới khi HR tạo từ SSA. Nội dung dưới đây là hành vi cũ (giữ để tham khảo):
 
 - Chạy **cả khi tạo NV bằng Data Import** — đường nhận việc thực tế ở TIQN (trước 21/10/2026 hook
   bỏ qua `in_import`); khi import thì không hiện alert, NV lỗi sẽ nằm trong danh sách của
@@ -146,14 +156,18 @@ Chạy **đúng thứ tự** 2 bước (đảo thứ tự sẽ đánh Overdue oa
    NV còn `Active`, và `end_date - today <= custom_warning_before`:
    tạo HĐ giai đoạn kế tiếp (`start_date = end_date + 1`, `Upcoming`), rồi set cờ
    `next_stage_created = 1` trên HĐ cũ. Giới hạn 500 record/lượt.
+   **Chỉ khi có SSA hiệu lực ngày bắt đầu** (gắn luôn SSA đó); không có → bỏ qua, mai thử lại
+   (Review Expiring Contracts hiện lý do).
 2. **Overdue** — `Upcoming` mà `start_date < today` → chuyển `Overdue`.
+   Từ 30/11/2026 lưu HĐ/PL chưa ký cũng tính luôn Upcoming/Overdue theo đúng điều kiện này
+   (`set_pending_status`) — HĐ tạo từ SSA sau ngày bắt đầu là Overdue ngay, không chờ đêm.
 
 ### 4.3. Các nút trên List View
 
 | Nút | Ai dùng được | Tác dụng |
 |---|---|---|
-| **Create Probation Contracts** | có quyền create | Liệt kê NV Active chưa có HĐ nào (bỏ qua NV Probation Days trống) và tạo HĐ thử việc; hoặc chọn tay vài NV |
-| **Review Expiring Contracts** | có quyền create | Rà HĐ hết hạn trong khoảng ngày (mặc định ngày 1 → cuối tháng), bấm tạo hàng loạt HĐ kế tiếp `Upcoming`. Tối đa 500/lượt |
+| **Create Probation Contracts** | có quyền create | Liệt kê NV Active chưa có HĐ nào (bỏ qua NV Probation Days trống) và tạo HĐ thử việc; hoặc chọn tay vài NV. **NV chưa có SSA hiệu lực ngày nhận việc → không tạo, ghi lý do** |
+| **Review Expiring Contracts** | có quyền create | Rà HĐ hết hạn trong khoảng ngày (mặc định ngày 1 → cuối tháng), bấm tạo hàng loạt HĐ kế tiếp `Upcoming`. Tối đa 500/lượt. **Chưa có SSA hiệu lực ngày bắt đầu → không tạo, ghi lý do** |
 | **Mark as Signed** | có quyền write | Đánh dấu đã ký hàng loạt **cả HĐ lẫn PL**, có ô **Signed On** (ngày ký thực tế, mặc định hôm nay). Có tick sẵn dòng thì hỏi ngày rồi chạy; không tick thì mở bảng chọn. Kết quả liệt kê dòng bị bỏ qua + lý do |
 | **Upload Signed Scans** (menu ⋯) | có quyền write | Chọn nhiều file scan → xem trước file nào vào văn bản nào → upload; tuỳ chọn đánh Signed luôn (mặc định bật, ô Signed On). Mục 4.5 |
 | **Download Signed Scans** (menu ⋯) | có quyền create (HR) | ZIP các scan của dòng đã tick, không tick = mọi văn bản theo bộ lọc hiện tại (tối đa 3.000). Tên trong ZIP = số văn bản; văn bản chưa có scan liệt kê trong `_missing_scans.txt` |
@@ -164,10 +178,12 @@ Công cụ Seed Contract History (go-live 21/10) đã bỏ ở v3.
 
 - **Từ Employee Promotion / Employee Transfer**: tick **Create Contract Appendix** trước khi Submit
   → Submit tạo PL `Upcoming`, `change_type = C`, link ngược về phiếu (sau khi dựng lại Internal Work
-  History). NV không có HĐ hiệu lực tại ngày đó → **chặn Submit**.
+  History). NV không có HĐ hiệu lực tại ngày đó, hoặc **chưa có SSA hiệu lực ngày đó** → **chặn Submit**.
+  PL gắn SSA đang hiệu lực. (Gộp với PL lương cùng ngày thành LC: để sau.)
   Quên tick → phiếu đã Submit có nút **Create Contract Appendix** (có rồi thì nút *View → Contract Appendix*).
 - **Cancel phiếu**: PL chưa ký → xoá theo; PL đã ký → **chặn Cancel** (phải xoá PL trước).
-- **Tạo tay** trên form (VD đổi lương): chọn Document Type = Appendix, nhập ngày hiệu lực.
+- **Phụ lục lương** (change_type L): từ SSA mới → Create Labor Contract (ngày hiệu lực = From Date của SSA).
+- **Tạo tay** trên form: chọn Document Type = Appendix, ngày hiệu lực **và SSA** (HR Manager / CnB).
 - PL **không** ảnh hưởng `employment_type`. Job 00:00 đánh `Overdue` cho cả PL quá ngày hiệu lực.
 - Code: `create_appendix_on_submit` / `remove_appendix_on_cancel` trong `labor_contract.py`, gọi từ
   `overrides/employee_property/employee_{promotion,transfer}.py`; nút ở

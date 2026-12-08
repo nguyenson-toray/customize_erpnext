@@ -1,0 +1,145 @@
+{
+ "actions": [],
+ "creation": "2026-11-28 10:00:00.000000",
+ "description": "Create draft Salary Structure Assignments (contract salary) for many employees at once, e.g. a batch of new hires.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "employees_filter_section",
+  "joined_from",
+  "joined_to",
+  "column_break_filter",
+  "department",
+  "designation",
+  "column_break_get",
+  "get_employees",
+  "common_section",
+  "reason",
+  "default_level",
+  "column_break_common",
+  "proposed_by",
+  "approved_by",
+  "rows_section",
+  "employees"
+ ],
+ "fields": [
+  {
+   "fieldname": "employees_filter_section",
+   "fieldtype": "Section Break",
+   "label": "Get Employees"
+  },
+  {
+   "fieldname": "joined_from",
+   "fieldtype": "Date",
+   "label": "Joined From"
+  },
+  {
+   "fieldname": "joined_to",
+   "fieldtype": "Date",
+   "label": "Joined To"
+  },
+  {
+   "fieldname": "column_break_filter",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "department",
+   "fieldtype": "Link",
+   "label": "Department",
+   "options": "Department"
+  },
+  {
+   "fieldname": "designation",
+   "fieldtype": "Link",
+   "label": "Designation",
+   "options": "Designation"
+  },
+  {
+   "fieldname": "column_break_get",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Employees not left who joined in the range and have no Salary Structure Assignment yet (draft or submitted).",
+   "fieldname": "get_employees",
+   "fieldtype": "Button",
+   "label": "Get Employees"
+  },
+  {
+   "fieldname": "common_section",
+   "fieldtype": "Section Break",
+   "label": "Common Values"
+  },
+  {
+   "default": "New hire",
+   "fieldname": "reason",
+   "fieldtype": "Data",
+   "label": "Salary Change Reason"
+  },
+  {
+   "description": "Set on the rows added by Get Employees, and on the rows without a level when changed.",
+   "fieldname": "default_level",
+   "fieldtype": "Int",
+   "label": "Default Level",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "column_break_common",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "proposed_by",
+   "fieldtype": "Link",
+   "label": "Proposed By",
+   "options": "User"
+  },
+  {
+   "fieldname": "approved_by",
+   "fieldtype": "Link",
+   "label": "Approved By",
+   "options": "User"
+  },
+  {
+   "fieldname": "rows_section",
+   "fieldtype": "Section Break",
+   "label": "Employees"
+  },
+  {
+   "fieldname": "employees",
+   "fieldtype": "Table",
+   "label": "Employees",
+   "options": "Contract Salary Tool Row"
+  }
+ ],
+ "hide_toolbar": 1,
+ "icon": "users",
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-12-02 10:53:26.135434",
+ "modified_by": "Administrator",
+ "module": "Customize Erpnext",
+ "name": "Contract Salary Tool",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "role": "HR Manager",
+   "write": 1
+  },
+  {
+   "create": 1,
+   "read": 1,
+   "role": "CnB",
+   "write": 1
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

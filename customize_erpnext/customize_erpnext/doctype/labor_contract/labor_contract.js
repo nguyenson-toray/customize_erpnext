@@ -2,6 +2,7 @@
 // For license information, please see license.txt
 
 const LC_METHOD = 'customize_erpnext.customize_erpnext.doctype.labor_contract.labor_contract';
+const CONTRACT_SALARY_METHOD = 'customize_erpnext.overrides.payroll.contract_salary';
 
 frappe.ui.form.on('Labor Contract', {
 	refresh(frm) {
@@ -9,6 +10,11 @@ frappe.ui.form.on('Labor Contract', {
 		setup_scan_upload(frm);
 		if (frm.doc.scan) {
 			frm.add_custom_button(__('Download Signed Scan'), () => download_scan(frm));
+		}
+		show_contract_salary(frm);
+		// Editable print page -> Print / Download PDF (public/js/custom_scripts/labor_contract_print.js)
+		if (!frm.is_new() && window.tiqn_lc_print && frappe.model.can_read('Salary Structure Assignment')) {
+			frm.add_custom_button(__('Print Contract'), () => tiqn_lc_print.start([frm.doc.name]));
 		}
 	},
 
@@ -87,4 +93,54 @@ function offer_mark_signed(frm) {
 		__('Scan attached — mark {0} as Signed?', [frm.doc.name]),
 		__('Mark as Signed')
 	);
+}
+
+// Salary (section "Salary", permlevel 1 — only users who can see salaries): every contract /
+// appendix is bound to one Salary Structure Assignment (user 28/11/2026); its components > 0
+// are stored on the document by the server (overrides/payroll/contract_salary.py): refreshed
+// while not signed, frozen once Signed. Without a submitted SSA it cannot be marked Signed.
+// Usual way in: "Create Labor Contract" on the SSA.
+function show_contract_salary(frm) {
+	const ssa = 'Salary Structure Assignment';
+	frm.set_query('salary_structure_assignment', () => ({
+		filters: { employee: frm.doc.employee || '', docstatus: 1 },
+	}));
+	if (frm.is_new() || !frm.doc.employee || !frappe.model.can_read(ssa)) {
+		return;
+	}
+	if (!frm.doc.salary_structure_assignment) {
+		frm.dashboard.set_headline_alert(
+			__('Not bound to a Salary Structure Assignment yet: choose it in the Salary section (or create it) before printing or signing this document.'),
+			'orange'
+		);
+		if (frm.doc.status !== 'Signed' && frappe.model.can_create(ssa)) {
+			frm.add_custom_button(__('Create Salary Assignment'), () => create_salary_assignment(frm));
+		}
+		return;
+	}
+	if (frm.doc.status !== 'Signed') {
+		frappe.db.get_value(ssa, frm.doc.salary_structure_assignment, 'docstatus').then((r) => {
+			if (r.message && cint(r.message.docstatus) === 2) {
+				frm.dashboard.set_headline_alert(
+					__('Salary Structure Assignment {0} is cancelled: choose the submitted one (an amended assignment takes over automatically when submitted).', [
+						frm.doc.salary_structure_assignment,
+					]),
+					'red'
+				);
+			}
+		});
+	}
+}
+
+function create_salary_assignment(frm) {
+	frappe
+		.call({ method: `${CONTRACT_SALARY_METHOD}.new_assignment_values`, args: { labor_contract: frm.doc.name } })
+		.then((r) => {
+			const values = r.message || {};
+			frappe.model.with_doctype('Salary Structure Assignment', () => {
+				const doc = frappe.model.get_new_doc('Salary Structure Assignment');
+				Object.assign(doc, values);
+				frappe.set_route('Form', 'Salary Structure Assignment', doc.name);
+			});
+		});
 }

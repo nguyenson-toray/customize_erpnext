@@ -2,7 +2,12 @@
 
 > **Mục đích:** Công thức dò ngược và kiểm chứng từ **9 phiếu lương thật** kỳ 07/2026 (dữ liệu gốc ở mục 8)
 > **Phạm vi:** Override HRMS/ERPNext
-> **Trạng thái:** Đang chạy · **Cập nhật:** 2026-08-12
+> **Trạng thái:** Đang chạy · **Cập nhật:** 2026-11-27
+
+> 🔴 **27/11/2026 — làm lại component / structure (user cho xoá vì dữ liệu nháp):** đã xoá structure
+> `TIQN - Standard (ALL components)`, 18 SSA nháp, 1 Payroll Entry và 50 Salary Component cũ (giữ `Basic`).
+> Hiện chỉ còn **lương trên HĐLĐ** (mục 0a). Các mục công thức phiếu lương bên dưới (2.x, 4.x) vẫn là kiến
+> thức đã kiểm chứng — dùng lại khi làm structure phiếu lương mới (component mới, xem 0a).
 
 Công thức dò ngược và kiểm chứng từ **9 phiếu lương thật** kỳ 07/2026 (dữ liệu gốc ở mục 8)
 cùng bảng lương Excel của HR (16 nhân viên). Nguồn pháp lý nội bộ:
@@ -17,7 +22,7 @@ Kỳ lương: **26 tháng trước → 25 tháng này**.
 | Hạng mục | |
 |---|---|
 | Công thức lương, phụ cấp, OT, thuế | ✅ kiểm chứng khớp phiếu thật |
-| `TIQN - Standard (ALL components)` — 19 earnings | ✅ |
+| `TIQN - Contract Salary` — 11 khoản HĐ + `IS` (mục 0a) | ✅ 27/11/2026 · structure phiếu lương cũ đã xoá, làm lại khi chạy lương |
 | Khấu trừ BHXH/BHYT/BHTN · đoàn phí · TNCN qua hook Python | ✅ |
 | Mốc 14 ngày đóng BH (Luật BHXH 2024) | ✅ |
 | Giờ OT tự nạp từ Attendance + tách phần vượt trần | ✅ |
@@ -30,9 +35,68 @@ Kỳ lương: **26 tháng trước → 25 tháng này**.
 | **Dữ liệu nghỉ phép** | ✅ import lại từ `AL_data_2026.xlsx` ngày 05/09/2026: **7.460 đơn đã submit** (16 dòng trùng ngày + 6 đơn "đã đi làm đủ 8 giờ" chờ HR xử lý) — xem `../leave_application/import_leave_application.py` |
 | **Dữ liệu không lương / hưởng BH** | 🟠 nằm trong 7.097 đơn trên |
 | **Dữ liệu người phụ thuộc** | 🔴 chưa có — thuế đang tính với 0 NPT |
-| **Lương HĐLĐ của ~1.036 NV Active** | 🔴 mới có 16 người |
+| **Lương HĐLĐ của ~1.036 NV Active** | 🟠 24 SSA từ file thử nghiệm 25/10/2026 (nạp 27/11/2026) |
 
 Việc còn phải làm: **mục 7**.
+
+---
+
+## 0a. Lương trên HĐLĐ (27/11/2026)
+
+Plan: `.claude/plans/contract_salary_ssa.md`. Code: `overrides/payroll/contract_salary.py`.
+
+- **Số tiền** = field SSA: `base` + 10 custom field phụ cấp (bất biến theo HĐ/PL; sửa = Cancel + Amend).
+  `custom_contract_gross` = tổng 11 khoản (hook tự tính), `custom_si_base` = căn cứ BH (mục 2.1).
+- **Salary Component** (tên = abbr = mã cột dòng 4 file HR, `-` viết `_`): `Basic` (mặc định HRMS, abbr `B`,
+  giữ nguyên) · `Tech` · `A_Pos` · `A_Hom` · `A_Mov` · `A_Phone` · `A_Fire` · `A_Safe` · `A_Job` · `I_Att` · `I_Res` ·
+  `IS` (statistical = `custom_si_base`). `custom_contract_order` = thứ tự khoản trên HĐ (dòng 37 file HR).
+- **Salary Structure `TIQN - Contract Salary`**: 12 dòng, formula = field SSA → HRMS tự tính
+  `annual_gross_earning` = Gross HĐ × 12. Formula/condition sửa được sau submit (Update After Submit) — khi chạy
+  lương thì sửa formula để chia ngày công (⚠ ngữ cảnh SSA có `payment_days = total_working_days = 0` → chặn chia 0).
+  Thêm dòng (OT, khấu trừ…) = structure mới + script tạo SSA mới **chép nguyên field HĐ** — đừng dùng
+  *Assign to Employees* (chỉ điền `base`).
+- Cờ component mới: `depends_on_payment_days = 0` (chia ngày công bằng formula); `Basic` giữ = 1. Khi làm phiếu
+  lương: xăng xe (`A_Mov`) và điện thoại (`A_Phone`) **không chịu thuế** (bảng 4.1) → sửa `is_tax_applicable` trước
+  khi tạo structure phiếu lương.
+- **Quyền SSA** = Custom DocPerm (DB, Role Permissions Manager): chỉ **System Manager, HR Manager, CnB**
+  (bỏ HR User và role Employee mà HRMS cho đọc). Form Labor Contract / Export / Download chỉ hiện lương khi đọc
+  được SSA.
+- **Field thông tin** (sửa được sau submit): Số HĐ/PL (`custom_labor_contract`), lý do, người đề xuất / duyệt
+  (user có role HR User / HR Manager / CnB), ghi chú.
+- **Bậc lương** (`Salary Scale`, plan `.claude/plans/salary_grade_scale.md`): thang chung (2026: 17 bậc, Sơ cấp 1–4 ·
+  Trung cấp 5–11 · Cao cấp 12–17), mỗi bậc = Lương CB · Kỹ thuật · Xăng · Chuyên cần. Bảng áp theo `valid_from ≤
+  from_date`; sửa bảng không đổi số SSA, chỉ làm mới cờ. SSA: `custom_salary_level` (chọn trong hộp thoại → điền 4
+  khoản; sửa được sau submit), `custom_on_scale` = Lương CB + Kỹ thuật + Chuyên cần khớp bảng (**Xăng không so** — NV đi
+  xe đưa đón = 0). Lệch bảng chỉ cảnh báo. Một bảng áp dụng mãi tới khi có bảng mới (`valid_from` lớn hơn) — không cần tạo theo năm;
+  ban hành thang mới: Duplicate bảng → đổi `valid_from` → sửa số.
+- **Giao diện** (28/11/2026): label field SSA chỉ tiếng Anh, tiếng Việt nằm ở mô tả (custom field: DB + fixture; field gốc
+  `from_date`/`base`/`annual_gross_earning`: Property Setter description, chỉ DB). Sidebar **Payroll** (lớp site, DB) có
+  Labor Contract + Salary Scale.
+- **Lương chụp trên Labor Contract** (user 28/11/2026, bỏ chốt #8 v3): khối Salary (permlevel 1 — System Manager / HR
+  Manager / CnB; HR User thấy HĐ nhưng không thấy lương) = link SSA + Gross + lương đóng BH + bảng `Labor Contract Salary
+  Detail` (khoản > 0, thứ tự trên HĐ). **Từ 28/11/2026 HĐ/PL luôn gắn 1 SSA cụ thể** (field `salary_structure_assignment`,
+  bắt buộc khi tạo; tạo từ SSA bằng Create Labor Contract; xem labor_contract.md §4) — bảng lương lấy từ SSA đã gắn.
+  SSA.custom_labor_contract ẩn, thôi dùng (cột "Con" của file Import bỏ qua). Chưa ký: làm mới khi lưu HĐ và khi SSA
+  submit (SSA amend nhận HĐ chưa ký của bản cũ); huỷ SSA gắn HĐ đã ký → chặn. **Chuyển sang Signed cần có SSA**
+  (ký hàng loạt / tải scan báo lý do), chụp lần cuối rồi **khoá**. Export lấy số từ bảng chụp; HĐ chưa ký mà chưa có lương
+  → Export báo lỗi liệt kê HĐ. Ẩn trên SSA (PS hidden, fixture): Annual Gross, CTC, Payroll Payable Account, Income Tax
+  Slab + khối Other / OT / Employee Benefits / Cost Centers.
+- **Tạo hàng loạt trên UI** (28/11/2026): `Contract Salary Tool` (list SSA → Bulk Create, sidebar Payroll) — lọc NV
+  nhận việc chưa có SSA (nháp/submitted; Joined From/To mặc định hôm nay), chọn bậc (điền 4 khoản theo thang, sửa
+  được) → **Create Drafts** (1 nút, 02/12/2026: kiểm trước — kết quả hiện ở cột Status/Message — rồi hỏi xác nhận
+  tạo các dòng hợp lệ; dòng lỗi/skip để lại sửa). Chạy cùng bộ kiểm `_plan_row` của Import; tạo **SSA nháp** — người
+  duyệt submit ở list SSA (chọn → Actions → Submit); submit mới làm mới bảng lương của HĐ chưa ký. Tối đa 100 dòng/lần.
+  Chọn bậc (02/12/2026, user muốn đơn giản — đã bỏ nút Check và Set Level for Selected): Default Level áp cho dòng
+  Get Employees thêm vào và, khi đổi, cho các dòng chưa có bậc; từng dòng sửa ô Level (hoặc mở ✎ → link "Choose from
+  salary scale"). Link "Choose from salary scale" dưới Default Level + nút View Current Salary Scale (chỉ xem) mở
+  bảng thang lương — thang hiệu lực ngày From Date của dòng (Default Level / nút xem: hôm nay). Hộp thoại dùng chung
+  với form SSA: `public/js/custom_scripts/salary_scale_dialog.js` (hooks doctype_js).
+- **Report** `Contract Salary Report` (sidebar Payroll): cột như file lương HR — Show = In Force (lương hiệu lực ngày As Of,
+  1 dòng/NV) · History (mọi SSA submitted) · Drafts (nháp chờ duyệt); lọc trạng thái NV, Direct/Indirect, Section, Line,
+  chức danh, bậc; nút Download HR Layout = file như Download Contract Salary. Quyền: System Manager, HR Manager, CnB.
+- **Nhập liệu**: mục 5.1. **Xem**: form Labor Contract (khối Salary + nút Create Salary Assignment + Connections); Connections của SSA liệt kê mọi
+  HĐ dùng SSA đó (1 SSA phủ nhiều HĐ khi lương không đổi — `get_ssa_dashboard`);
+  Export Contract Data (32 cột lương; bộ TV = bộ chính thức vì lương thử việc = chính thức).
 
 ---
 
@@ -263,6 +327,10 @@ Dòng `7.6` là *earning* nên phải nằm trong Salary Structure.
 `SalaryStructure.set_missing_values()` (`salary_structure.py:57`) **luôn ghi đè** 4 cờ này từ
 Salary Component mỗi lần save. Đặt ở dòng structure là công cốc — và **im lặng**, không báo lỗi.
 
+> Bảng dưới là **component cũ (đã xoá 27/11/2026)** — quy tắc thuế / ngày công vẫn đúng, áp sang component mới
+> (mục 0a) khi làm structure phiếu lương: `3.2`→`Tech`, `3.3`→`A_Pos`, `3.4`→`A_Hom`, `3.5`→`A_Mov`,
+> `3.6`→`A_Phone`, `3.7`→`A_Fire`, `3.8`→`A_Safe`, `3.9`→`A_Job`, `4.1`→`I_Att`, `4.2`→`I_Res`, `1`→`Basic`.
+
 | Component | `dep_days` | `is_tax_applicable` |
 |---|:---:|:---:|
 | 1 Basic Salary | 1 | 1 |
@@ -484,7 +552,27 @@ giống `custom_salary_month` ở mục 4.9.
 🔴 `Bulk Salary Structure Assignment` của HRMS **không đủ** — grid chỉ sửa được `base` và
 `variable`, trong khi SSA của TIQN cần thêm **11 field phụ cấp**.
 
-Dùng `overrides/payroll/import_ssa.py` (mặc định **dry-run**):
+**Lương trên HĐLĐ (từ 27/11/2026)** — file HR layout "File luong mau" (dòng 4 là mã cột `Code`, `Bas`,
+`Tech`, `A-Pos`/`A_Pos`…; cột K/L/M/N/AB tìm theo tiêu đề hoặc mã `Eff`/`Reason`/`PropBy`/`ApprBy`/`Note`):
+
+- **Trên UI**: list Salary Structure Assignment → **Import Contract Salary** (upload → bảng xem trước, không ghi →
+  Import chạy nền; file upload tự xoá) · **Download Contract Salary** (lương hiện hành đúng layout để HR sửa rồi nạp lại;
+  có ngày hiệu lực của SSA đang áp dụng — đổi lương phải đổi cả ngày, giữ ngày cũ mà đổi số → Import báo lỗi;
+  lọc: có/chưa có lương, trạng thái NV, ngày vào làm (từ–đến), NV, Direct/Indirect, Section, Line, chức danh, bậc — 30/11/2026).
+  Đây là importer riêng (đọc dòng mã ở dòng 4 file HR), không phải Data Import mặc định của Frappe.
+- **bench** (mặc định dry-run):
+  `bench --site erp.tiqn.local execute customize_erpnext.overrides.payroll.contract_salary.run --kwargs "{'path': '/…/file.xlsx'}"`
+  (thêm `'commit': 1` để tạo).
+- Cột `Lvl` (bậc, hoặc tiêu đề "Bậc"/"Level"): ô trống trong 4 khoản của bảng lấy theo `Salary Scale` tại ngày hiệu lực;
+  có số mà lệch bảng → cảnh báo. NV mới hàng loạt: chỉ cần Mã NV + Bậc.
+- Luật: NV đã nghỉ → bỏ qua · dòng không có số (và không có bậc) → bỏ qua · giống SSA đang hiệu lực → bỏ qua · cột K (ngày hiệu
+  lực) trống chỉ được với SSA **đầu tiên** của NV (lấy ngày bắt đầu HĐ/PL đang hiệu lực tại ngày chốt = tên sheet
+  `YYYYMMDD`; HD1 nối HD thử việc → ngày bắt đầu HD) · đổi lương phải điền K · trùng ngày khác số → lỗi (Cancel +
+  Amend tay) · lệch Insurance salary → tick override, giữ số file.
+- Mỗi lần nạp ghi CSV các SSA đã tạo vào `sites/erp.tiqn.local/private/backups/contract_salary_import_*.csv`
+  (hoàn tác = Cancel + Delete đúng các bản đó).
+
+**Layout cũ (bảng lương 07/2026)** — `overrides/payroll/import_ssa.py` (mặc định **dry-run**, giữ lại):
 
 ```bash
 # 1. Trích Excel HR ra CSV phẳng (giữ lại để đối chiếu về sau)

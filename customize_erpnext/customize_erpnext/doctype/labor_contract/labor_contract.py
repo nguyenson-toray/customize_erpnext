@@ -168,7 +168,14 @@ class LaborContract(Document):
 		else:
 			self.validate_contract()
 		self.set_signed_on()
+		self.set_pending_status()
 		self.validate_scan()
+		# Salary snapshot (overrides/payroll/contract_salary.py): refreshed while not
+		# signed, taken one last time on the switch to Signed, which needs the SSA.
+		# Imported here: contract_salary imports this module.
+		from customize_erpnext.overrides.payroll.contract_salary import apply_contract_snapshot
+
+		apply_contract_snapshot(self)
 
 	def validate_contract(self):
 		if self.contract_type not in CONTRACT_SUFFIX:
@@ -231,6 +238,21 @@ class LaborContract(Document):
 		):
 			self.signed_on = business_today()
 
+	def set_pending_status(self):
+		"""Upcoming / Overdue of a document not signed, by the same rule as the 00:00 job
+		(`_mark_overdue`): a document created - or re-dated - after its start date is Overdue
+		at once instead of waiting for the night (contracts are now made from the salary
+		assignment, often after they started; user 30/11/2026)."""
+		if self.status == "Signed" or not self.start_date:
+			return
+		overdue = getdate(self.start_date) < getdate(business_today())
+		if overdue and self.employee:
+			# starts on/after the employee's first day off: never going to be signed
+			relieving_date = frappe.db.get_value("Employee", self.employee, "relieving_date")
+			if relieving_date and getdate(relieving_date) <= getdate(self.start_date):
+				overdue = False
+		self.status = "Overdue" if overdue else "Upcoming"
+
 	def validate_scan(self):
 		"""Any path that sets `scan` (form, Data Import, API): the file name must start
 		with this document's number and the file must be private (ID card, salary)."""
@@ -270,6 +292,9 @@ class LaborContract(Document):
 		)
 
 	def on_update(self):
+		from customize_erpnext.overrides.payroll.contract_salary import persist_contract_snapshot
+
+		persist_contract_snapshot(self)
 		if self.document_type == CONTRACT:
 			sync_employee_employment_type(self.employee)
 
@@ -343,6 +368,26 @@ def business_today():
 	SQL CURDATE() between 00:00 and 01:30 local — exactly when the daily job runs.
 	"""
 	return frappe.db.sql("SELECT CURDATE()")[0][0]
+
+
+# =============================================================================
+# Salary Structure Assignment behind a document (user 28/11/2026): every contract /
+# appendix is bound to one SSA; nothing creates a document without one.
+# =============================================================================
+
+def salary_assignment_at(employee, on_date):
+	"""Name of the submitted SSA in force on `on_date`, or None."""
+	# Imported here: contract_salary imports this module.
+	from customize_erpnext.overrides.payroll.contract_salary import assignment_at
+
+	a = assignment_at(employee, on_date, ["name"]) if (employee and on_date) else None
+	return a.name if a else None
+
+
+def _no_salary_message(on_date):
+	return _("No Salary Structure Assignment in force on {0}: create and submit it first.").format(
+		formatdate(on_date)
+	)
 
 
 # =============================================================================
@@ -460,11 +505,12 @@ def _has_contract(employee):
 	return frappe.db.exists("Labor Contract", {"employee": employee, "document_type": CONTRACT})
 
 
-def _create_initial_labor_contract(employee):
+def _create_initial_labor_contract(employee, ssa=None):
 	"""Create the first probationary Labor Contract for `employee`, using their
 	Date of Joining as start_date and Probation Days (30/60) to pick the
-	contract type. Raises ValueError with a human-readable reason when it
-	can't (caller decides whether that's a msgprint, a skip row, etc.)."""
+	contract type, bound to `ssa` (default: the SSA in force on the joining date).
+	Raises ValueError with a human-readable reason when it can't (caller decides
+	whether that's a msgprint, a skip row, etc.)."""
 	if _has_contract(employee):
 		raise ValueError(_("Already has a Labor Contract"))
 
@@ -480,6 +526,9 @@ def _create_initial_labor_contract(employee):
 	contract_type, skip_reason = classify_probation_days(emp.custom_probation_days)
 	if skip_reason:
 		raise ValueError(_probation_skip_message(skip_reason))
+	ssa = ssa or salary_assignment_at(employee, emp.date_of_joining)
+	if not ssa:
+		raise ValueError(_no_salary_message(emp.date_of_joining))
 
 	doc = frappe.get_doc({
 		"doctype": "Labor Contract",
@@ -488,6 +537,7 @@ def _create_initial_labor_contract(employee):
 		"contract_type": contract_type,
 		"start_date": emp.date_of_joining,
 		"status": "Upcoming",
+		"salary_structure_assignment": ssa,
 	})
 	doc.insert(ignore_permissions=True)
 	return doc.name
@@ -498,7 +548,10 @@ def _create_initial_labor_contract(employee):
 # =============================================================================
 
 def create_initial_contract_on_employee_insert(doc, method=None):
-	"""hooks.py doc_events["Employee"]["after_insert"]
+	"""NO LONGER HOOKED (28/11/2026, user): a new employee gets no contract until HR
+	creates it from the Salary Structure Assignment. Kept for reference.
+
+	Was hooks.py doc_events["Employee"]["after_insert"]
 
 	Chạy cả khi tạo NV bằng Data Import — đó là đường nhận việc thực tế ở TIQN
 	(user cho phép 21/10/2026).
@@ -608,6 +661,8 @@ def get_probation_contract_candidates(
 			contract_type, skip_reason = classify_probation_days(row.probation_days)
 			if skip_reason:
 				reason = _probation_skip_message(skip_reason)
+			elif not salary_assignment_at(row.employee, row.date_of_joining):
+				contract_type, reason = None, _no_salary_message(row.date_of_joining)
 
 		out.append({
 			"employee": row.employee,
@@ -710,17 +765,23 @@ def process_labor_contracts_daily():
 		frappe.db.rollback()
 
 
-def _draft_next_stage(contract_name, employee, next_contract_type, end_date):
+def _draft_next_stage(contract_name, employee, next_contract_type, end_date, ssa=None):
 	"""Insert the next stage as an Upcoming (unsigned) contract and flag the
-	current one so nothing creates it twice. Shared by the daily job and the
-	manual "Review Expiring Contracts" tool."""
+	current one so nothing creates it twice. Shared by the daily job, the
+	manual "Review Expiring Contracts" tool and "Create Labor Contract" on the SSA.
+	Bound to `ssa` (default: the SSA in force on its start date); none -> ValueError."""
+	start_date = add_days(end_date, 1)
+	ssa = ssa or salary_assignment_at(employee, start_date)
+	if not ssa:
+		raise ValueError(_no_salary_message(start_date))
 	doc = frappe.get_doc({
 		"doctype": "Labor Contract",
 		"employee": employee,
 		"document_type": CONTRACT,
 		"contract_type": next_contract_type,
-		"start_date": add_days(end_date, 1),
+		"start_date": start_date,
 		"status": "Upcoming",
+		"salary_structure_assignment": ssa,
 	}).insert(ignore_permissions=True)
 
 	frappe.db.set_value(
@@ -759,10 +820,17 @@ def _materialize_next_stage():
 		as_dict=True,
 	)
 
+	created = 0
 	for row in rows:
-		_draft_next_stage(row.name, row.employee, row.next_contract_type, row.end_date)
+		# No SSA in force on the next start yet: no contract (user 28/11/2026) - it shows in
+		# "Review Expiring Contracts" with the reason, and the job tries again tomorrow.
+		ssa = salary_assignment_at(row.employee, add_days(row.end_date, 1))
+		if not ssa:
+			continue
+		_draft_next_stage(row.name, row.employee, row.next_contract_type, row.end_date, ssa)
+		created += 1
 
-	return len(rows)
+	return created
 
 
 # =============================================================================
@@ -809,6 +877,8 @@ def _blocking_reason(row):
 		return _("Leaves on {0} — no next contract").format(formatdate(row.relieving_date))
 	if row.status != "Signed":
 		return _("Current contract is not Signed yet")
+	if not salary_assignment_at(row.employee, row.next_sign_date):
+		return _no_salary_message(row.next_sign_date)
 	return None
 
 
@@ -955,6 +1025,12 @@ def _sign(doc, signed_on):
 		return _("Employee leaves on {0}, before this contract starts").format(
 			formatdate(relieving_date)
 		)
+	# The salary assignment comes before the contract (user 28/11/2026)
+	from customize_erpnext.overrides.payroll.contract_salary import salary_missing
+
+	missing = salary_missing(doc)
+	if missing:
+		return missing
 	doc.status = "Signed"
 	doc.signed_on = doc.signed_on or signed_on
 	return None
@@ -1054,15 +1130,22 @@ def _make_appendix(doc):
 	if existing:
 		return existing
 
+	start_date = doc.get(PROPERTY_UPDATE_DATE_FIELD[doc.doctype])
+	ssa = salary_assignment_at(doc.employee, start_date)
+	if not ssa:
+		frappe.throw(
+			_("Contract appendix for {0}: {1}").format(doc.employee, _no_salary_message(start_date))
+		)
 	appendix = frappe.get_doc({
 		"doctype": "Labor Contract",
 		"employee": doc.employee,
 		"document_type": APPENDIX,
-		"start_date": doc.get(PROPERTY_UPDATE_DATE_FIELD[doc.doctype]),
+		"start_date": start_date,
 		"change_type": "C",
 		"status": "Upcoming",
 		"reference_doctype": doc.doctype,
 		"reference_name": doc.name,
+		"salary_structure_assignment": ssa,
 	}).insert(ignore_permissions=True)
 
 	frappe.msgprint(

@@ -1,0 +1,93 @@
+{
+ "actions": [],
+ "creation": "2026-11-27 17:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "level",
+  "tier",
+  "level_title",
+  "base",
+  "technical_allowance",
+  "commuting_allowance",
+  "attendance_incentive",
+  "total"
+ ],
+ "fields": [
+  {
+   "columns": 1,
+   "fieldname": "level",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "label": "Level",
+   "non_negative": 1,
+   "reqd": 1
+  },
+  {
+   "columns": 1,
+   "fieldname": "tier",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Tier"
+  },
+  {
+   "columns": 2,
+   "fieldname": "level_title",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Level Name"
+  },
+  {
+   "columns": 1,
+   "fieldname": "base",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Basic Salary",
+   "non_negative": 1
+  },
+  {
+   "columns": 1,
+   "fieldname": "technical_allowance",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Technical Allowance",
+   "non_negative": 1
+  },
+  {
+   "columns": 1,
+   "fieldname": "commuting_allowance",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Commuting Allowance",
+   "non_negative": 1
+  },
+  {
+   "columns": 1,
+   "fieldname": "attendance_incentive",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Attendance Incentive",
+   "non_negative": 1
+  },
+  {
+   "columns": 2,
+   "fieldname": "total",
+   "fieldtype": "Currency",
+   "in_list_view": 1,
+   "label": "Total Gross",
+   "read_only": 1
+  }
+ ],
+ "istable": 1,
+ "links": [],
+ "modified": "2026-11-27 17:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Customize Erpnext",
+ "name": "Salary Scale Level",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

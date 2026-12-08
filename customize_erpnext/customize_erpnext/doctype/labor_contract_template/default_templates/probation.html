@@ -1,0 +1,158 @@
+{#- Hợp đồng thử việc / Probation Agreement — first version from the contract in use
+    (TIQN-2596, 27/11/2026). Variables: labor_contract_print.py build_context(). -#}
+<p class="c">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</p>
+<p class="c b">Độc lập - Tự do - Hạnh phúc</p>
+<p class="c i">THE SOCIALIST REPUBLIC OF VIET NAM</p>
+<p class="c b i">Independence - Freedom - Happiness</p>
+<p class="c">_______________________</p>
+<div class="lc-gap"></div>
+<p class="r">{{ employer.sign_place_vi }}, {{ date_vi(document_date) }}</p>
+<p class="r i">{{ employer.sign_place_en }}, {{ date_en(document_date) }}</p>
+<div class="lc-gap"></div>
+<p class="lc-title">HỢP ĐỒNG THỬ VIỆC</p>
+<p class="lc-title i">PROBATION AGREEMENT</p>
+<div class="lc-gap"></div>
+
+<table class="lc-full">
+	<colgroup><col style="width: 36%"><col style="width: 33%"><col style="width: 15%"><col style="width: 16%"></colgroup>
+	<tr>
+		<td>Chúng tôi, một bên là <b>{{ employer.representative_salutation_vi }}:</b></td>
+		<td class="b">{{ employer.representative_name }}</td>
+		<td>Quốc tịch:</td>
+		<td>{{ employer.representative_nationality_vi }}</td>
+	</tr>
+	<tr class="i">
+		<td>We are, from one side, <b>{{ employer.representative_salutation_en }}</b></td>
+		<td class="b">{{ employer.representative_name }}</td>
+		<td>Nationality:</td>
+		<td>{{ employer.representative_nationality_en }}</td>
+	</tr>
+	<tr><td>Chức vụ:</td><td colspan="3">{{ employer.representative_title_vi }}</td></tr>
+	<tr class="i"><td>Title:</td><td colspan="3">{{ employer.representative_title_en }}</td></tr>
+</table>
+<table class="lc-full">
+	<colgroup><col style="width: 18%"><col style="width: 82%"></colgroup>
+	<tr><td>Đại diện cho:</td><td class="b">{{ lines(employer.company_name_vi) }}</td></tr>
+	<tr class="i"><td>On behalf of:</td><td class="b">{{ lines(employer.company_name_en) }}</td></tr>
+	<tr><td>Điện thoại:</td><td>{{ employer.company_phone }}&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Email: {{ employer.company_email }}</td></tr>
+	<tr class="i"><td>Telephone No.</td><td>{{ employer.company_phone }}&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;Email: {{ employer.company_email }}</td></tr>
+	<tr><td>Địa chỉ:</td><td>{{ lines(employer.company_address_vi) }}</td></tr>
+	<tr class="i"><td>Address:</td><td>{{ lines(employer.company_address_en) }}</td></tr>
+</table>
+
+<table class="lc-full">
+	<colgroup><col style="width: 66%"><col style="width: 34%"></colgroup>
+	<tr>
+		<td>Và một bên là Ông/Bà<b>: {{ emp.employee_name }}</b></td>
+		<td>Quốc tịch:&nbsp; {{ employer.employee_nationality_vi }}</td>
+	</tr>
+	<tr class="i">
+		<td>And from the other side Mr./Ms.</td>
+		<td>Nationality: {{ employer.employee_nationality_en }}</td>
+	</tr>
+</table>
+<p>Mã số nhân viên/ <i>Employee’s code:</i> {{ emp.name }}</p>
+<p>Sinh Ngày/<i>Date of birth</i>: {{ d(emp.date_of_birth) }}</p>
+<p>Số CMND/ <i>ID No.</i> : {{ emp.custom_id_card_no }}&nbsp;&nbsp;&nbsp; Cấp ngày/ <i>Issued on</i>: {{ d(emp.custom_id_card_date_of_issue) }}</p>
+<p>Tại/ <i>Issued at</i>: {{ emp.custom_id_card_place_of_issue }}</p>
+<p>Địa chỉ thường trú: {{ emp.address_vi }}</p>
+<p class="i">Permanent resident address: {{ emp.address_en }}</p>
+<p>Thỏa thuận ký hợp đồng thử việc và cam kết thực hiện đúng những điều khoản sau đây:</p>
+<p class="i">Agree to sign this probation contract and commit to implement the following provisions:</p>
+<p class="lc-ind">1.&nbsp; Thời gian thử việc/<i>Probation time</i>:&nbsp; {{ contract.days }} ngày/days</p>
+<div class="lc-gap-s"></div>
+<p class="lc-ind">-&nbsp;&nbsp; Thử việc từ ngày/ <i>From</i>:&nbsp;&nbsp;&nbsp;&nbsp; {{ d(contract.start) }}&nbsp;&nbsp; đến ngày/<i>to</i>: {{ d(contract.end) }}</p>
+
+<p class="lc-ind">-&nbsp;&nbsp; Chế độ làm việc của Người Lao Động: căn cứ vào kế hoạch sản xuất của Công ty, người lao động được bố trí đi làm việc theo quy định của công ty</p>
+<p class="lc-ind i">The Employee’s working regime: based on the production schedule of the Company, the Employee will work as company regulations.</p>
+<p class="lc-ind2">•&nbsp; Từ thứ Hai đến thứ Bảy/ <i>From Monday to Saturday:</i></p>
+<p class="lc-ind3">Giờ hành chính/ <i>Normal working hours</i></p>
+<p class="lc-ind3">✓ Sáng/ <i>Morning</i>: từ/<i>from</i> 8:00 đến/<i>to</i> 12:00</p>
+<p class="lc-ind3">✓ Chiều/<i>Afternoon</i>: từ/<i>from</i> 13:00 đến/<i>to</i> 17:00</p>
+<p class="lc-ind3">✓ Nghỉ trưa: từ 12 giờ đến 13 giờ, không tính vào thời gian làm việc<br><i>Rest time: from 12:00 to 13:00, uncounted into the working time</i></p>
+<p class="lc-ind2">Hoặc/<i>Or</i></p>
+<p class="lc-ind2">•&nbsp; Ca 1/<i>Shift 1:</i> từ/<i>from 6:00-14:00,</i> giải lao/<i>break</i> từ/<i>from 10:00</i> đến/<i>to 10:30</i> tính vào thời gian làm việc/ <i>counted into the working time</i></p>
+<p class="lc-ind2">•&nbsp; Ca 2/<i>Shift 2:</i> từ/<i>from 14:00-22:00,</i> giải lao/<i>break</i> từ/<i>from 18:00</i> đến/<i>to 18:30</i> tính vào thời gian làm việc/ <i>counted into the working time</i></p>
+<p class="lc-ind2">•&nbsp; Ca 3/<i>Shift 3:</i> từ/<i>from 22:00-6:00,</i> giải lao/<i>break</i> từ/<i>from 1:00 đến/to 1:45</i> tính vào thời gian làm việc/ <i>counted into the working time</i></p>
+<p class="lc-ind">-&nbsp;&nbsp; Chủ nhật: nghỉ hằng tuần/<i>Sunday: weekly day – off.</i></p>
+<div class="lc-gap"></div>
+<table class="lc-full">
+	<colgroup><col style="width: 34%"><col style="width: 66%"></colgroup>
+	<tr><td class="lc-ind">-&nbsp;&nbsp; Mức lương cơ bản:</td><td>{{ money(salary.base) }} VND /<i>month</i> (tháng) <i>(gross)</i></td></tr>
+	<tr><td class="lc-ind i">&nbsp;&nbsp;&nbsp; Basic salary:</td><td></td></tr>
+</table>
+<p class="lc-ind j">❖ <b><u>Trong đó mức lương cơ bản bao gồm</u></b>: thu nhập thực lĩnh + thuế TNCN (nếu có) + các khoản bảo hiểm bắt buộc (phần đóng góp của người lao động theo pháp luật) khi làm việc đủ các ngày làm việc theo lịch làm việc của Chi Nhánh.</p>
+<p class="lc-ind j i"><b><u>The basic salary includes</u></b>: net income + PIT (if any) + compulsory insurances (employee’s contribution in accordance with law) when fully work all working days of the Branch's working schedule.</p>
+<p class="lc-ind">-&nbsp;&nbsp; Chu kỳ lương được xác định từ ngày 26 của tháng này đến hết ngày 25 của tháng kế tiếp.</p>
+<p class="lc-ind">&nbsp;&nbsp;&nbsp; The payroll period is determined from the 26th day of the current month to the 25th day of the following month.</p>
+{%- set rows = [
+	("Phụ cấp chức vụ", "Position allowance:", salary.custom_position_allowance),
+	("Phụ cấp kỹ thuật:", "Technical allowance:", salary.custom_technical_allowance),
+	("Thưởng chuyên cần:", "Attendance incentive:", salary.custom_attendance_incentive),
+	("Thưởng trách nhiệm:", "Responsibility incentive:", salary.custom_responsibility_incentive),
+	("Thưởng hiệu suất công việc", "Work efficiency incentive:", salary.custom_work_efficiency_incentive),
+	("Thưởng công đoạn hỗ trợ", "Supporting incentive:", salary.custom_supporting_stages_allowance),
+] %}
+<table class="lc-full">
+	<colgroup><col style="width: 54%"><col style="width: 16%"><col style="width: 30%"></colgroup>
+	{%- for vi, en, amount in rows %}
+	<tr><td class="lc-ind2">-&nbsp;&nbsp; {{ vi }}</td><td class="amt">{{ money(amount) }}</td><td>&nbsp;&nbsp; VND (gross)/tháng</td></tr>
+	<tr><td class="lc-ind2 i">&nbsp;&nbsp;&nbsp; {{ en }}</td><td></td><td></td></tr>
+	{%- endfor %}
+</table>
+<p class="lc-ind2">Các khoản tiền thưởng: theo thư mời làm việc</p>
+<p class="lc-ind2 i">Incentive review: refer to offer letter</p>
+{%- set rows = [
+	("Trợ cấp nhà ở - không chỉ ở địa phương (nếu có):", "Housing/accomodation allowance - not local only (if any)", salary.custom_accommodation_allowance),
+	("Trợ cấp đi lại:", "Commuting allowance:", salary.custom_commuting_allowance),
+	("Phụ cấp điện thoại:", "Phone allowance:", salary.custom_phone_allowance),
+] %}
+<table class="lc-full">
+	<colgroup><col style="width: 54%"><col style="width: 16%"><col style="width: 30%"></colgroup>
+	{%- for vi, en, amount in rows %}
+	<tr><td class="lc-ind2">-&nbsp;&nbsp; {{ vi }}</td><td class="amt">{{ money(amount) }}</td><td>&nbsp;&nbsp; VND (gross)/tháng</td></tr>
+	<tr><td class="lc-ind2 i">&nbsp;&nbsp;&nbsp; {{ en }}</td><td></td><td></td></tr>
+	{%- endfor %}
+</table>
+<div class="lc-gap-s"></div>
+<p>Trợ cấp đi công tác:&nbsp; theo quy định của công ty.</p>
+<p class="lc-ind i">Travelling allowance as defined by Branch’s regulation.</p>
+<p class="lc-ind">-&nbsp;&nbsp; Các khoản phụ cấp khác tùy theo yêu cầu công việc thực tế và quy định của Chi nhánh.</p>
+<p class="lc-ind i">&nbsp;&nbsp;&nbsp; Other allowance depends on actual working requirements and Branch ‘s regulations.</p>
+<p class="lc-ind">-&nbsp;&nbsp; Hình thức thanh toán và ngày chuyển khoản: Chuyển khoản ngân hàng chậm nhất là ngày 05 của tháng kế tiếp.</p>
+<p class="lc-ind i">&nbsp;&nbsp;&nbsp; Payment method and date of payment: Bank transfer no later than the 5th of the following month</p>
+<p class="lc-ind">&nbsp;&nbsp;&nbsp; Địa điểm làm việc: {{ employer.workplace_vi }}.</p>
+<p class="lc-ind i">&nbsp;&nbsp;&nbsp; Working place: {{ employer.workplace_en }}.</p>
+<table class="lc-full">
+	<colgroup><col style="width: 34%"><col style="width: 66%"></colgroup>
+	<tr><td class="lc-ind">-&nbsp;&nbsp; Công việc phải làm:</td><td>{{ emp.designation_vi }}</td></tr>
+	<tr class="i"><td class="lc-ind">&nbsp;&nbsp;&nbsp; Job description:</td><td>{{ emp.designation_en }}</td></tr>
+</table>
+<div class="lc-gap-s"></div>
+<p class="lc-ind">2.&nbsp; Thời gian làm việc/ <i>Working time:</i></p>
+<table class="lc-full">
+	<colgroup><col style="width: 52%"><col style="width: 48%"></colgroup>
+	<tr><td class="lc-ind2">•&nbsp; Thứ Hai đến Thứ Bảy</td><td class="i">From Monday to Saturday</td></tr>
+	<tr><td class="lc-ind2">•&nbsp; Nghỉ Chủ Nhật hàng tuần</td><td class="i">Weekly days off: Sundays</td></tr>
+	<tr><td class="lc-ind2">•&nbsp; 8 tiếng/ngày, 48 tiếng/tuần</td><td class="i">8 hours/day, 48 hours/week.</td></tr>
+	<tr><td class="lc-ind2">•&nbsp; Sáng từ:&nbsp;&nbsp;&nbsp;&nbsp; 08:00 đến 12:00</td><td class="i">Morning from 08:00 to 12:00</td></tr>
+	<tr><td class="lc-ind2">•&nbsp; Chiều từ:&nbsp;&nbsp;&nbsp;&nbsp; 13:00 đến 17:00</td><td class="i">Afternoon from 13:00 to 17:00</td></tr>
+	<tr><td class="lc-ind2">•&nbsp; Nghỉ trưa: 1 tiếng từ 12:00 đến 13:00</td><td class="i">Lunch break:1h from 12:00 to 13:00</td></tr>
+	<tr><td class="lc-ind2" colspan="2">•&nbsp; Nghỉ lễ/ Tết: Theo quy định của Luật lao động Việt Nam.<br><i>Public holidays/ paid leaves: as following Labor Code of Vietnam.</i></td></tr>
+</table>
+<div class="lc-gap-s"></div>
+<p class="lc-ind">3.&nbsp; Trang bị bảo hộ lao động cho người lao động: Sẽ được cấp phát theo quy định yêu cầu bảo hộ của Nhà nước.</p>
+<p class="lc-ind i">Personal protective equipment for the employees should be provided according to the provisions of the State's protection requirements.</p>
+
+<p class="lc-ind j">-&nbsp;&nbsp; Những thỏa thuận khác: dựa trên kết quả của {{ contract.days }} ngày thử việc, hai bên sẽ quyết định ký kết hợp đồng lao động hay ngưng.</p>
+<p class="lc-ind j i">Other agreements: based on the result of {{ contract.days }} days of probation, both sides will decide to sign the labor contract or to stop.</p>
+<p class="lc-ind">-&nbsp;&nbsp; Hợp đồng thử việc này có hiệu lực từ ngày:&nbsp;&nbsp; {{ date_vi(contract.start) }}</p>
+<p class="lc-ind i">&nbsp;&nbsp;&nbsp; This probation agreement is effective from:&nbsp;&nbsp;&nbsp; {{ date_en(contract.start) }}</p>
+<div style="padding-top: 30mm"></div>
+<table class="lc-full lc-sign lc-nobreak">
+	<tr><td class="b">NGƯỜI LAO ĐỘNG</td><td class="b">NGƯỜI SỬ DỤNG LAO ĐỘNG</td></tr>
+	<tr><td class="b i">EMPLOYEE</td><td class="b i">EMPLOYER</td></tr>
+	<tr><td class="i">(ký tên)/ (Sign)</td><td class="i">(Ký tên)/ (Sign)</td></tr>
+	<tr><td>Ghi rõ họ và tên/ <i>Write full name</i></td><td>Ghi rõ họ và tên/ <i>Write full name</i></td></tr>
+	<tr><td class="b" style="padding-top: 30mm">{{ emp.employee_name }}</td><td class="b" style="padding-top: 30mm">{{ employer.representative_name }}</td></tr>
+</table>

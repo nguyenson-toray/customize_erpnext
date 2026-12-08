@@ -52,7 +52,7 @@ AMOUNT_FIELDS = [k for k in COLUMNS if k.startswith("custom_") or k == "base"]
 HEADER_ROWS = 9  # dữ liệu bắt đầu từ dòng 10
 
 
-def run(path: str, salary_structure: str = "TIQN - Standard (ALL components)",
+def run(path: str, salary_structure: str = "TIQN - Contract Salary",
         from_date: str | None = None, commit: bool = False) -> None:
 	rows = read_rows(path)
 	print(f"Đọc được {len(rows)} dòng nhân viên từ {path}\n")

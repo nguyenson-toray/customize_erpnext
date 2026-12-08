@@ -13,13 +13,18 @@ frappe.listview_settings['Labor Contract'] = {
 	},
 
 	onload: function (list_view) {
+		// Selected documents -> editable print page (public/js/custom_scripts/labor_contract_print.js);
+		// salaries are printed, so only for users who can see them
+		if (window.tiqn_lc_print && frappe.model.can_read('Salary Structure Assignment')) {
+			list_view.page.add_actions_menu_item(__('Print Contracts'), function () {
+				tiqn_lc_print.start(list_view.get_checked_items(true));
+			});
+		}
 		if (!frappe.perm.has_perm('Labor Contract', 0, 'create')) {
 			return;
 		}
-		list_view.page.add_inner_button(__('Create Probation Contracts'), function () {
-			show_bulk_create_probation_contracts(list_view);
-		});
-
+		// "Create Probation Contracts" removed 02/12/2026 (user): the probation contract is created
+		// from the salary assignment (SSA list > Create Labor Contract).
 		list_view.page.add_inner_button(__('Review Expiring Contracts'), function () {
 			show_review_expiring_contracts(list_view);
 		});
@@ -38,212 +43,6 @@ frappe.listview_settings['Labor Contract'] = {
 		});
 	},
 };
-
-function show_bulk_create_probation_contracts(list_view) {
-	const dialog = new frappe.ui.Dialog({
-		title: __('Create Probation Contracts'),
-		size: 'large',
-		fields: [
-			{
-				fieldtype: 'Section Break',
-				label: __('Target Employees'),
-				description: __('Lists every Active employee who has no Labor Contract yet and creates their first probationary contract — each contract starts on their Date of Joining, with the type taken from their Probation Days (30/60). Employees without Probation Days hold special designations that don\'t need a contract and are not listed.'),
-			},
-			{
-				fieldtype: 'Select',
-				fieldname: 'filter_by',
-				label: __('Target'),
-				options: [
-					{ value: 'Missing Contract', label: __('All Employees Missing a Contract') },
-					{ value: 'Employees', label: __('Specific Employees') },
-				],
-				default: 'Missing Contract',
-				onchange: function () {
-					const by_employees = dialog.get_value('filter_by') === 'Employees';
-					dialog.set_df_property('employees', 'hidden', !by_employees);
-					dialog.set_df_property('employees', 'reqd', by_employees);
-					refresh_preview(dialog);
-				},
-			},
-			{
-				fieldtype: 'Column Break',
-			},
-			{
-				fieldtype: 'MultiSelectList',
-				fieldname: 'employees',
-				label: __('Employees'),
-				hidden: 1,
-				get_data: function (txt) {
-					return frappe.db.get_link_options('Employee', txt, { status: 'Active' });
-				},
-				onchange: function () {
-					refresh_preview(dialog);
-				},
-			},
-			{
-				fieldtype: 'Section Break',
-				label: __('Employees to Process'),
-			},
-			{
-				fieldtype: 'HTML',
-				fieldname: 'preview',
-				options: `<div id="lc-bulk-preview" class="text-muted">${__('Loading...')}</div>`,
-			},
-		],
-		primary_action_label: __('Create'),
-		primary_action: function (values) {
-			run_bulk_create_probation_contracts(values, dialog, list_view);
-		},
-	});
-
-	dialog.show();
-	refresh_preview(dialog);
-}
-
-function refresh_preview(dialog) {
-	const values = dialog.get_values(true) || {};
-	const by_employees = values.filter_by === 'Employees';
-
-	// Never hit the server with an empty pick — it throws, which would pop an
-	// error dialog just from switching the target.
-	if (by_employees && !(values.employees || []).length) {
-		dialog.$wrapper
-			.find('#lc-bulk-preview')
-			.html(`<div class="text-muted">${__('Select at least one employee.')}</div>`);
-		return;
-	}
-
-	frappe.call({
-		method: 'customize_erpnext.customize_erpnext.doctype.labor_contract.labor_contract.get_probation_contract_candidates',
-		args: {
-			filter_by: values.filter_by || 'Missing Contract',
-			employees: by_employees ? JSON.stringify(values.employees || []) : null,
-		},
-		callback: function (r) {
-			render_candidates(dialog.$wrapper.find('#lc-bulk-preview'), r.message || []);
-		},
-	});
-}
-
-function render_candidates($target, rows) {
-	if (!rows.length) {
-		$target.html(`<div class="text-muted">${__('Every Active employee already has a Labor Contract.')}</div>`);
-		return;
-	}
-
-	const will_create = rows.filter((row) => row.will_create).length;
-
-	const body = rows
-		.map((row) => {
-			const note = row.will_create
-				? frappe.utils.escape_html(row.contract_type)
-				: `<span class="text-muted">${frappe.utils.escape_html(row.reason || '')}</span>`;
-			return `<tr class="${row.will_create ? '' : 'text-muted'}">
-				<td>${frappe.utils.escape_html(row.employee)}</td>
-				<td>${frappe.utils.escape_html(row.employee_name || '')}</td>
-				<td>${frappe.utils.escape_html(row.designation || '')}</td>
-				<td>${row.date_of_joining ? frappe.datetime.str_to_user(row.date_of_joining) : ''}</td>
-				<td>${note}</td>
-			</tr>`;
-		})
-		.join('');
-
-	$target.html(`
-		<div style="margin-bottom: 8px;">
-			${__('{0} of {1} employees will get a contract', [`<strong>${will_create}</strong>`, rows.length])}
-		</div>
-		<div style="max-height: 320px; overflow-y: auto;">
-			<table class="table table-bordered table-sm" style="font-size: 13px;">
-				<thead>
-					<tr>
-						<th>${__('Employee')}</th>
-						<th>${__('Name')}</th>
-						<th>${__('Designation')}</th>
-						<th>${__('Date of Joining')}</th>
-						<th>${__('Contract Type / Skip Reason')}</th>
-					</tr>
-				</thead>
-				<tbody>${body}</tbody>
-			</table>
-		</div>
-	`);
-}
-
-function run_bulk_create_probation_contracts(values, dialog, list_view) {
-	frappe.call({
-		method: 'customize_erpnext.customize_erpnext.doctype.labor_contract.labor_contract.bulk_create_probation_contracts',
-		args: {
-			filter_by: values.filter_by || 'Missing Contract',
-			employees: values.filter_by === 'Employees' ? JSON.stringify(values.employees || []) : null,
-		},
-		freeze: true,
-		freeze_message: __('Processing...'),
-		callback: function (r) {
-			if (r.exc || !r.message) {
-				frappe.msgprint({
-					title: __('Error'),
-					indicator: 'red',
-					message: __('Failed to create Labor Contracts. Check Error Log.'),
-				});
-				return;
-			}
-
-			dialog.hide();
-
-			if (r.message.queued) {
-				frappe.show_alert({
-					message: __('Queued: creating contracts for {0} employees in the background...', [r.message.total]),
-					indicator: 'blue',
-				}, 7);
-
-				frappe.realtime.off('labor_contract_bulk_create_complete');
-				frappe.realtime.on('labor_contract_bulk_create_complete', function (result) {
-					show_bulk_create_result(result);
-					list_view.refresh();
-				});
-				return;
-			}
-
-			show_bulk_create_result(r.message);
-			list_view.refresh();
-		},
-	});
-}
-
-function show_bulk_create_result(result) {
-	const errors = result.errors || [];
-	let errors_html = '';
-	if (errors.length) {
-		const rows = errors
-			.slice(0, 20)
-			.map(
-				(e) =>
-					`<tr><td>${frappe.utils.escape_html(e.employee)}</td>` +
-					`<td>${frappe.utils.escape_html(e.error)}</td></tr>`
-			)
-			.join('');
-		errors_html = `
-			<div class="mt-3">
-				<strong>${__('Skipped')}:</strong>
-				<table class="table table-bordered table-sm mt-2">
-					<thead><tr><th>${__('Employee')}</th><th>${__('Reason')}</th></tr></thead>
-					<tbody>${rows}</tbody>
-				</table>
-				${errors.length > 20 ? `<small class="text-muted">${__('...and {0} more', [errors.length - 20])}</small>` : ''}
-			</div>`;
-	}
-
-	frappe.msgprint({
-		title: __('Bulk Create Completed'),
-		indicator: result.created > 0 ? 'green' : 'orange',
-		message: `
-			<div>${__('Created')}: <strong>${result.created}</strong></div>
-			<div>${__('Skipped')}: <strong>${result.skipped}</strong></div>
-			${errors_html}
-		`,
-		wide: true,
-	});
-}
 
 // ---------------------------------------------------------------------------
 // Review Expiring Contracts — month-at-a-time renewal workflow

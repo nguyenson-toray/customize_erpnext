@@ -371,11 +371,14 @@ def _still_working(row, today):
 @frappe.whitelist()
 def export_contract_data(filters=None):
 	"""Excel of the documents matching the report's current filters, in HR's
-	mail-merge layout. Salary columns stay empty until the salary part is built."""
+	mail-merge layout. Salary columns come from the salary snapshot stored on each
+	document (overrides/payroll/contract_salary.py) - only for users who can read
+	salaries; otherwise they stay empty."""
 	frappe.only_for(EXPORT_ROLES)
 	from frappe.utils.xlsxutils import make_xlsx
 
 	from customize_erpnext.overrides.employee.employee_address import no_diacritics
+	from customize_erpnext.overrides.payroll.contract_salary import can_read_salary, salary_columns_for
 
 	filters = frappe._dict(frappe.parse_json(filters) if isinstance(filters, str) else (filters or {}))
 	where, values = _build_conditions(filters)
@@ -385,7 +388,7 @@ def export_contract_data(filters=None):
 		f"""
 		SELECT
 			lc.name, lc.document_type, lc.employee, lc.contract_type, lc.start_date,
-			lc.end_date, lc.change_type, lc.parent_contract,
+			lc.end_date, lc.change_type, lc.parent_contract, lc.status,
 			pc.contract_type AS parent_contract_type, pc.start_date AS parent_start_date,
 			emp.employee_name, emp.date_of_birth, emp.cell_number, emp.gender,
 			emp.custom_id_card_no, emp.custom_id_card_date_of_issue,
@@ -413,6 +416,18 @@ def export_contract_data(filters=None):
 		d.name: d.custom_designation_vn
 		for d in frappe.get_all("Designation", fields=["name", "custom_designation_vn"])
 	}
+	salaries = {}
+	if can_read_salary():
+		salaries = salary_columns_for(rows)
+		# The salary assignment comes before the contract (user 28/11/2026): a document to
+		# be signed cannot be exported without its salary.
+		missing = [r.name for r in rows if r.status != "Signed" and r.name not in salaries]
+		if missing:
+			frappe.throw(
+				_("Create the Salary Structure Assignment first for: {0}").format(", ".join(missing[:30]))
+				+ (_(" and {0} more").format(len(missing) - 30) if len(missing) > 30 else ""),
+				title=_("Salary missing"),
+			)
 
 	data = [EXPORT_HEADERS]
 	for stt, (row, prior) in enumerate(zip(rows, before), start=1):
@@ -467,7 +482,7 @@ def export_contract_data(filters=None):
 			designations.get(current_position) or "",
 			new_position or "",
 			designations.get(new_position) or "",
-			*([""] * len(SALARY_HEADERS)),
+			*_salary_cells(salaries.get(row.name)),
 			_real_date(effective),
 			_dmy(effective),
 			_long_en(effective),
@@ -491,4 +506,36 @@ def export_contract_data(filters=None):
 	frappe.response["filename"] = f"Labor_Contract_Data_{nowdate()}.xlsx"
 	frappe.response["filecontent"] = xlsx.getvalue()
 	frappe.response["type"] = "binary"
+
+
+def _salary_cells(info):
+	"""The 32 SALARY_HEADERS cells of one row. Probation salary is always the official
+	salary (user 27/11/2026), so the probation (TV) and official sets carry the same
+	amounts. "Hiệu suất" = Work Efficiency Incentive (component I_Eff, 02/12/2026); "Sum" and
+	"So sánh lương CT và TV" are not used (user 27/11/2026): empty. 0 = empty, as in HR's contracts."""
+	if not info:
+		return [""] * len(SALARY_HEADERS)
+	from num2words import num2words
+
+	from customize_erpnext.api.vn_number_words import money_in_words_vi
+	from customize_erpnext.overrides.payroll.contract_salary import CONTRACT_FIELDS
+
+	gross = int(info["gross"])
+	efficiency_field = "custom_work_efficiency_incentive"
+	amounts = [int(info["amounts"][f]) or "" for f in CONTRACT_FIELDS if f != efficiency_field]
+	efficiency = int(info["amounts"].get(efficiency_field) or 0) or ""
+	words_en = num2words(gross, lang="en")
+	cells = [
+		gross,
+		money_in_words_vi(gross),
+		f"{words_en[:1].upper()}{words_en[1:]} VND",
+		*amounts, efficiency, gross,  # TV set + Hiệu suất + Tổng cộng
+		*amounts, efficiency, gross,  # official set + Hiệu suất + Tổng cộng
+		"",  # Sum
+		int(info["previous_gross"]) if info.get("previous_gross") else "",  # Lương cũ (appendix)
+		"",  # So sánh lương CT và TV
+	]
+	if len(cells) != len(SALARY_HEADERS):
+		frappe.throw(f"Salary cells {len(cells)} != SALARY_HEADERS {len(SALARY_HEADERS)}")
+	return cells
 

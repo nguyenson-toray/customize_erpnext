@@ -1,0 +1,189 @@
+{#- Labour contract / Hợp đồng lao động — 1 year (HD1), 3 years (HD2), indefinite (HD3).
+    First version from the contracts in use (TIQN-2548-HD1, TIQN-1672-HD2, TIQN-0588-HD3, 02/12/2026):
+    1 and 3 years are the same text; indefinite only changes a. / b. of Article 1 (contract.indefinite).
+    English line, then the Vietnamese line in italics. Variables: labor_contract_print.py build_context(). -#}
+{%- set company_en = employer.company_name_en | replace("\n", " ") -%}
+{%- set company_vi = employer.company_name_vi | replace("\n", " ") -%}
+<p class="c b" style="font-size: 14pt">LABOUR CONTRACT</p>
+<p class="c b i" style="font-size: 14pt">HỢP ĐỒNG LAO ĐỘNG</p>
+<p class="c b i" style="font-size: 13pt">No./Số: {{ doc.name }}</p>
+<div class="lc-gap"></div>
+
+<table class="lc-full">
+	<colgroup><col style="width: 22%"><col style="width: 78%"></colgroup>
+	<tr><td colspan="2">We are, from one side, the Employer: <b>{{ company_en }}</b></td></tr>
+	<tr><td colspan="2" class="i">Chúng tôi, một bên là Người sử dụng lao động: <b>{{ company_vi }}</b></td></tr>
+	<tr><td>Address:</td><td>{{ employer.company_address_en }}</td></tr>
+	<tr class="i"><td>Địa chỉ:</td><td>{{ employer.company_address_vi }}</td></tr>
+</table>
+<table class="lc-full">
+	<colgroup><col style="width: 22%"><col style="width: 34%"><col style="width: 44%"></colgroup>
+	<tr><td>Telephone:</td><td>{{ employer.company_phone }}</td><td>Email: {{ employer.company_email }}</td></tr>
+	<tr class="i"><td>Số điện thoại:</td><td>{{ employer.company_phone }}</td><td>Email: {{ employer.company_email }}</td></tr>
+	<tr><td>Represented by {{ employer.representative_salutation_en | title }}</td><td>{{ employer.representative_name }}</td><td>Title: {{ employer.representative_title_en }}</td></tr>
+	<tr class="i"><td>Đại diện bởi {{ employer.representative_salutation_vi }}:</td><td>{{ employer.representative_name }}</td><td>Chức danh: {{ employer.representative_title_vi }}</td></tr>
+</table>
+<p>Hereinafter referred to as “<b>Company</b>”</p>
+<p class="i">Sau đây gọi tắt là “<b>Công Ty</b>”</p>
+<div class="lc-gap"></div>
+
+<table class="lc-full">
+	<colgroup><col style="width: 22%"><col style="width: 34%"><col style="width: 44%"></colgroup>
+	<tr><td>And from other side, Mr/ Mrs:</td><td colspan="2">{{ emp.name_en }}</td></tr>
+	<tr class="i"><td>Và bên kia là, Ông/Bà:</td><td colspan="2">{{ emp.employee_name }}</td></tr>
+	<tr><td>Employee code:</td><td colspan="2">{{ emp.name }}</td></tr>
+	<tr class="i"><td>Mã số nhân viên:</td><td colspan="2">{{ emp.name }}</td></tr>
+	<tr><td>Date of birth:</td><td>{{ date_en(emp.date_of_birth) }}</td><td>Gender: {{ emp.gender_en }}</td></tr>
+	<tr class="i"><td>Ngày sinh:</td><td>{{ d(emp.date_of_birth) }}</td><td>Giới tính: {{ emp.gender_vi }}</td></tr>
+	<tr><td>ID card/Passport No.:</td><td colspan="2">{{ emp.custom_id_card_no }}&nbsp; issued on: {{ date_en(emp.custom_id_card_date_of_issue) }}&nbsp; at {{ emp.id_place_en }}</td></tr>
+	<tr class="i"><td>CMND/Hộ chiếu số:</td><td colspan="2">{{ emp.custom_id_card_no }}&nbsp; cấp ngày: {{ d(emp.custom_id_card_date_of_issue) }}&nbsp; tại {{ emp.id_place_vi }}</td></tr>
+	<tr><td>Telephone:</td><td>{{ emp.phone }}</td><td>Email: {{ emp.email }}</td></tr>
+	<tr class="i"><td>Số điện thoại:</td><td>{{ emp.phone }}</td><td>Email: {{ emp.email }}</td></tr>
+	<tr><td>Residential address:</td><td colspan="2">{{ emp.address_en }}</td></tr>
+	<tr class="i"><td>Địa chỉ cư trú:</td><td colspan="2">{{ emp.address_vi }}</td></tr>
+</table>
+<p>Hereinafter referred to as “<b>Employee</b>”</p>
+<p class="i">Sau đây gọi tắt là “<b>Người Lao Động</b>”</p>
+<div class="lc-gap"></div>
+
+<p class="j">The Company and the Employee (collectively referred to as “<b>Parties</b>” and individually referred to as “<b>Party</b>”) agree to sign this labour contract (“<b>Contract</b>”) and undertake to comply with the following provisions:</p>
+<p class="j i">Công Ty và Người Lao Động (gọi chung là “<b>Các Bên</b>” và gọi riêng là “<b>Bên</b>”) thỏa thuận ký hợp đồng lao động này (“<b>Hợp Đồng</b>”) và cam kết tuân thủ với những quy định sau:</p>
+<div class="lc-gap"></div>
+
+<p class="b">Article 1: Duration and job description</p>
+<p class="b i">Điều 1: Thời hạn và mô tả công việc</p>
+<div class="lc-gap-s"></div>
+{%- if contract.indefinite %}
+<p class="lc-ind3 lc-hang">a.&nbsp;&nbsp; Category of the Contract: Indefinite term labour contract.</p>
+<p class="lc-ind3 i">Loại Hợp Đồng: Hợp đồng lao động không xác định thời hạn</p>
+<p class="lc-ind3 lc-hang">b.&nbsp;&nbsp; From: {{ date_en(contract.start) }}</p>
+<p class="lc-ind3 i">Từ ngày: {{ d(contract.start) }}</p>
+{%- else %}
+<p class="lc-ind3 lc-hang">a.&nbsp;&nbsp; Category of the Contract: Definite term labour contract.</p>
+<p class="lc-ind3 i">Loại Hợp Đồng: Hợp đồng lao động xác định thời hạn</p>
+<p class="lc-ind3 lc-hang">b.&nbsp;&nbsp; Contract duration: {{ contract.months }} months, from {{ date_en(contract.start) }} to {{ date_en(contract.end) }}</p>
+<p class="lc-ind3 i">Thời hạn hợp đồng: {{ contract.months }} tháng, từ ngày {{ d(contract.start) }} đến ngày {{ d(contract.end) }}</p>
+{%- endif %}
+<p class="lc-ind3 lc-hang">c.&nbsp;&nbsp; Workplace: {{ employer.workplace_en }}</p>
+<p class="lc-ind3 i">Địa điểm làm việc: {{ employer.workplace_vi }}</p>
+<p class="lc-ind3 lc-hang">d.&nbsp;&nbsp; Position: {{ emp.designation_en }}</p>
+<p class="lc-ind3 i">Vị trí công việc: {{ emp.designation_vi }}</p>
+<p class="lc-ind3 lc-hang">e.&nbsp;&nbsp; Job descriptions: As job description</p>
+<p class="lc-ind3 i">Mô tả công việc: Theo bảng mô tả công việc</p>
+<div class="lc-gap"></div>
+
+<p class="b">Article 2: Working Condition</p>
+<p class="b i">Điều 2: Điều kiện làm việc</p>
+<div class="lc-gap-s"></div>
+<p class="lc-ind3 lc-hang j">a.&nbsp;&nbsp; The Employee’s working regime is based on a weekly basis: forty-eight (48) hours/week.</p>
+<p class="lc-ind3 i">Chế độ làm việc của Người Lao Động là theo tuần: bốn mươi tám (48) giờ/tuần</p>
+<p class="lc-ind4 lc-hang">-&nbsp;&nbsp; From Monday to Saturday:</p>
+<p class="lc-ind4 i">Từ thứ Hai đến thứ Bảy:</p>
+<p class="lc-ind5 lc-hang">•&nbsp;&nbsp; Normal working hours/ <i>Giờ hành chính</i></p>
+<p class="lc-ind6 lc-hang">✓&nbsp; Morning/<i>Sáng</i>: from/<i>từ</i> 8:00 to/<i>đến</i> 12:00</p>
+<p class="lc-ind6 lc-hang">✓&nbsp; Afternoon/<i>Chiều</i>: from/<i>từ</i> 13:00 to/<i>đến</i> 17:00</p>
+<p class="lc-ind6 lc-hang">✓&nbsp; Rest time: from/<i>từ</i> 12:00 to/<i>đến</i> 13:00, uncounted into the working time.</p>
+<p class="lc-ind6 i">Nghỉ trưa: từ 12 giờ đến 13 giờ, không tính vào thời gian làm việc</p>
+<p class="lc-ind5">Or/ <i>hoặc</i></p>
+<p class="lc-ind5 lc-hang">•&nbsp;&nbsp; Shift 1 / <i>Ca 1</i>: from/<i>từ</i> 6:00-14:00, break/<i>giải lao từ</i> 10:00 <i>đến</i> 10:30 counted into the working time/ <i>tính vào thời gian làm việc.</i></p>
+<p class="lc-ind5 lc-hang">•&nbsp;&nbsp; Shift 2 / <i>Ca 2</i>: from/<i>từ</i> 14:00-22:00, break/<i>giải lao từ</i> 18:00 <i>đến</i> 18:30 counted into the working time/ <i>tính vào thời gian làm việc.</i></p>
+<p class="lc-ind5 lc-hang">•&nbsp;&nbsp; Shift 3 / <i>Ca 3</i>: from/<i>từ</i> 22:00-06:00, break/<i>giải lao từ</i> 01:00 <i>đến</i> 01:45 counted into the working time/ <i>tính vào thời gian làm việc.</i></p>
+<p class="lc-ind4 lc-hang">-&nbsp;&nbsp; Sunday: weekly day – off.</p>
+<p class="lc-ind4 i">Chủ nhật: nghỉ hằng tuần.</p>
+<p class="lc-ind3 lc-hang j">b.&nbsp;&nbsp; Working tools and equipment: per work requirements, the Employee shall be provided with working tools and equipment such as computers, stationery for the office division; and other machines, tools for the production division.</p>
+<p class="lc-ind3 j i">Công cụ và thiết bị làm việc: tùy theo yêu cầu công việc, Người Lao Động được cấp phát những dụng cụ làm việc như máy tính, văn phòng phẩm đối với Người Lao Động làm việc ở khối văn phòng; và các máy móc, thiết bị khác đối với Người Lao Động làm việc ở khối sản xuất.</p>
+<p class="lc-ind3 lc-hang j">c.&nbsp;&nbsp; Personal protective equipment for the employees should be provided according to the provisions of the State's protection requirements.</p>
+<p class="lc-ind3 j i">Trang bị bảo hộ lao động cho người lao động: Sẽ được cấp phát theo quy định yêu cầu bảo hộ của Nhà nước.</p>
+<div class="lc-gap"></div>
+
+<p class="b">Article 3: Rights and obligations of the Employee</p>
+<p class="b i">Điều 3: Các quyền lợi và nghĩa vụ</p>
+<div class="lc-gap-s"></div>
+<p class="lc-ind3 lc-hang">a.&nbsp;&nbsp; Rights and benefits/ <i>Các quyền và lợi ích</i>:</p>
+<p class="lc-ind4 lc-hang j">-&nbsp;&nbsp; Monthly gross salary: <b>{{ money(salary.gross, "0") }}</b> VND (in words: {{ words_en(salary.gross) }} Vietnam dong.) in which:</p>
+<p class="lc-ind4 j i">Mức lương gộp hàng tháng: <b>{{ money(salary.gross, "0") }}</b> VNĐ (bằng chữ: {{ words_vi(salary.gross) }} chẵn.) trong đó:</p>
+{%- set rows = [
+	("Basic salary (gross):", "Lương cơ bản:", salary.base),
+	("Technical allowance (gross):", "Phụ cấp kỹ thuật:", salary.custom_technical_allowance),
+	("Position allowance (gross):", "Phụ cấp chức vụ:", salary.custom_position_allowance),
+	("Commuting allowance (gross):", "Trợ cấp đi lại:", salary.custom_commuting_allowance),
+	("Accommodation allowance – not local only (gross):", "Trợ cấp nhà ở, chỉ cho người ngoại tỉnh:", salary.custom_accommodation_allowance),
+	("Attendance incentive (gross):", "Thưởng chuyên cần:", salary.custom_attendance_incentive),
+	("Responsibility incentive (gross):", "Thưởng trách nhiệm:", salary.custom_responsibility_incentive),
+	("Work efficiency incentive (gross):", "Thưởng hiệu suất:", salary.custom_work_efficiency_incentive),
+	("Phone allowance (gross):", "Phụ cấp điện thoại:", salary.custom_phone_allowance),
+	("Stage supporting allowance (gross):", "Tiền phụ cấp công đoạn hỗ trợ:", salary.custom_supporting_stages_allowance),
+	("Fire prevention and fighting allowance (gross):", "Phụ cấp phòng cháy và chữa cháy:", salary.custom_pccc_allowance),
+	("Safety and hygiene allowance (gross):", "Phụ cấp an toàn vệ sinh viên:", salary.custom_atvs_allowance),
+] %}
+<table class="lc-full">
+	<colgroup><col style="width: 72%"><col style="width: 17%"><col style="width: 11%"></colgroup>
+	{%- for en, vi, amount in rows %}
+	<tr><td class="lc-ind6 lc-hang">✓&nbsp; {{ en }}<br><i>{{ vi }}</i></td><td class="amt">{{ money(amount, "0") }}</td><td>&nbsp;VND</td></tr>
+	{%- endfor %}
+</table>
+<div class="lc-gap-s"></div>
+<p class="lc-ind4 lc-hang">-&nbsp;&nbsp; Meal allowance: provided by the Company at the canteen.</p>
+<p class="lc-ind4 i">Trợ cấp bữa ăn: Công Ty sẽ cung cấp bữa ăn tại căn tin.</p>
+<p class="lc-ind4 lc-hang j">-&nbsp;&nbsp; An annual performance bonus is subject to individual performance and the Company performance results.</p>
+<p class="lc-ind4 j i">Tiền thưởng hiệu quả công việc hằng năm tùy thuộc vào năng suất làm việc của Người Lao Động và tình hình kinh doanh của Công ty.</p>
+<p class="lc-ind4 lc-hang j">-&nbsp;&nbsp; Annual salary review: Salary shall be reviewed yearly in April. The re-consideration of salary does not mean that the salary will certainly be increased. The rate of salary increment (if any) shall be decided based on the Employee’s working performance results of the previous year, labour market, the equivalent position in other companies with the same industry with the Company and the Company’s financial status and operation performance.</p>
+<p class="lc-ind4 j i">Xem xét lương: Tiền lương sẽ được xem xét lại hàng năm vào tháng Tư. Việc xem xét lại tiền lương không có nghĩa là Người Lao Động sẽ đương nhiên được tăng lương. Mức lương tăng (nếu có) sẽ được quyết định dựa vào kết quả thực hiện công việc của năm trước của Người Lao Động, thị trường lao động, vị trí tương tự trong các công ty có cùng ngành nghề với Công Ty và tình hình tài chính cũng như kết quả hoạt động của Công Ty.</p>
+<p class="lc-ind4 lc-hang">-&nbsp;&nbsp; Training: per work requirements and the Company’s policy from time to time.</p>
+<p class="lc-ind4 i">Đào tạo: theo nhu cầu công việc và chính sách của Công Ty tùy từng thời điểm.</p>
+<p class="lc-ind4 lc-hang">-&nbsp;&nbsp; Others:</p>
+<p class="lc-ind4 i">Quyền lợi khác:</p>
+<p class="lc-ind6 lc-hang">✓&nbsp; Means of transport for working self-arranges.</p>
+<p class="lc-ind6 i">Phương tiện đi lại cho công việc: tự sắp xếp.</p>
+<p class="lc-ind6 lc-hang">✓&nbsp; Travelling allowance as defined by Branch’s regulation.</p>
+<p class="lc-ind6 i">Trợ cấp đi công tác: theo quy định của Chi nhánh</p>
+<p class="lc-ind6 lc-hang">✓&nbsp; Other allowance depends on actual working requirements and Branch’s regulations.</p>
+<p class="lc-ind6 i">Các khoản phụ cấp khác tùy theo yêu cầu công việc thực tế và quy định của Chi nhánh.</p>
+<p class="lc-ind4 lc-hang j">-&nbsp;&nbsp; Payment method and date of payment: By bank transfer no later than the 5th day of the next calendar month.</p>
+<p class="lc-ind4 j i">Hình thức và ngày thanh toán: bằng chuyển khoản ngân hàng chậm nhất là ngày 05 của tháng dương lịch kế tiếp.</p>
+<p class="lc-ind3 lc-hang">b.&nbsp;&nbsp; Obligations/ <i>Nghĩa vụ</i>:</p>
+<p class="lc-ind4 lc-hang j">-&nbsp;&nbsp; To fulfill the tasks undertaken in this Contract and all the addendum(s), supplementation(s) to this Contract (if any).</p>
+<p class="lc-ind4 j i">Hoàn thành công việc đã cam kết trong Hợp Đồng này và tất cả (các) phụ lục, (các) sửa đổi, bổ sung Hợp Đồng này (nếu có).</p>
+<p class="lc-ind4 lc-hang j">-&nbsp;&nbsp; To comply with the Company’s business and production regulations, the registered Internal Labour Regulations, the regulations on labour safety issued by the Company from time to time during the implementation of the assigned tasks of the Employee.</p>
+<p class="lc-ind4 j i">Tuân thủ với quy định kinh doanh và sản xuất của Công Ty, Nội Quy Lao Động đã đăng ký, các quy định về an toàn lao động do Công Ty ban hành tùy từng thời điểm trong suốt quá trình thực hiện công việc được giao của Người Lao Động.</p>
+<p class="lc-ind4 lc-hang j">-&nbsp;&nbsp; Statutory Social Insurance, Health Insurance, Unemployment Insurance, and Labour Occupational Accident, Disease Insurance and Trade Union Fee: the Company and the Employee will contribute to accordance with the laws of Vietnam.</p>
+<p class="lc-ind4 j i">Bảo Hiểm Xã Hội, Bảo Hiểm Y Tế, Bảo Hiểm Thất Nghiệp và Bảo Hiểm Tai Nạn Lao Động, Bệnh Nghề Nghiệp bắt buộc và Công Đoàn phí: Công Ty và Người Lao động sẽ tham gia đóng theo quy định của pháp luật Việt Nam.</p>
+<p class="lc-ind4 lc-hang j">-&nbsp;&nbsp; The Employee is fully responsible for personal income tax (“<b>PIT</b>”) from the Employee’s salary and any amount of similar nature received under monetary or non-monetary forms payable by the Company subject to the applicable Law on PIT of Vietnam and the Company will withhold the Employee’s PIT from such employment income to be paid to the local competent tax authority before making payment to the Employee.</p>
+<p class="lc-ind4 j i">Người Lao Động có nghĩa vụ trả thuế thu nhập cá nhân (“<b>TNCN</b>”) phát sinh từ tiền lương và các khoản có tính chất tiền lương bằng tiền hoặc không bằng tiền của Người Lao Động do Công Ty thanh toán theo quy định của Luật Thuế TNCN hiện hành của Việt Nam. Công Ty sẽ khấu trừ thuế TNCN trên các khoản thu nhập này của Người Lao Động để trả cho cơ quan thuế có thẩm quyền tại địa phương trước khi thanh toán cho Người Lao Động.</p>
+<div class="lc-gap"></div>
+
+<p class="b">Article 4: Rights and Obligations of the Company</p>
+<p class="b i">Điều 4: Các quyền và nghĩa vụ của Công Ty</p>
+<div class="lc-gap-s"></div>
+<p class="lc-ind3 lc-hang">a.&nbsp;&nbsp; Rights/ <i>Quyền</i></p>
+<p class="lc-ind4 lc-hang j">-&nbsp;&nbsp; To manage the Employee in order that he/she can complete the job in accordance with this Contract, addendum(s) to the Contract (if any) and the laws (assignment, appointment, temporary work suspension, etc.).</p>
+<p class="lc-ind4 j i">Quản lý Người Lao Động để Người Lao Động hoàn thành công việc theo Hợp Đồng, (các) phụ lục Hợp Đồng (nếu có) và quy định của pháp luật (bố trí, điều chuyển, tạm ngừng việc, v.v).</p>
+<p class="lc-ind4 lc-hang j">-&nbsp;&nbsp; To suspend, to terminate this Contract, reward and handle violations and discipline the Employee in accordance with this Contract, addendum(s) to the Contract (if any), the registered Internal Labour Regulations, the Collective Labour Agreement (if any) of the Company and the laws.</p>
+<p class="lc-ind4 j i">Tạm hoãn, chấm dứt thực hiện Hợp Đồng, khen thưởng, xử lý vi phạm, kỷ luật Người Lao Động theo Hợp Đồng, (các) phụ lục Hợp Đồng (nếu có), Nội Quy Lao Động đã đăng ký, Thỏa Ước Lao Động Tập Thể (nếu có) của Công Ty và quy định của pháp luật.</p>
+<p class="lc-ind3 lc-hang">b.&nbsp;&nbsp; Obligations/ <i>Nghĩa vụ</i></p>
+<p class="lc-ind4 lc-hang j">-&nbsp;&nbsp; To ensure job for the Employee in conformity with the signed Contract.</p>
+<p class="lc-ind4 j i">Đảm bảo công việc cho Người Lao Động phù hợp với Hợp Đồng đã ký.</p>
+<p class="lc-ind4 lc-hang j">-&nbsp;&nbsp; To fully and duly pay the Employee all remuneration and other fringe benefits as agreed in the Contract.</p>
+<p class="lc-ind4 j i">Thanh toán cho Người Lao Động đầy đủ và hợp lệ toàn bộ khoản thù lao và lợi ích khác như đã thỏa thuận trong Hợp Đồng.</p>
+<div class="lc-gap"></div>
+
+<p class="b">Article 5: Implementation Provisions</p>
+<p class="b i">Điều 5: Điều khoản thực hiện</p>
+<div class="lc-gap-s"></div>
+<p class="lc-ind3 lc-hang j">a.&nbsp;&nbsp; Any other issues which are not set out in this Contract shall follow provisions of the registered Internal Labour Regulations and the Collective Labour Agreement of the Company and labour law of Viet Nam.</p>
+<p class="lc-ind3 j i">Bất kỳ vấn đề nào khác không được quy định trong Hợp Đồng này sẽ tuân theo quy định của Nội Quy Lao Động đã đăng ký, Thỏa Ước Lao Động Tập Thể của Công Ty và pháp luật lao động của Việt Nam.</p>
+<p class="lc-ind3 lc-hang">b.&nbsp;&nbsp; This Contract will be terminated as per regulations in the laws of Viet Nam.</p>
+<p class="lc-ind3 i">Hợp Đồng này sẽ chấm dứt theo quy định của pháp luật Việt Nam.</p>
+<p class="lc-ind3 lc-hang j">c.&nbsp;&nbsp; This Contract is made in two (02) original copies in bilingual Vietnamese and English with the same validity, each party shall keep one (01) original copy. In case there is any difference between the English and Vietnamese versions, the Vietnamese version will prevail. This Contract shall be effective from {{ date_en(contract.start) }}</p>
+<p class="lc-ind3 j i">Hợp Đồng này được lập làm hai (02) bản gốc song ngữ tiếng Việt và tiếng Anh với hiệu lực pháp lý như nhau, mỗi bên sẽ giữ một (01) bản. Trường hợp có bất kỳ sự khác biệt nào giữa bản tiếng Anh và bản tiếng Việt, bản tiếng Việt sẽ được ưu tiên áp dụng. Hợp Đồng này sẽ có hiệu lực từ ngày {{ d(contract.start) }}</p>
+<div class="lc-gap"></div>
+<p>This Contract is made at Toray International Vietnam - Quang Ngai Branch on {{ date_en(document_date) }}.</p>
+<p class="i">Hợp Đồng này được lập tại Công ty TNHH Toray International Việt Nam - Chi Nhánh Quảng Ngãi ngày {{ d(document_date) }}.</p>
+<div style="padding-top: 14mm"></div>
+<table class="lc-full lc-sign lc-nobreak">
+	<tr>
+		<td style="vertical-align: top"><b>The Employee</b><br><b><i>Người Lao Động</i></b></td>
+		<td style="vertical-align: top"><b>On behalf of Toray International Vietnam Co., Ltd - Quang Ngai Branch</b><br><b><i>Thay mặt Công ty TNHH Toray International Việt Nam - Chi Nhánh Quảng Ngãi</i></b></td>
+	</tr>
+	<tr><td class="b" style="padding-top: 32mm">{{ emp.employee_name }}</td><td class="b" style="padding-top: 32mm">{{ employer.representative_name }}</td></tr>
+</table>

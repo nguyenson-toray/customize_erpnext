@@ -46,7 +46,16 @@ doctype_js = {
     "Attendance Request": "public/js/custom_scripts/attendance_request.js",
     "Batch": "public/js/custom_scripts/batch.js",
     "Packing List": "public/js/packing_list_scale.js",
-    "Salary Structure Assignment": "public/js/custom_scripts/salary_structure_assignment.js",
+    "Salary Structure Assignment": [
+        "public/js/custom_scripts/salary_structure_assignment.js",
+        "public/js/custom_scripts/salary_structure_assignment_contract.js",
+        "public/js/custom_scripts/salary_scale_dialog.js",
+    ],
+    # Bảng thang lương khi chọn bậc (dùng chung với form SSA)
+    "Contract Salary Tool": "public/js/custom_scripts/salary_scale_dialog.js",
+    # In hợp đồng: trang HTML sửa được -> Print / Download PDF (labor_contract_print.py)
+    "Labor Contract": "public/js/custom_scripts/labor_contract_print.js",
+    "Labor Contract Template": "public/js/custom_scripts/labor_contract_print.js",
     "Leave Control Panel": "public/js/custom_scripts/leave_control_panel.js",
     # Cùng 1 file cho 2 doctype: HRMS include chung hrms/hr/employee_property_update.js
     # (xem override_doctype_class "Employee Promotion" / "Employee Transfer")
@@ -71,6 +80,13 @@ doctype_list_js = {
     # Nút "Bulk Create from Missing Check-ins" + dialog đề xuất giờ + in form ký
     "Attendance Request": "public/js/custom_scripts/attendance_request_list.js",
     "Shift Assignment": "public/js/custom_scripts/shift_assignment_list.js",
+    # Actions -> Print Contracts (labor_contract_print.py)
+    "Labor Contract": "public/js/custom_scripts/labor_contract_print.js",
+    # Nút Import / Download lương trên HĐLĐ (overrides/payroll/contract_salary.py)
+    "Salary Structure Assignment": [
+        "public/js/custom_scripts/salary_structure_assignment_list.js",
+        "public/js/custom_scripts/salary_structure_assignment_contract.js",
+    ],
 }
 
 # Fixtures Configuration
@@ -114,6 +130,8 @@ fixtures = [
                 "Employment Type",
                 "Salary Structure Assignment",
                 "Salary Slip",
+                # custom_contract_order: thứ tự khoản lương trên HĐLĐ (overrides/payroll/contract_salary.py)
+                "Salary Component",
                 # custom_section / custom_group: Employee Internal Work History gốc chỉ
                 # có branch/department/designation nên timeline thiếu 2 cấp tổ chức này
                 "Employee Internal Work History",
@@ -152,7 +170,10 @@ fixtures = [
                 "Employee Internal Work History",
                 # default_print_format = "TIQN Payslip": DocType chuẩn không được đặt trong JSON
                 # ("Standard DocType cannot have default print format") → Property Setter.
-                "TIQN Payslip"
+                "TIQN Payslip",
+                # Ẩn field/khối chỉ dùng cho phiếu lương — form SSA hiện chỉ phục vụ lương trên HĐLĐ
+                # (overrides/payroll/contract_salary.py)
+                "Salary Structure Assignment",
             ]],
             # Chỉ property LOGIC. Property hiển thị (in_list_view, columns, print_hide, report_hide,
             # collapsible, field_order, label, placeholder, description, in_standard_filter,
@@ -367,6 +388,12 @@ scheduler_events = {
     }
 }
  
+# Connections tab: every Labor Contract whose salary snapshot uses the SSA (one SSA can
+# cover several documents, e.g. a 3-year contract after a 1-year one, salary unchanged)
+override_doctype_dashboards = {
+    "Salary Structure Assignment": "customize_erpnext.overrides.payroll.contract_salary.get_ssa_dashboard",
+}
+
 # DocType Class
 # ---------------
 # Override standard doctype classes
@@ -505,9 +532,9 @@ doc_events = {
             # mà HRMS v16.15+ không còn dùng (đã chuyển sang doctype Holiday List
             # Assignment gán ở cấp Company). Module chấm công cũng đã đọc theo Company.
             # "customize_erpnext.uniform_control.api.onboarding.create_uniform_profile_on_employee_insert",
-            # Auto-create the first probationary Labor Contract — cả khi import NV
-            # (bật lại 21/10/2026, user yêu cầu)
-            "customize_erpnext.customize_erpnext.doctype.labor_contract.labor_contract.create_initial_contract_on_employee_insert",
+            # ĐÃ BỎ 28/11/2026 (user): không tự tạo HĐ thử việc khi tạo NV — HĐ/phụ lục luôn gắn
+            # 1 SSA, tạo từ SSA (nút "Create Labor Contract" trên SSA).
+            # "customize_erpnext.customize_erpnext.doctype.labor_contract.labor_contract.create_initial_contract_on_employee_insert",
         ],
         "on_trash": [
             "customize_erpnext.api.employee.employee_validation.prevent_employee_deletion",
@@ -562,8 +589,22 @@ doc_events = {
     # Salary Structure Assignment Events
     # - custom_si_base tự tính = lương HĐLĐ + phụ cấp thuộc diện đóng BH
     #   (cho phép tick custom_si_base_override để nhập tay theo mức đã đăng ký BHXH)
+    # - Lương trên HĐLĐ (overrides/payroll/contract_salary.py): chặn số âm, tính Gross HĐ,
+    #   kiểm Số HĐ/PL đúng NV, người đề xuất/duyệt có role HR (các field thông tin sửa được
+    #   sau submit nên kiểm cả before_update_after_submit)
     "Salary Structure Assignment": {
-        "validate": "customize_erpnext.overrides.salary_structure_assignment.salary_structure_assignment.set_si_base"
+        "validate": [
+            "customize_erpnext.overrides.salary_structure_assignment.salary_structure_assignment.set_si_base",
+            "customize_erpnext.overrides.payroll.contract_salary.validate_contract_salary",
+        ],
+        "before_update_after_submit": "customize_erpnext.overrides.payroll.contract_salary.validate_contract_info",
+        # HĐ/PL luôn gắn 1 SSA (28/11/2026): submit → SSA amend nhận HĐ chưa ký của bản cũ, HĐ chưa
+        # có SSA được gắn SSA hiệu lực ngày bắt đầu, HĐ chưa ký làm mới bảng lương; huỷ SSA đang
+        # gắn HĐ đã ký → chặn
+        "on_submit": "customize_erpnext.overrides.payroll.contract_salary.on_assignment_submit",
+        "before_cancel": "customize_erpnext.overrides.payroll.contract_salary.block_cancel_if_signed",
+        # HĐ/PL chưa ký đang gắn SSA bị huỷ → chuyển sang SSA hiệu lực ngày bắt đầu (02/12/2026)
+        "on_cancel": "customize_erpnext.overrides.payroll.contract_salary.on_assignment_cancel",
     },
 
     "Leave Application": {
@@ -628,6 +669,8 @@ jinja = {
         "customize_erpnext.api.vn_number_words.so_tien_bang_chu",
         # TIQN Payslip printout (Print Format "TIQN Payslip" + Download PDF button).
         "customize_erpnext.employee_portal.payslip_print.payslip_print_html",
+        # Print Format "Labor Contract" (form Print / Ctrl+P)
+        "customize_erpnext.customize_erpnext.doctype.labor_contract.labor_contract_print.labor_contract_print_html",
         "customize_erpnext.api.vn_number_words.format_vnd",
     ],
 }

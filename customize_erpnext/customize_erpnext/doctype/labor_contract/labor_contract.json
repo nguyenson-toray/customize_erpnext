@@ -1,8 +1,7 @@
 {
  "actions": [],
  "allow_bulk_edit": 1,
- "autoname": "",
- "creation": "2026-10-22 16:00:00.000000",
+ "creation": "2026-11-28 16:39:12.658798",
  "doctype": "DocType",
  "document_type": "Setup",
  "engine": "InnoDB",
@@ -10,6 +9,10 @@
   "employee",
   "employee_name",
   "employee_status",
+  "column_break_sdgo",
+  "section",
+  "group",
+  "date_of_joining",
   "column_break_emp",
   "document_type",
   "contract_type",
@@ -30,7 +33,13 @@
   "reference_name",
   "section_break_scan",
   "scan",
-  "next_stage_created"
+  "next_stage_created",
+  "salary_section",
+  "salary_structure_assignment",
+  "salary_gross",
+  "column_break_salary",
+  "insurance_salary",
+  "salary_details"
  ],
  "fields": [
   {
@@ -88,7 +97,7 @@
   },
   {
    "depends_on": "eval:doc.document_type == 'Appendix'",
-   "description": "The contract in force on the Effective Date — filled in automatically.",
+   "description": "The contract in force on the Effective Date \u2014 filled in automatically.",
    "fieldname": "parent_contract",
    "fieldtype": "Link",
    "label": "Parent Contract",
@@ -200,10 +209,10 @@
    "label": "Signed Copy"
   },
   {
+   "description": "Scan of the signed paper. The file name must start with the document number (e.g. TIQN-2548-HD1.pdf); stored as a private file.",
    "fieldname": "scan",
    "fieldtype": "Attach",
-   "label": "Signed Scan",
-   "description": "Scan of the signed paper. The file name must start with the document number (e.g. TIQN-2548-HD1.pdf); stored as a private file."
+   "label": "Signed Scan"
   },
   {
    "default": "0",
@@ -215,12 +224,81 @@
    "no_copy": 1,
    "print_hide": 1,
    "report_hide": 1
+  },
+  {
+   "description": "Every contract / appendix is bound to one Salary Structure Assignment; the salary below is taken from it, refreshed while not signed and frozen once Signed.",
+   "fieldname": "salary_section",
+   "fieldtype": "Section Break",
+   "label": "Salary",
+   "permlevel": 1
+  },
+  {
+   "description": "Submitted assignment of this employee in force on the start date (a salary appendix: starting on its effective date).",
+   "fieldname": "salary_structure_assignment",
+   "fieldtype": "Link",
+   "label": "Salary Structure Assignment",
+   "options": "Salary Structure Assignment",
+   "permlevel": 1,
+   "read_only_depends_on": "eval:doc.status == 'Signed' && doc.salary_structure_assignment"
+  },
+  {
+   "fieldname": "salary_gross",
+   "fieldtype": "Currency",
+   "label": "Gross Salary",
+   "permlevel": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_salary",
+   "fieldtype": "Column Break",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "insurance_salary",
+   "fieldtype": "Currency",
+   "label": "Insurance Salary",
+   "permlevel": 1,
+   "read_only": 1
+  },
+  {
+   "description": "C\u00e1c kho\u1ea3n l\u01b0\u01a1ng > 0 theo th\u1ee9 t\u1ef1 tr\u00ean H\u0110.",
+   "fieldname": "salary_details",
+   "fieldtype": "Table",
+   "label": "Salary Components",
+   "options": "Labor Contract Salary Detail",
+   "permlevel": 1,
+   "read_only": 1
+  },
+  {
+   "fetch_from": "employee.custom_section",
+   "fetch_if_empty": 1,
+   "fieldname": "section",
+   "fieldtype": "Data",
+   "label": "Section"
+  },
+  {
+   "fieldname": "column_break_sdgo",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fetch_from": "employee.custom_group",
+   "fetch_if_empty": 1,
+   "fieldname": "group",
+   "fieldtype": "Data",
+   "label": "Group"
+  },
+  {
+   "fetch_from": "employee.date_of_joining",
+   "fetch_if_empty": 1,
+   "fieldname": "date_of_joining",
+   "fieldtype": "Data",
+   "label": "Date Of Joining"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-10-22 18:00:00.000000",
+ "modified": "2026-12-02 14:37:54.687238",
  "modified_by": "Administrator",
  "module": "Customize Erpnext",
  "name": "Labor Contract",
@@ -261,6 +339,31 @@
    "report": 1,
    "role": "HR Manager",
    "share": 1,
+   "write": 1
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "System Manager",
+   "write": 1
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "HR Manager",
+   "write": 1
+  },
+  {
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "CnB"
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "CnB",
    "write": 1
   }
  ],

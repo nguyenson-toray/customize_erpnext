@@ -1,0 +1,165 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "autoname": "field:title",
+ "creation": "2026-12-02 15:02:30.894668",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "title",
+  "enabled",
+  "column_break_main",
+  "document_type",
+  "contract_types",
+  "change_type",
+  "valid_from",
+  "section_body",
+  "body",
+  "section_check",
+  "preview_contract",
+  "column_break_check",
+  "notes"
+ ],
+ "fields": [
+  {
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Title",
+   "reqd": 1,
+   "unique": 1
+  },
+  {
+   "default": "1",
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Enabled"
+  },
+  {
+   "fieldname": "column_break_main",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Contract",
+   "fieldname": "document_type",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Document Type",
+   "options": "Contract\nAppendix",
+   "reqd": 1
+  },
+  {
+   "depends_on": "eval:doc.document_type=='Contract'",
+   "description": "Contracts of these types print with this template.",
+   "fieldname": "contract_types",
+   "fieldtype": "Table MultiSelect",
+   "label": "Contract Types",
+   "mandatory_depends_on": "eval:doc.document_type=='Contract'",
+   "options": "Labor Contract Template Type"
+  },
+  {
+   "depends_on": "eval:doc.document_type=='Appendix'",
+   "description": "L = salary, C = position, LC = both.",
+   "fieldname": "change_type",
+   "fieldtype": "Select",
+   "label": "Change Type",
+   "mandatory_depends_on": "eval:doc.document_type=='Appendix'",
+   "options": "\nL\nC\nLC"
+  },
+  {
+   "description": "Used for documents starting on or after this date, until a newer template of the same kind: an older contract printed again keeps its wording. To change the wording, Duplicate with a new Valid From.",
+   "fieldname": "valid_from",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Valid From",
+   "reqd": 1
+  },
+  {
+   "fieldname": "section_body",
+   "fieldtype": "Section Break",
+   "label": "Body"
+  },
+  {
+   "description": "HTML + Jinja of the document body (IT maintains it). Variables: doc (the contract), emp, employer, salary, contract, document_date; helpers d(), date_vi(), date_en(), money(), lines(). See labor_contract_print.py.",
+   "fieldname": "body",
+   "fieldtype": "Code",
+   "label": "Body",
+   "options": "HTML",
+   "reqd": 1
+  },
+  {
+   "fieldname": "section_check",
+   "fieldtype": "Section Break",
+   "label": "Check"
+  },
+  {
+   "description": "Rendered on Save to catch template errors, and opened by Preview. Empty = the latest document of this kind.",
+   "fieldname": "preview_contract",
+   "fieldtype": "Link",
+   "label": "Preview Contract",
+   "options": "Labor Contract"
+  },
+  {
+   "fieldname": "column_break_check",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "notes",
+   "fieldtype": "Small Text",
+   "label": "Change Notes"
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-02 15:02:30.894668",
+ "modified_by": "Administrator",
+ "module": "Customize Erpnext",
+ "name": "Labor Contract Template",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 0,
+   "export": 1,
+   "print": 0,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "create": 0,
+   "delete": 0,
+   "email": 0,
+   "export": 0,
+   "print": 0,
+   "read": 1,
+   "report": 1,
+   "role": "HR Manager",
+   "share": 0,
+   "write": 0
+  },
+  {
+   "create": 0,
+   "delete": 0,
+   "email": 0,
+   "export": 0,
+   "print": 0,
+   "read": 1,
+   "report": 1,
+   "role": "CnB",
+   "share": 0,
+   "write": 0
+  }
+ ],
+ "sort_field": "valid_from",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "title",
+ "track_changes": 1
+}
