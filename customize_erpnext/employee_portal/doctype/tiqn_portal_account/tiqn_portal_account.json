@@ -2,7 +2,7 @@
  "actions": [],
  "allow_import": 1,
  "autoname": "field:zalo_user_id",
- "creation": "2026-11-10 17:01:00.186279",
+ "creation": "2026-11-30 14:25:02.961945",
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
@@ -10,6 +10,7 @@
   "zalo_name",
   "employee",
   "employee_name",
+  "group",
   "phone",
   "phone_source",
   "last_result",
@@ -82,9 +83,10 @@
    "read_only": 1
   },
   {
+   "description": "Result of the last sign-in (see Last Sign-in). Not updated when the app is opened with a valid session",
    "fieldname": "last_result",
    "fieldtype": "Select",
-   "label": "Last Login Result",
+   "label": "Last Sign-in Result",
    "options": "\nACTIVE\nREAD_ONLY\nNOT_FOUND\nNO_PHONE\nEXPIRED\nDISABLED\nREVIEW",
    "read_only": 1
   },
@@ -116,15 +118,17 @@
    "label": "Message When Disabled"
   },
   {
+   "description": "When this Zalo account first signed in to the Mini App",
    "fieldname": "first_login",
    "fieldtype": "Datetime",
-   "label": "First Login",
+   "label": "First Sign-in",
    "read_only": 1
   },
   {
+   "description": "Last time the Mini App signed in with Zalo and started a new session: first open, session expired (Session Days in Employee Portal Settings), signed out, or session ended by ERP. Opening the app while the session is still valid does NOT change it - see Last Seen in TIQN Portal Session for the last use",
    "fieldname": "last_login",
    "fieldtype": "Datetime",
-   "label": "Last Login",
+   "label": "Last Sign-in (New Session)",
    "read_only": 1
   },
   {
@@ -178,10 +182,17 @@
    "fieldname": "allow_dev_login",
    "fieldtype": "Check",
    "label": "Allow Dev Login"
+  },
+  {
+   "fetch_from": "employee.custom_group",
+   "fetch_if_empty": 1,
+   "fieldname": "group",
+   "fieldtype": "Data",
+   "label": "Group"
   }
  ],
  "links": [],
- "modified": "2026-11-27 14:23:23.147647",
+ "modified": "2026-12-01 09:29:51.821578",
  "modified_by": "Administrator",
  "module": "Employee Portal",
  "name": "TIQN Portal Account",
@@ -189,6 +200,7 @@
  "owner": "Administrator",
  "permissions": [
   {
+   "create": 1,
    "delete": 1,
    "export": 1,
    "read": 1,
@@ -197,23 +209,19 @@
    "write": 1
   },
   {
-   "create": 1,
    "export": 1,
    "read": 1,
    "report": 1,
-   "role": "CnB",
-   "write": 1
+   "role": "CnB"
   },
   {
-   "create": 1,
    "email": 1,
    "export": 1,
    "print": 1,
    "read": 1,
    "report": 1,
    "role": "HR User",
-   "share": 1,
-   "write": 1
+   "share": 1
   }
  ],
  "row_format": "Dynamic",

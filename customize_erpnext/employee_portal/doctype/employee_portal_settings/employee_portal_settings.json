@@ -474,7 +474,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-11-20 16:19:25.805011",
+ "modified": "2026-12-05 16:04:58.434325",
  "modified_by": "Administrator",
  "module": "Employee Portal",
  "name": "Employee Portal Settings",
@@ -488,6 +488,21 @@
    "role": "System Manager",
    "share": 1,
    "write": 1
+  },
+  {
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "CnB",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "HR User",
+   "share": 1
   }
  ],
  "row_format": "Dynamic",
