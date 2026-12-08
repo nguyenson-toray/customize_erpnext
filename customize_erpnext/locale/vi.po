@@ -90992,10 +90992,6 @@ msgid "Deleted on {0} by {1}"
 msgstr "Đã bị xóa lúc {0} bởi {1}"
 
 #. source: tiqn
-msgid "An earlier registration with this ID was deleted on {0} by {1}: check that the paper form is this one (created {2})."
-msgstr "Một phiếu trước đây có cùng mã đã bị xóa lúc {0} bởi {1}: kiểm tra tờ giấy có đúng là phiếu này không (tạo lúc {2})."
-
-#. source: tiqn
 msgid "Nothing yet: scan a QR code or add an ID manually."
 msgstr "Chưa có phiếu nào: quét mã QR hoặc thêm thủ công."
 
@@ -91317,3 +91313,15 @@ msgstr "Từ ngày phải trước Đến ngày."
 #. source: tiqn
 msgid "Choose at most {0} days."
 msgstr "Chọn tối đa {0} ngày."
+
+#. source: tiqn
+msgid "Group: {0}"
+msgstr "Nhóm: {0}"
+
+#. source: tiqn
+msgid "Total Employees: {0}"
+msgstr "Tổng số NV: {0}"
+
+#. source: tiqn
+msgid "Open camera"
+msgstr "Mở camera"

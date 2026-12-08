@@ -1920,6 +1920,9 @@ function show_ot_pivot_dialog(frm) {
 // The form's own rule for deleting rows of the OT table: draft, write permission, the
 // workflow and the "synced to MongoDB" lock (frm.set_read_only) all end up in the grid
 function ot_rows_deletable(frm) {
+    // Confirmed registration: frm.set_read_only() gives the form a new perm array, but the
+    // grid keeps the old one and still reports "Write" -> check the lock itself
+    if (ot_synced_locked(frm)) return false;
     const grid = frm.fields_dict.ot_employees && frm.fields_dict.ot_employees.grid;
     return !!grid && grid.is_editable() && !grid.df.cannot_delete_rows;
 }

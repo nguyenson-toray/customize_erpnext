@@ -116,8 +116,8 @@ MAX_BULK = 200
 def sync_many_to_mongodb(names, dry_run=1):
     """List view "Sync to MongoDB" (selected registrations).
 
-    dry_run=1: only classify -> {"ready": [{name, rows, synced_before, reused?}], "skipped": [{name, reason, missing?}]}
-    (missing: "deleted" / "unknown" ID; reused: text, the ID belonged to a deleted registration before)
+    dry_run=1: only classify -> {"ready": [{name, rows, synced_before, group, employees}], "skipped": [{name, reason, missing?}]}
+    (missing: "deleted" / "unknown" ID)
     dry_run=0: push the ready ones -> adds "synced": [{name, inserted, deleted}], "failed": [{name, error}]
     Same rules as the form button: registrations imported from MongoDB, cancelled
     ones and ones without a complete row are skipped, never pushed.
@@ -195,15 +195,19 @@ def _missing_entry(name):
 
 
 def _ready_entry(doc):
-    entry = {"name": doc.name, "rows": len(_build_records(doc)), "synced_before": bool(_was_synced(doc.name))}
-    deletion = _last_deletion(doc.name)
-    if deletion:
-        # deleting the last registration of a day gives its number back (revert_series_if_last),
-        # so a form printed before the deletion carries the ID of this newer registration
-        entry["reused"] = _(
-            "An earlier registration with this ID was deleted on {0} by {1}: check that the paper form is this one (created {2})."
-        ).format(*_when_who(deletion), format_datetime(doc.creation, "dd/MM/yyyy HH:mm"))
-    return entry
+    # No "this ID belonged to a deleted registration" note (user 08/12/2026: not needed)
+    # Group + employee count shown in the Confirm Approved OT list (user 08/12/2026): the
+    # registration's Group, else the rows' groups; employees counted from the rows (the doc's
+    # total_employees field is no longer maintained)
+    rows = doc.get("ot_employees") or []
+    groups = list(dict.fromkeys(r.group for r in rows if r.group))
+    return {
+        "name": doc.name,
+        "rows": len(_build_records(doc)),
+        "synced_before": bool(_was_synced(doc.name)),
+        "group": doc.get("request_by_group") or ", ".join(groups),
+        "employees": len({r.employee for r in rows if r.employee}),
+    }
 
 
 def _was_synced(name):

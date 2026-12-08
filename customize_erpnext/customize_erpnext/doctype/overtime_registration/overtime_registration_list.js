@@ -10,8 +10,10 @@ frappe.listview_settings["Overtime Registration"] = {
 		// list button "Sync to MongoDB"): scan the signed paper forms and push them to MongoDB.
 		// Admin / HR / CnB, same roles as the form button; the server checks them again (SYNC_ROLES).
 		if (customize_erpnext.overtime.can_confirm_approved()) {
+			// Rows ticked in the list (user 08/12/2026) start in the dialog's list, checked
+			// like scanned IDs; more can be scanned before confirming.
 			listview.page.add_inner_button(__("Confirm Approved OT"), () => {
-				ot_scan_printed_registrations(listview);
+				ot_scan_printed_registrations(listview, listview.get_checked_items(true).map(String));
 			});
 		}
 		// Administrator only; the server enforces it too
@@ -143,9 +145,9 @@ function ot_normalize_scanned_id(text) {
 	return m ? "OTR-" + m[1] : text;
 }
 
-function ot_scan_printed_registrations(listview) {
+function ot_scan_printed_registrations(listview, preset = []) {
 	const esc = frappe.utils.escape_html;
-	// name -> { status: "checking" | "ready" | "skipped", rows, synced_before, reused, reason, missing }
+	// name -> { status: "checking" | "ready" | "skipped", rows, synced_before, group, employees, reason, missing }
 	const checked = {};
 	let scanner = null;
 	let last = null; // latest scan or typed ID, shown under the camera
@@ -213,6 +215,30 @@ function ot_scan_printed_registrations(listview) {
 		field().$input.trigger("focus");
 	};
 
+	// "Open camera" ticked: start the camera (the dialog is shown by then: Html5Qrcode looks the
+	// camera box up by id and silently gives up if it is not in the page); unticked: stop it
+	let shown = false; // onchange may run while the dialog is being built
+	const toggle_camera = () => {
+		if (!shown) return;
+		const on = !!dialog.get_value("open_camera");
+		const $area = dialog.fields_dict.scan_area.$wrapper;
+		$area.toggle(on);
+		if (on) {
+			if (!scanner) {
+				scanner = new frappe.ui.Scanner({
+					container: $area.addClass("barcode-scanner ot-scan-cam"),
+					multiple: true, // camera stays on; add() turns the repeated frames of one QR into one scan
+					on_scan: (result) => add(result && result.decodedText),
+				});
+			}
+			scanner.scan();
+		} else if (scanner) {
+			scanner.stop_scan();
+		}
+		// the click left the focus on the check box: give it back for the handheld scanner
+		field().$input.trigger("focus");
+	};
+
 	const dialog = new frappe.ui.Dialog({
 		title: __("Confirm Approved OT"),
 		size: "extra-large", // computer: 2 columns, see ot_scan_inject_css
@@ -221,6 +247,11 @@ function ot_scan_printed_registrations(listview) {
 		// ends every code with Enter: the first would open the confirm, the next would answer Yes.
 		no_submit_on_enter: true,
 		fields: [
+			// Camera off by default (user 08/12/2026): the handheld scanner / typed IDs need no camera
+			{
+				fieldtype: "Check", fieldname: "open_camera", label: __("Open camera"), default: 0,
+				onchange: () => toggle_camera(),
+			},
 			{ fieldtype: "HTML", fieldname: "scan_area" },
 			{ fieldtype: "HTML", fieldname: "last_scan" },
 			{
@@ -237,17 +268,6 @@ function ot_scan_printed_registrations(listview) {
 		],
 		primary_action_label: __("Confirm Approved OT"),
 		primary_action: sync_ready,
-		// Start the camera only once the dialog is in the page: Html5Qrcode looks the
-		// camera box up by id and silently gives up if it is not attached yet
-		on_page_show() {
-			if (scanner) return;
-			scanner = new frappe.ui.Scanner({
-				container: dialog.fields_dict.scan_area.$wrapper.addClass("barcode-scanner ot-scan-cam"),
-				multiple: true, // camera stays on; add() turns the repeated frames of one QR into one scan
-				on_scan: (result) => add(result && result.decodedText),
-			});
-			scanner.scan();
-		},
 		on_hide() {
 			scanner && scanner.stop_scan();
 			document.removeEventListener("keydown", keep_scans_in_box, true);
@@ -266,14 +286,21 @@ function ot_scan_printed_registrations(listview) {
 
 	// "ok" | "warn" | "error" | "info": colour of the last-scan bar and of a list row
 	const kind_of = (d) => {
-		if (d.status === "ready") return d.reused ? "warn" : "ok";
+		if (d.status === "ready") return "ok";
 		if (d.status === "skipped") return d.missing ? "error" : "warn";
 		return "info";
 	};
 
+	// "Group: X · Total Employees: N · 4 row(s)" of a ready registration
+	const ready_facts = (d) => [
+		d.group ? __("Group: {0}", [d.group]) : null,
+		d.employees != null ? __("Total Employees: {0}", [d.employees]) : null,
+		__("{0} row(s)", [d.rows]),
+	].filter(Boolean);
+
 	const status_text = (d) => {
 		if (d.status === "ready") {
-			return [__("Ready"), __("{0} row(s)", [d.rows]), d.reused].filter(Boolean).join(" · ");
+			return [__("Ready"), ...ready_facts(d)].join(" · ");
 		}
 		if (d.missing === "deleted") return d.reason + " · " + __("this printed form is no longer valid");
 		if (d.missing) return __("Not in the system, the registration may have been deleted");
@@ -331,21 +358,28 @@ function ot_scan_printed_registrations(listview) {
 		if (last && last.name === name) show_last(name, kind_of(d), status_text(d));
 	};
 
-	const check = (name) => {
-		checked[name] = { status: "checking" };
-		frappe.call({ method: OT_MONGO_METHOD, args: { names: [name], dry_run: 1 } }).then((r) => {
+	// one dry-run call for every new ID (a scan = 1, the rows ticked in the list = many)
+	const check = (names) => {
+		names.forEach((name) => (checked[name] = { status: "checking" }));
+		const done = () => {
+			names.forEach(report);
+			render();
+		};
+		frappe.call({ method: OT_MONGO_METHOD, args: { names, dry_run: 1 } }).then((r) => {
 			const res = r.message || {};
-			const ok = (res.ready || [])[0];
-			const skip = (res.skipped || [])[0];
-			checked[name] = ok
-				? { status: "ready", rows: ok.rows, synced_before: ok.synced_before, reused: ok.reused }
-				: { status: "skipped", reason: skip ? skip.reason : __("Not found"), missing: skip && skip.missing };
-			report(name);
-			render();
+			const ok = Object.fromEntries((res.ready || []).map((d) => [d.name, d]));
+			const skip = Object.fromEntries((res.skipped || []).map((d) => [d.name, d]));
+			names.forEach((name) => {
+				const o = ok[name];
+				const k = skip[name];
+				checked[name] = o
+					? { status: "ready", rows: o.rows, synced_before: o.synced_before, group: o.group, employees: o.employees }
+					: { status: "skipped", reason: k ? k.reason : __("Not found"), missing: k && k.missing };
+			});
+			done();
 		}, () => {
-			checked[name] = { status: "skipped", reason: __("Check failed") };
-			report(name);
-			render();
+			names.forEach((name) => (checked[name] = { status: "skipped", reason: __("Check failed") }));
+			done();
 		});
 	};
 
@@ -355,7 +389,7 @@ function ot_scan_printed_registrations(listview) {
 		// typed or picked from the suggestions (not through add()): show the newest in the bar too
 		const newest = fresh[fresh.length - 1];
 		if (newest && !(last && last.name === newest)) show_last(newest, "info", __("Checking..."));
-		fresh.forEach(check);
+		if (fresh.length) check(fresh);
 		render();
 	};
 
@@ -363,9 +397,8 @@ function ot_scan_printed_registrations(listview) {
 		if (d.status === "checking") return esc(__("Checking..."));
 		if (d.status === "ready") {
 			let html = frappe.ui.badge.html({ label: __("Ready"), theme: "green", size: "sm" }) + " "
-				+ esc(__("{0} row(s)", [d.rows]))
+				+ esc(ready_facts(d).join(" · "))
 				+ (d.synced_before ? " · " + esc(__("confirmed before, its rows in MongoDB will be replaced")) : "");
-			if (d.reused) html += `<div class="ot-scan-note">${esc(d.reused)}</div>`;
 			return html;
 		}
 		const label = d.missing === "deleted" ? __("Deleted") : d.missing ? __("Not found") : __("Skipped");
@@ -424,6 +457,8 @@ function ot_scan_printed_registrations(listview) {
 	};
 
 	dialog.show();
+	dialog.fields_dict.scan_area.$wrapper.hide(); // until "Open camera" is ticked
+	shown = true;
 	const ctl = field();
 	// pill removal / picking from the list may not fire onchange (same array instance)
 	ctl.$input_area.on("click", ".btn-remove", () => setTimeout(refresh_list, 0));
@@ -453,6 +488,7 @@ function ot_scan_printed_registrations(listview) {
 	document.addEventListener("keydown", keep_scans_in_box, true);
 	show_last(null);
 	render();
+	if (preset.length) Promise.resolve(field().set_value(preset)).then(refresh_list);
 }
 
 function ot_scan_inject_css() {
@@ -484,7 +520,6 @@ function ot_scan_inject_css() {
 			background: transparent; color: var(--text-muted); display: inline-flex; align-items: center; justify-content: center; }
 		.ot-scan .ot-scan-remove:hover { background: var(--subtle-fg); color: var(--text-color); }
 		.ot-scan .ot-scan-status { grid-column: 2 / 4; padding-bottom: var(--padding-xs); font-size: var(--text-sm); color: var(--text-muted); }
-		.ot-scan .ot-scan-note { color: var(--text-on-orange); }
 		.ot-scan [data-fieldname="registrations"] .tb-selected-value { display: none; }
 		/* wide list: number, ID, status and x on one line */
 		@container (min-width: 520px) {
