@@ -34,6 +34,29 @@ frappe.ui.form.on("Overtime Registration", {
         // the top of the form (inner buttons collapse into the "..." menu on
         // phones); auto-runs once per browser on the first new registration
         render_ot_help_banner(frm);
+        render_ot_unsaved_banner(frm);
+        render_ot_hours_summary(frm);
+        if (!frm._ot_unsaved_bound) {
+            // frm is reused for every registration opened: bind once, the banner reads frm.doc.
+            // Every change of the rows (grid, dialog, Summary Table delete) marks the form dirty.
+            frm._ot_unsaved_bound = true;
+            frm.$wrapper.on('dirty', () => {
+                render_ot_unsaved_banner(frm);
+                render_ot_hours_summary(frm);
+            });
+        }
+        if (!frm._ot_delete_warning) {
+            // Delete (form menu, Ctrl+Shift+D): warn first when the registration was printed
+            // (customize_erpnext.overtime.confirm_printed_delete is in the list script)
+            frm._ot_delete_warning = true;
+            const savetrash = frm.savetrash;
+            frm.savetrash = function () {
+                const warn = window.customize_erpnext && customize_erpnext.overtime
+                    && customize_erpnext.overtime.confirm_printed_delete;
+                if (!warn) return savetrash.call(this);
+                warn([this.doc.name], () => savetrash.call(this));
+            };
+        }
         render_ot_inline_pivot_button(frm);
         add_sync_to_mongodb_button(frm);
         apply_ot_synced_lock(frm);
@@ -43,6 +66,7 @@ frappe.ui.form.on("Overtime Registration", {
 
         // Reset validation flags when form refreshes
         frm.pre_save_check_done = false;
+        frm._ot_print_ok = false;   // printed warning answered for this round of edits
         frm.ot_continuity_validated = false;
 
         // New registration: group + approver of the logged-in user's employee
@@ -69,9 +93,8 @@ frappe.ui.form.on("Overtime Registration", {
     },
 
     before_save(frm) {
-        // Frappe runs before_save even when `validate` already failed (missing time,
-        // duplicate row...): do not open the pre-save check on top of that error —
-        // pressing its Save would move times and then fail validation again.
+        // Frappe runs before_save even when `validate` already failed (mandatory
+        // field...): do not open the pre-save check on top of that error.
         if (frappe.validated === false) {
             frm.pre_save_check_done = false;
             return;
@@ -91,29 +114,68 @@ frappe.ui.form.on("Overtime Registration", {
         // Auto-remove empty rows before validation
         remove_empty_overtime_rows(frm, true);
         ot_sync_common_reason(frm);
-
-        // Validate required fields
-        if (!validate_required_fields(frm)) {
-            return false;
-        }
-
-        // Validate time order: begin_time < end_time
-        if (!validate_time_order(frm)) {
-            return false;
-        }
-
-        // Validate duplicate rows within form
-        if (!validate_duplicate_rows(frm)) {
-            return false;
-        }
-
-        // Validate single post-shift entry per employee per day
-        if (!validate_single_post_shift_entry(frm)) {
-            return false;
-        }
-        // Totals / approver name are computed server-side
+        // Every data rule is checked by the server (overtime_registration_rules.py):
+        // before_save asks it first (precheck_ot), validate() enforces it on save.
+        // Totals / approver name are computed server-side.
     }
 });
+
+// ---------------------------------------------------------------------------
+// Rules: written ONCE on the server (overtime_registration_rules.py). The form and
+// the "Select Employees" dialog only send the rows and show the issues that come
+// back ({code, level: block|warn, rows: [row name], label, message, fix}).
+// Rows are matched by `name`, never by idx (Frappe renumbers idx on delete,
+// OTR-261112-0002).
+// ---------------------------------------------------------------------------
+const OT_RULES_METHOD = 'customize_erpnext.customize_erpnext.doctype.overtime_registration.overtime_registration_rules.precheck_ot';
+const OT_PREVIEW_PREFIX = 'ot-preview-';
+
+// TEMP (MongoDB → ERP import, server: is_legacy_row / is_legacy_import): imported rows
+// carry "Sync from MongoDB: Request number: …" in their reason.
+const OT_LEGACY_MARKER = 'Request number:';
+
+function ot_is_legacy_reason(reason) {
+    return String(reason || '').includes(OT_LEGACY_MARKER);
+}
+
+function ot_is_legacy_import(frm) {
+    return (frm.doc.ot_employees || []).some(row => ot_is_legacy_reason(row.reason));
+}
+
+function ot_row_payload(d) {
+    return {
+        name: d.name, idx: d.idx, employee: d.employee, employee_name: d.employee_name,
+        group: d.group, date: d.date, begin_time: d.begin_time, end_time: d.end_time, reason: d.reason
+    };
+}
+
+// The form as it is on screen (unsaved), without the rows in `exclude` (Set of names)
+function ot_doc_payload(frm, exclude) {
+    return {
+        name: frm.doc.name,
+        __islocal: frm.doc.__islocal ? 1 : 0,
+        reason: frm.doc.reason || '',
+        request_by_group: frm.doc.request_by_group || '',
+        workflow_state: frm.doc.workflow_state || '',
+        ot_employees: (frm.doc.ot_employees || [])
+            .filter(d => d.employee && !(exclude && exclude.has(d.name)))
+            .map(ot_row_payload)
+    };
+}
+
+// opts.exclude: row names left out; opts.preview: rows about to be added (unique `name`)
+function ot_precheck(frm, opts) {
+    opts = opts || {};
+    return frappe.xcall(OT_RULES_METHOD, {
+        doc: ot_doc_payload(frm, opts.exclude),
+        preview_rows: opts.preview || []
+    }).then(r => (r && r.issues) || []);
+}
+
+// Plain text of an issue message (server HTML, user data already escaped)
+function ot_issue_text(issue) {
+    return $('<div>').html(issue.message || '').text();
+}
 
 // ---------------------------------------------------------------------------
 // "Get Employees" dialog — single-screen overtime planner.
@@ -141,7 +203,14 @@ function _get_dialog_state(frm) {
             otExisting: {},               // employee -> date -> [{from, to, doc}] in OTHER forms
             otExistingKey: '',            // group|week the otExisting map was loaded for
             autoUnticked: new Map(),      // employee -> chip info, unticked only because registered elsewhere on every selected day
-            lastReason: ''                // reason typed in the dialog (kept when it is reopened)
+            selectedGroup: '',            // group the ticked employees were picked from (another group = fresh selection)
+            lastReason: '',               // reason typed in the dialog (kept when it is reopened)
+            activeTab: 'pick',            // 'pick' | 'list' ("Danh sách": employees × dates table)
+            blockedCells: [],             // cells refused by the server at Add Selected (not in the form), with their issues
+            cellIssues: {},               // row name -> warnings of the last check at Add Selected (orange cell)
+            previewSeq: 0,                // counter for the temporary names of cells sent to precheck_ot
+            noteCache: {},                // maternity notes of the List tab ({key, data})
+            listTimer: null
         };
     }
     return frm._ot_dialog_state;
@@ -242,6 +311,9 @@ function ensure_ot_dialog_styles() {
     --ot-accent-text: #92400e;
     --ot-wash: #fdf3e0;
     --ot-wash-border: #ecd3a4;
+    --ot-danger: #b91c1c;
+    --ot-danger-wash: #fdecec;
+    --ot-warn: #d97706;
 }
 html[data-theme="dark"] .ot-reg-modal,
 html[data-theme-mode="dark"] .ot-reg-modal {
@@ -249,6 +321,9 @@ html[data-theme-mode="dark"] .ot-reg-modal {
     --ot-accent-text: #f7c96b;
     --ot-wash: rgba(245, 184, 61, 0.12);
     --ot-wash-border: rgba(245, 184, 61, 0.4);
+    --ot-danger: #f87171;
+    --ot-danger-wash: rgba(248, 113, 113, 0.14);
+    --ot-warn: #f5a524;
 }
 .ot-reg-modal .modal-dialog { max-width: min(1060px, calc(100vw - 24px)); }
 .ot-reg-modal .modal-footer {
@@ -297,6 +372,29 @@ html[data-theme="dark"] .ot-help-banner {
     font-weight: 600; min-height: 36px; padding: 4px 16px;
 }
 .ot-help-banner .ot-help-btn:hover { background: #92400e; border-color: #92400e; color: #fff; }
+.ot-unsaved-banner {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 0 0 12px;
+    padding: 10px 12px; border-radius: 10px; background: var(--bg-red); color: var(--text-on-red);
+}
+.ot-unsaved-banner .ot-unsaved-icon {
+    flex: none; width: 26px; height: 26px; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--text-on-red); color: var(--bg-red); font-weight: 700;
+}
+.ot-unsaved-banner .ot-unsaved-text { flex: 1 1 280px; min-width: 0; font-size: 13px; }
+.ot-unsaved-banner .ot-unsaved-title { font-weight: 600; }
+.ot-unsaved-banner .ot-unsaved-help { font-size: 12px; margin-top: 2px; }
+.ot-unsaved-banner .ot-unsaved-actions { flex: none; display: flex; gap: 8px; }
+.ot-unsaved-banner .ot-unsaved-save,
+.ot-unsaved-banner .ot-unsaved-save:hover {
+    background: var(--text-on-red); border: 1px solid var(--text-on-red); color: var(--bg-red);
+    font-weight: 600; min-height: 36px; padding: 4px 16px;
+}
+.ot-unsaved-banner .ot-unsaved-discard,
+.ot-unsaved-banner .ot-unsaved-discard:hover {
+    background: transparent; border: 1px solid var(--text-on-red); color: var(--text-on-red);
+    font-weight: 600; min-height: 36px; padding: 4px 14px;
+}
 /* "Add Employees" + "View Summary Table" + "Print" on one row */
 .frappe-control[data-fieldname="get_employees_button"] .control-input {
     display: flex; flex-wrap: nowrap; align-items: stretch; gap: 8px;
@@ -422,6 +520,15 @@ html[data-theme="dark"] .ot-help-banner {
 .ot-session b { color: var(--ot-accent-text); font-weight: 600; }
 
 .ot-pivot-summary { font-size: 12px; color: var(--text-muted); margin-bottom: 8px; }
+.ot-pivot-help { font-size: 12px; color: var(--text-muted); margin: -4px 0 8px; }
+.ot-x-key {
+    display: inline-block; min-width: 18px; padding: 0 4px; border: 1px solid var(--border-color); border-radius: 4px;
+    color: var(--text-color); font-weight: 600; line-height: 16px; text-align: center;
+}
+.ot-pivot-unsaved {
+    font-size: 12px; margin: 0 0 8px; padding: 6px 10px; border-radius: 6px;
+    background: var(--bg-orange); color: var(--text-on-orange);
+}
 .ot-pivot { max-height: 65vh; overflow: auto; border: 1px solid var(--border-color); border-radius: 8px; }
 .ot-pivot table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 12.5px; }
 .ot-pivot th, .ot-pivot td {
@@ -448,6 +555,63 @@ html[data-theme="dark"] .ot-help-banner {
     font-weight: 600; border-top: 2px solid var(--border-color);
     position: sticky; bottom: 0; background: var(--card-bg, var(--bg-color, #fff));
 }
+
+/* Tabs "Select" / "List" (Danh sách) of the employee dialog */
+.ot-reg-modal .ot-tabs { display: flex; gap: 4px; margin: -4px 0 12px; border-bottom: 1px solid var(--border-color); }
+.ot-reg-modal .ot-tab {
+    border: none; background: none; padding: 8px 14px; margin-bottom: -1px; cursor: pointer;
+    font-size: 13px; font-weight: 600; color: var(--text-muted); border-bottom: 2px solid transparent;
+    display: inline-flex; align-items: center; gap: 6px;
+}
+.ot-reg-modal .ot-tab.active { color: var(--ot-accent-text); border-bottom-color: var(--ot-accent); }
+.ot-reg-modal .ot-tab:focus-visible { outline: 2px solid var(--ot-accent); outline-offset: -2px; }
+.ot-reg-modal .ot-tab-count, .ot-reg-modal .ot-tab-blocked {
+    font-size: 11px; font-weight: 600; border-radius: 999px; padding: 0 7px; line-height: 18px;
+}
+.ot-reg-modal .ot-tab-count { background: var(--ot-wash); border: 1px solid var(--ot-wash-border); color: var(--ot-accent-text); }
+.ot-reg-modal .ot-tab-blocked { background: var(--ot-danger); color: #fff; }
+html[data-theme="dark"] .ot-reg-modal .ot-tab-blocked { color: #1c1c1c; }
+
+.ot-list-head { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.ot-list-head .ot-pivot-summary { margin: 0; }
+.ot-legend { display: flex; flex-wrap: wrap; gap: 10px; font-size: 12px; color: var(--text-muted); }
+.ot-legend i {
+    display: inline-block; width: 14px; height: 12px; border-radius: 3px; margin-right: 4px;
+    vertical-align: -1px; border: 1px solid var(--border-color);
+}
+.ot-legend .lg-preview { border: 1px dashed var(--ot-accent); background: var(--ot-wash); }
+.ot-legend .lg-blocked { border-color: var(--ot-danger); background: var(--ot-danger-wash); }
+.ot-legend .lg-warn { border: 2px solid var(--ot-warn); }
+.ot-list-empty { padding: 28px 12px; text-align: center; color: var(--text-muted); font-size: 13px; }
+
+.ot-pivot .ot-slot { border-radius: 6px; padding: 1px 4px; white-space: nowrap; }
+.ot-pivot .ot-slot + .ot-slot { margin-top: 2px; }
+.ot-pivot .ot-slot-preview { border: 1px dashed var(--ot-accent); background: var(--ot-wash); color: var(--text-muted); }
+.ot-pivot .ot-slot-blocked { border: 1px solid var(--ot-danger); background: var(--ot-danger-wash); color: var(--ot-danger); cursor: pointer; }
+.ot-pivot .ot-slot-warn { box-shadow: inset 0 0 0 2px var(--ot-warn); }
+.ot-pivot .ot-slot-flag { font-weight: 700; margin-left: 3px; }
+.ot-pivot .ot-slot-del, .ot-pivot .ot-emp-del {
+    border: none; background: none; color: var(--text-muted); cursor: pointer;
+    padding: 0 2px 0 4px; font-size: 14px; line-height: 1; vertical-align: baseline;
+}
+.ot-pivot .ot-slot-del:hover, .ot-pivot .ot-emp-del:hover { color: var(--ot-danger); }
+.ot-pivot .ot-emp-del { margin-left: 4px; }
+
+.ot-issues { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.ot-issues-title {
+    font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em;
+    color: var(--text-muted); margin-top: 4px;
+}
+.ot-issue {
+    border: 1px solid var(--border-color); border-left: 3px solid var(--ot-warn);
+    border-radius: 8px; padding: 8px 10px; font-size: 13px;
+}
+.ot-issue.blocked { border-left-color: var(--ot-danger); }
+.ot-issue.flash { background: var(--ot-wash); }
+.ot-issue-who { font-weight: 600; }
+.ot-issue-who .ot-muted { font-weight: 400; color: var(--text-muted); }
+.ot-issue-msg { margin: 2px 0 0; }
+.ot-issue-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
 
 .ot-day:focus-visible, .ot-seg button:focus-visible,
 .ot-linkbtn:focus-visible, .ot-chip button:focus-visible {
@@ -489,6 +653,12 @@ html[data-theme="dark"] .ot-help-banner {
 
     .ot-pivot { max-height: calc(100dvh - 170px); -webkit-overflow-scrolling: touch; }
     .ot-help-banner .ot-help-btn { min-height: 44px; padding: 6px 20px; font-size: 14px; }
+    .ot-unsaved-banner .ot-unsaved-actions { flex: 1 1 100%; }
+    .ot-unsaved-banner .ot-unsaved-actions .btn { flex: 1 1 0; min-height: 44px; font-size: 14px; }
+
+    .ot-reg-modal .ot-tab { min-height: 44px; padding: 10px 16px; font-size: 15px; }
+    .ot-pivot .ot-slot-del, .ot-pivot .ot-emp-del { min-width: 28px; min-height: 28px; font-size: 18px; }
+    .ot-issue-actions .btn { min-height: 40px; }
 }
 
 /* Narrow screens (phones, tablets in split view): full-screen sheet, stacked panes */
@@ -533,6 +703,7 @@ function show_ot_registration_dialog(frm) {
     state.selectedEmployees.clear();
     state.selectedDays.clear();
     if (state.autoUnticked) state.autoUnticked.clear(); else state.autoUnticked = new Map();
+    state.selectedGroup = '';
     state.employeeList = [];
     state.weekOffset = OT_DEFAULT_WEEK_OFFSET;
     state.searchTerm = '';
@@ -540,6 +711,10 @@ function show_ot_registration_dialog(frm) {
     state.addedBatches = [];
     state.otExisting = {};
     state.otExistingKey = '';
+    state.activeTab = 'pick';
+    state.blockedCells = [];
+    state.cellIssues = {};
+    clearTimeout(state.listTimer);
 
     const locked_group = (frm.doc.filter_employee_by === 'custom_group' && frm.doc.request_by_group)
         ? frm.doc.request_by_group : null;
@@ -619,6 +794,8 @@ function show_ot_registration_dialog(frm) {
     inject_ot_ledger(frm);
     arrange_ot_dialog_rows(dialog);
     add_ot_dialog_step_numbers(dialog);
+    inject_ot_tabs(frm);
+    update_ot_session(frm);
 
     // A locked group is pre-filled, so load its roster immediately
     if (locked_group) {
@@ -1011,6 +1188,8 @@ function update_ot_chips(frm) {
     if (!state.currentDialog) return;
     const $wrap = state.currentDialog.get_field('team_html').$wrapper;
 
+    // the List tab previews the current selection (light cells)
+    refresh_ot_list_tab(frm);
     $wrap.find('.ot-team-count').text(state.selectedEmployees.size);
 
     const $chips = $wrap.find('.ot-chips');
@@ -1051,6 +1230,15 @@ function on_dialog_group_changed(frm) {
     if (!dialog) return;
 
     const groupValue = dialog.get_value('selected_group');
+    // Another group = a fresh selection: the employees ticked in the old group are dropped
+    // (user báo lỗi 07/12/2026 — they used to stay selected and were added with the new
+    // group). The same group again (a Link field also fires onchange on blur) keeps it.
+    if ((groupValue || '') !== state.selectedGroup) {
+        state.selectedGroup = groupValue || '';
+        state.selectedEmployees.clear();
+        state.autoUnticked.clear();
+        update_ot_chips(frm);
+    }
     state.employeeList = [];
 
     if (!groupValue) {
@@ -1063,15 +1251,11 @@ function on_dialog_group_changed(frm) {
     update_ot_roster(frm);
 
     const load_with_filters = (filters) => {
+        // Not frappe.client.get_list: Employee read permission would show an Employee-role user
+        // only themselves (ERPNext 11/2026), while anyone may register OT for any employee
         frappe.call({
-            method: 'frappe.client.get_list',
-            args: {
-                doctype: 'Employee',
-                fields: ['name', 'employee_name', 'custom_group', 'department', 'custom_section', 'status'],
-                filters: filters,
-                order_by: 'name',
-                limit_page_length: 500
-            },
+            method: 'customize_erpnext.customize_erpnext.doctype.overtime_registration.overtime_registration.get_ot_roster',
+            args: { filters: filters },
             callback: function (r) {
                 // Ignore stale responses if the group changed while loading
                 if (dialog.get_value('selected_group') !== groupValue) return;
@@ -1243,71 +1427,54 @@ function save_overtime_registration_native(frm) {
         if (!clean.length && !conflicts.length) return;
     }
 
-    const commit_batch = function (extra, remove_names, replaced_count) {
-        const to_add = clean.concat(extra);
-        if (!to_add.length) return;
+    const as_cell = (c, replaces) => ({
+        employee: c.employee.name,
+        employee_name: c.employee.employee_name || c.employee.name,
+        group: c.employee.custom_group || '',
+        date: c.date,
+        begin_time: begin_time,
+        end_time: end_time,
+        reason: reason,
+        replaces: replaces || []
+    });
+    const kept_alert = (n) => frappe.show_alert({
+        message: __('Kept existing rows — skipped {0} entry(ies)', [n]),
+        indicator: 'orange'
+    });
 
-        if (remove_names.size) {
-            frm.doc.ot_employees = (frm.doc.ot_employees || []).filter(d => !remove_names.has(d.name));
+    // The server checks every cell first (precheck_ot): valid cells and cells with only
+    // warnings are added, blocked cells stay in the List tab (red) with the reason.
+    const add = (cells, kept_conflicts) => {
+        if (!cells.length) {
+            if (kept_conflicts) kept_alert(kept_conflicts);
+            return;
         }
-
-        const row_names = [];
-        const added_employees = new Set();
-        const added_dates = new Set();
-        to_add.forEach(c => {
-            const child = frm.add_child('ot_employees');
-            child.employee = c.employee.name;
-            child.employee_name = c.employee.employee_name || c.employee.name;
-            if (c.employee.custom_group) {
-                child.group = c.employee.custom_group;
+        ot_add_cells(frm, cells).then(res => {
+            if (!res) return;
+            if (res.row_names.length) {
+                // Batch mode: stay open for the next batch without re-picking the group.
+                // Days reset; employees, time and reason stay (pick other days for the
+                // same people, or untick / change group for another batch).
+                state.addedBatches.push({ rows: res.row_names, row_hours: duration_hours });
+                state.selectedDays.clear();
+                state.lastReason = reason;
+                render_ot_day_tiles(frm);
+                update_ot_roster(frm);
+                update_ot_chips(frm);
+                update_ot_session(frm);
+                // On phones the day tiles are far above the roster — bring them back
+                // into view for the next batch
+                if (window.matchMedia('(max-width: 767px), (pointer: coarse)').matches && state.currentDialog) {
+                    state.currentDialog.$wrapper.animate({ scrollTop: 0 }, 200);
+                }
             }
-            child.date = c.date;
-            child.begin_time = begin_time;
-            child.end_time = end_time;
-            child.reason = reason;
-            row_names.push(child.name);
-            added_employees.add(c.employee.name);
-            added_dates.add(c.date);
+            ot_report_added(res);
+            if (kept_conflicts) kept_alert(kept_conflicts);
         });
-
-        frm.refresh_field('ot_employees');
-        ot_sync_common_reason(frm);
-
-        // Batch mode: stay open for the next batch without re-picking the group.
-        // Days reset; employees, time and reason stay (pick other days for the
-        // same people, or untick / change group for another batch).
-        state.addedBatches.push({
-            rows: row_names,
-            employees: added_employees.size,
-            days: added_dates.size,
-            man_hours: row_names.length * duration_hours
-        });
-        state.selectedDays.clear();
-        state.lastReason = reason;
-        render_ot_day_tiles(frm);
-        update_ot_roster(frm);
-        update_ot_chips(frm);
-        update_ot_session(frm);
-        // On phones the day tiles are far above the roster — bring them back
-        // into view for the next batch
-        if (window.matchMedia('(max-width: 767px), (pointer: coarse)').matches) {
-            state.currentDialog.$wrapper.animate({ scrollTop: 0 }, 200);
-        }
-
-        frappe.show_alert({
-            message: __('Successfully added {0} employee(s) for {1} day(s)', [added_employees.size, added_dates.size]),
-            indicator: 'green'
-        });
-        if (replaced_count) {
-            frappe.show_alert({
-                message: __('Replaced {0} existing row(s)', [replaced_count]),
-                indicator: 'blue'
-            });
-        }
     };
 
     if (!conflicts.length) {
-        commit_batch([], new Set(), 0);
+        add(clean.map(c => as_cell(c)));
         return;
     }
 
@@ -1328,24 +1495,146 @@ function save_overtime_registration_native(frm) {
         + '<ul>' + items + '</ul>'
         + '<p><b>' + __('Replace the old row(s) with the new time?') + '</b></p>',
         function () {
-            const remove_names = new Set();
-            conflicts.forEach(c => c.matches.forEach(m => remove_names.add(m.name)));
-            commit_batch(
-                conflicts.map(c => ({ employee: c.employee, date: c.date })),
-                remove_names,
-                remove_names.size
-            );
+            // an old row is removed only if the cell replacing it is accepted
+            add(clean.map(c => as_cell(c)).concat(conflicts.map(c => as_cell(c, c.matches.map(m => m.name)))));
         },
         function () {
-            if (clean.length) {
-                commit_batch([], new Set(), 0);
-            }
-            frappe.show_alert({
-                message: __('Kept existing rows — skipped {0} entry(ies)', [conflicts.length]),
-                indicator: 'orange'
-            });
+            add(clean.map(c => as_cell(c)), conflicts.length);
         }
     );
+}
+
+// Check `cells` with the server, then add the accepted ones to the form.
+// cell = {employee, employee_name, group, date, begin_time, end_time, reason, replaces: [row names]}
+// Resolves {accepted, blocked, replaced, row_names, checked}. A network / server error adds
+// every cell (checked = false): the save is checked again anyway.
+function ot_add_cells(frm, cells) {
+    const state = _get_dialog_state(frm);
+    if (!cells.length) return Promise.resolve(null);
+    const dialog = state.currentDialog;
+    const $btn = dialog ? dialog.get_primary_btn() : null;
+    if ($btn) $btn.prop('disabled', true);
+
+    cells.forEach(c => { c.preview_name = OT_PREVIEW_PREFIX + (++state.previewSeq); });
+    const replaced = new Set();
+    cells.forEach(c => (c.replaces || []).forEach(n => replaced.add(n)));
+
+    return ot_precheck(frm, {
+        exclude: replaced,
+        preview: cells.map(c => ({
+            name: c.preview_name, employee: c.employee, employee_name: c.employee_name, group: c.group,
+            date: c.date, begin_time: c.begin_time, end_time: c.end_time, reason: c.reason
+        }))
+    }).then(issues => ({ issues: issues, checked: true }), err => {
+        console.error('precheck_ot failed — cells added without the check', err);
+        return { issues: [], checked: false };
+    }).then(({ issues, checked }) => {
+        // issues naming a cell about to be added (rows[0] is the cell to blame)
+        const by_cell = new Map();
+        issues.forEach(i => (i.rows || []).forEach(n => {
+            if (!String(n).startsWith(OT_PREVIEW_PREFIX)) return;
+            if (!by_cell.has(n)) by_cell.set(n, []);
+            by_cell.get(n).push(i);
+        }));
+        const accepted = [];
+        const blocked = [];
+        cells.forEach(c => {
+            c.issues = by_cell.get(c.preview_name) || [];
+            (c.issues.some(i => i.level === 'block') ? blocked : accepted).push(c);
+        });
+
+        const rows = frm.doc.ot_employees || [];
+        const remove = new Set();
+        accepted.forEach(c => (c.replaces || []).forEach(n => remove.add(n)));
+        remove.forEach(n => {
+            const d = rows.find(r => r.name === n);
+            if (d) frappe.model.clear_doc(d.doctype, d.name);
+            delete state.cellIssues[n];
+        });
+
+        const row_names = [];
+        accepted.forEach(c => {
+            const child = frm.add_child('ot_employees');
+            child.employee = c.employee;
+            child.employee_name = c.employee_name || c.employee;
+            if (c.group) child.group = c.group;
+            child.date = c.date;
+            child.begin_time = c.begin_time;
+            child.end_time = c.end_time;
+            child.reason = c.reason;
+            row_names.push(child.name);
+            c.row_name = child.name;
+        });
+        // Orange cells: the warnings of this check, for every row of the form it names (a
+        // monthly / yearly total covers older rows too) — rebuilt each time, so a total is
+        // never listed twice with an old number. Blocked cells are not in the form.
+        if (checked) {
+            const new_name = new Map(accepted.map(c => [c.preview_name, c.row_name]));
+            const fresh = {};
+            issues.filter(i => i.level === 'warn').forEach(i => new Set(i.rows || []).forEach(n => {
+                const row = new_name.get(n) || n;
+                if (String(row).startsWith(OT_PREVIEW_PREFIX)) return;
+                (fresh[row] = fresh[row] || []).push(i);
+            }));
+            state.cellIssues = fresh;
+        }
+
+        // a new attempt for the same employee + day (time corrected, or the same time again)
+        // replaces the earlier blocked cell
+        const day_key = c => c.employee + '|' + c.date;
+        const checked_days = new Set(cells.map(day_key));
+        state.blockedCells = state.blockedCells.filter(c => !checked_days.has(day_key(c))).concat(blocked.map(c => ({
+            id: c.preview_name, employee: c.employee, employee_name: c.employee_name, group: c.group,
+            date: c.date, begin_time: c.begin_time, end_time: c.end_time, reason: c.reason, issues: c.issues
+        })));
+
+        if (accepted.length || remove.size) {
+            frm.dirty();
+            frm.refresh_field('ot_employees');
+            ot_sync_common_reason(frm);
+        }
+        refresh_ot_list_tab(frm);
+        return { accepted: accepted, blocked: blocked, replaced: remove.size, row_names: row_names, checked: checked };
+    }).finally(() => {
+        if ($btn) $btn.prop('disabled', false);
+    });
+}
+
+function ot_report_added(res) {
+    const employees = new Set(res.accepted.map(c => c.employee)).size;
+    const days = new Set(res.accepted.map(c => c.date)).size;
+    if (res.blocked.length) {
+        frappe.show_alert({
+            message: res.accepted.length
+                ? __('Added {0} row(s), {1} cell(s) blocked — see the List tab', [res.accepted.length, res.blocked.length])
+                : __('{0} cell(s) blocked, nothing added — see the List tab', [res.blocked.length]),
+            indicator: res.accepted.length ? 'orange' : 'red'
+        }, 10);
+    } else if (res.accepted.length) {
+        frappe.show_alert({
+            message: __('Successfully added {0} employee(s) for {1} day(s)', [employees, days]),
+            indicator: 'green'
+        });
+    }
+    if (res.replaced) {
+        frappe.show_alert({ message: __('Replaced {0} existing row(s)', [res.replaced]), indicator: 'blue' });
+    }
+    if (!res.checked) {
+        frappe.show_alert({
+            message: __('Could not check the rules now — they will be checked when saving'),
+            indicator: 'orange'
+        }, 8);
+    }
+}
+
+// Batches of this dialog session still (partly) in the form: rows deleted from the
+// List tab or the grid no longer count.
+function ot_live_batches(frm) {
+    const state = _get_dialog_state(frm);
+    const present = new Set((frm.doc.ot_employees || []).map(d => d.name));
+    return state.addedBatches
+        .map(b => ({ batch: b, rows: b.rows.filter(n => present.has(n)) }))
+        .filter(x => x.rows.length);
 }
 
 function update_ot_session(frm) {
@@ -1354,16 +1643,17 @@ function update_ot_session(frm) {
     const $session = state.currentDialog.$wrapper.find('.ot-session');
     if (!$session.length) return;
 
-    if (!state.addedBatches.length) {
+    const live = ot_live_batches(frm);
+    if (!live.length) {
         $session.hide().empty();
         return;
     }
 
-    const total_rows = state.addedBatches.reduce((sum, b) => sum + b.rows.length, 0);
-    const total_hours = state.addedBatches.reduce((sum, b) => sum + b.man_hours, 0);
+    const total_rows = live.reduce((sum, x) => sum + x.rows.length, 0);
+    const total_hours = live.reduce((sum, x) => sum + x.rows.length * (x.batch.row_hours || 0), 0);
     $session.show().html(
         '<span>✓ ' + __('{0} batch(es) added · {1} row(s) · {2} man-hours', [
-            '<b>' + state.addedBatches.length + '</b>',
+            '<b>' + live.length + '</b>',
             '<b>' + total_rows + '</b>',
             '<b>' + ot_num(total_hours) + '</b>'
         ]) + '</span>'
@@ -1376,61 +1666,102 @@ function update_ot_session(frm) {
 
 function undo_last_ot_batch(frm) {
     const state = _get_dialog_state(frm);
-    const batch = state.addedBatches.pop();
-    if (!batch) return;
+    const live = ot_live_batches(frm);
+    const last = live[live.length - 1];
+    if (!last) return;
+    state.addedBatches = state.addedBatches.slice(0, state.addedBatches.indexOf(last.batch));
 
-    const names = new Set(batch.rows);
-    frm.doc.ot_employees = (frm.doc.ot_employees || []).filter(d => !names.has(d.name));
-    frm.refresh_field('ot_employees');
-    ot_sync_common_reason(frm);
-    update_ot_session(frm);
-
+    ot_delete_rows(frm, last.rows);
     frappe.show_alert({
-        message: __('Removed last batch ({0} row(s))', [batch.rows.length]),
+        message: __('Removed last batch ({0} row(s))', [last.rows.length]),
         indicator: 'blue'
     });
 }
 
-// Pivot view: rows = employees, columns = dates, cells = time ranges.
-// Reads the current (possibly unsaved) child table, so it also works while composing.
-function show_ot_pivot_dialog(frm) {
-    ensure_ot_dialog_styles();
+// Delete rows of the form (List tab / Summary Table: one cell, or every row of one employee)
+function ot_delete_rows(frm, names) {
+    const state = _get_dialog_state(frm);
+    const wanted = new Set(names);
+    (frm.doc.ot_employees || []).filter(d => wanted.has(d.name)).forEach(d => {
+        frappe.model.clear_doc(d.doctype, d.name);   // synchronous, renumbers idx
+        delete state.cellIssues[d.name];
+    });
+    frm.dirty();
+    frm.refresh_field('ot_employees');
+    ot_sync_common_reason(frm);
+    update_ot_session(frm);
+    refresh_ot_list_tab(frm);
+}
 
-    const entries = (frm.doc.ot_employees || []).filter(d => d.employee && d.date);
-    if (!entries.length) {
-        frappe.show_alert({
-            message: __('No overtime entries yet'),
-            indicator: 'orange'
-        });
-        return;
+// ---------------------------------------------------------------------------
+// Employees × dates table, shared by "View Summary Table" and the List tab
+// ("Danh sách") of the employee dialog.
+// cell = {kind: 'added' | 'preview' | 'blocked', row (form row name), id (blocked
+//         cell), employee, employee_name, group, date, begin_time, end_time,
+//         reason, warn, tip}
+// Totals only count rows of the form (kind 'added').
+// ---------------------------------------------------------------------------
+function ot_row_cell(d) {
+    return {
+        kind: 'added', row: d.name, employee: d.employee, employee_name: d.employee_name,
+        group: d.group, date: d.date, begin_time: d.begin_time, end_time: d.end_time, reason: d.reason
+    };
+}
+
+function ot_cell_key(c) {
+    return [c.employee, c.date, String(c.begin_time || '').slice(0, 5), String(c.end_time || '').slice(0, 5)].join('|');
+}
+
+function ot_cell_hours(c) {
+    const b = ot_time_to_minutes(c.begin_time);
+    const e = ot_time_to_minutes(c.end_time);
+    return (b !== null && e !== null && e > b) ? (e - b) / 60 : 0;
+}
+
+function ot_cell_time(c) {
+    return (c.begin_time && c.end_time)
+        ? '<span class="ot-t">' + ot_esc(String(c.begin_time).slice(0, 5)) + '</span>'
+        + '<span class="ot-t-dash">-</span>'
+        + '<span class="ot-t">' + ot_esc(String(c.end_time).slice(0, 5)) + '</span>'
+        : '';
+}
+
+function ot_slot_html(c, editable) {
+    const kind = c.kind || 'added';
+    const tip = c.tip || c.reason || '';
+    let html = '<div class="ot-slot ot-slot-' + kind + (c.warn ? ' ot-slot-warn' : '') + '"'
+        + (c.row ? ' data-row="' + ot_esc(c.row) + '"' : '')
+        + (c.id ? ' data-cell="' + ot_esc(c.id) + '"' : '')
+        + (tip ? ' title="' + ot_esc(tip) + '"' : '') + '>' + ot_cell_time(c);
+    if (kind === 'blocked') html += '<span class="ot-slot-flag" aria-hidden="true">!</span>';
+    else if (c.warn) html += '<span class="ot-slot-flag" aria-hidden="true">⚠</span>';
+    if (editable && kind === 'added' && c.row) {
+        html += '<button type="button" class="ot-slot-del" data-row="' + ot_esc(c.row) + '" title="'
+            + ot_esc(__('Delete this row')) + '" aria-label="' + ot_esc(__('Delete this row')) + '">×</button>';
     }
+    return html + '</div>';
+}
 
-    const dates = Array.from(new Set(entries.map(d => d.date))).sort();
+// opts.editable: delete buttons on rows of the form (List tab)
+function build_ot_pivot_html(cells, opts) {
+    opts = opts || {};
+    const editable = !!opts.editable;
+    const dates = Array.from(new Set(cells.map(c => c.date))).sort();
     const byEmployee = new Map();
-    entries.forEach(d => {
-        if (!byEmployee.has(d.employee)) {
-            byEmployee.set(d.employee, {
-                employee_name: d.employee_name,
-                group: d.group,
-                cells: {},
-                total: 0
-            });
+    let added_rows = 0;
+    cells.forEach(c => {
+        if (!byEmployee.has(c.employee)) {
+            byEmployee.set(c.employee, { employee_name: '', group: '', cells: {}, total: 0, rows: 0 });
         }
-        const emp = byEmployee.get(d.employee);
-        const begin = ot_time_to_minutes(d.begin_time);
-        const end = ot_time_to_minutes(d.end_time);
-        const hours = (begin !== null && end !== null && end > begin) ? (end - begin) / 60 : 0;
-        if (!emp.cells[d.date]) emp.cells[d.date] = [];
-        emp.cells[d.date].push({
-            time: (d.begin_time && d.end_time)
-                ? '<span class="ot-t">' + ot_esc(String(d.begin_time).slice(0, 5)) + '</span>'
-                + '<span class="ot-t-dash">-</span>'
-                + '<span class="ot-t">' + ot_esc(String(d.end_time).slice(0, 5)) + '</span>'
-                : '',
-            hours: hours,
-            reason: d.reason || ''
-        });
-        emp.total += hours;
+        const emp = byEmployee.get(c.employee);
+        emp.employee_name = emp.employee_name || c.employee_name || '';
+        emp.group = emp.group || c.group || '';
+        (emp.cells[c.date] = emp.cells[c.date] || []).push(c);
+        if ((c.kind || 'added') === 'added') {
+            emp.total += ot_cell_hours(c);
+            emp.rows++;
+            added_rows++;
+        }
     });
 
     const dayNames = [__('Sun'), __('Mon'), __('Tue'), __('Wed'), __('Thu'), __('Fri'), __('Sat')];
@@ -1448,24 +1779,29 @@ function show_ot_pivot_dialog(frm) {
     });
     head += '<th>' + ot_esc(__('Total (h)')) + '</th></tr>';
 
+    const employees = Array.from(byEmployee.keys()).sort();
     let body = '';
-    Array.from(byEmployee.keys()).sort().forEach((empId, idx) => {
+    employees.forEach((empId, idx) => {
         const emp = byEmployee.get(empId);
+        const del = editable && emp.rows
+            ? '<button type="button" class="ot-emp-del" data-emp="' + ot_esc(empId) + '" title="'
+            + ot_esc(__('Delete every row of this employee')) + '" aria-label="'
+            + ot_esc(__('Delete every row of this employee')) + '">×</button>'
+            : '';
         body += '<tr><td class="ot-pivot-no">' + (idx + 1) + '</td>'
             + '<td class="ot-pivot-emp"><b class="ot-pivot-id">' + ot_esc(empId) + '</b> '
-            + '<span class="ot-pivot-name">' + ot_esc(emp.employee_name || '') + '</span></td>'
-            + '<td class="ot-pivot-grp">' + ot_esc(emp.group || '') + '</td>'
+            + '<span class="ot-pivot-name">' + ot_esc(emp.employee_name) + '</span>' + del + '</td>'
+            + '<td class="ot-pivot-grp">' + ot_esc(emp.group) + '</td>'
             + '<td class="ot-pivot-note" data-emp="' + ot_esc(empId) + '"></td>';
         dates.forEach(dt => {
-            const cell = emp.cells[dt];
-            if (cell && cell.length) {
-                const reasons = cell.map(c => c.reason).filter(Boolean).join('; ');
-                body += '<td class="ot-pivot-on" title="' + ot_esc(reasons) + '">'
-                    + cell.map(c => '<div class="ot-slot">' + c.time + '</div>').join('') + '</td>';
-                colTotals[dt] += cell.reduce((sum, c) => sum + c.hours, 0);
-            } else {
+            const list = (emp.cells[dt] || []).slice().sort((a, b) =>
+                (ot_time_to_minutes(a.begin_time) || 0) - (ot_time_to_minutes(b.begin_time) || 0));
+            if (!list.length) {
                 body += '<td class="ot-pivot-off">–</td>';
+                return;
             }
+            body += '<td class="ot-pivot-on">' + list.map(c => ot_slot_html(c, editable)).join('') + '</td>';
+            colTotals[dt] += list.reduce((sum, c) => sum + ((c.kind || 'added') === 'added' ? ot_cell_hours(c) : 0), 0);
         });
         grand += emp.total;
         body += '<td class="ot-pivot-total">' + ot_num(emp.total) + '</td></tr>';
@@ -1481,8 +1817,71 @@ function show_ot_pivot_dialog(frm) {
     });
     foot += '<td class="ot-pivot-total">' + ot_num(grand) + '</td></tr>';
 
-    const summary = __('{0} employee(s) · {1} day(s) · {2} row(s)',
-        [byEmployee.size, dates.length, entries.length]);
+    return {
+        html: '<div class="ot-pivot"><table><thead>' + head + '</thead><tbody>' + body + foot + '</tbody></table></div>',
+        employees: employees,
+        dates: dates,
+        rows: added_rows,
+        total_hours: grand
+    };
+}
+
+// Note column: employees who finish the shift early (pregnant / maternity leave /
+// young child) on at least one of the dates — same rule as the pre-save check
+// (server: get_ot_maternity_benefits). Filled asynchronously; `cache` ({}) keeps the
+// last answer so re-drawing the List tab does not call the server again.
+function fill_ot_pivot_notes($scope, employees, dates, cache) {
+    if (!employees.length || !dates.length) return;
+    const key = employees.join(',') + '|' + dates.join(',');
+    const apply = res => {
+        const by_emp = (res && res.employees) || {};
+        const early = __('Shift ends {0} hour(s) early', [ot_num(flt((res && res.hours) || 1))]);
+        const icons = {
+            'Pregnant': ['\u{1F930}', __('Pregnant')],
+            'Maternity Leave': ['\u{1F931}', __('Maternity Leave')],
+            'Young Child': ['\u{1F476}', __('Young child under 12 months')]
+        };
+        $scope.find('.ot-pivot-note').each(function () {
+            const phases = by_emp[$(this).attr('data-emp')];
+            if (!phases) return;
+            $(this).html(phases.filter(p => icons[p]).map(p =>
+                '<span title="' + ot_esc(icons[p][1] + ' — ' + early) + '">' + icons[p][0] + '</span>'
+            ).join(' '));
+        });
+    };
+    if (cache && cache.key === key && cache.data) {
+        apply(cache.data);
+        return;
+    }
+    if (cache) cache.wanted = key;
+    frappe.xcall(
+        'customize_erpnext.customize_erpnext.doctype.overtime_registration.overtime_registration.get_ot_maternity_benefits',
+        { employees: employees, dates: dates }
+    ).then(res => {
+        if (cache) {
+            if (cache.wanted !== key) return;   // the table changed meanwhile
+            cache.key = key;
+            cache.data = res;
+        }
+        apply(res);
+    }).catch(() => { /* API error — leave the notes empty, the table still works */ });
+}
+
+// "View Summary Table": from the current (possibly unsaved) rows. While the form's rows
+// can be deleted, × removes rows as in the List tab of the employee dialog.
+function show_ot_pivot_dialog(frm) {
+    ensure_ot_dialog_styles();
+
+    const ot_rows = () => (frm.doc.ot_employees || []).filter(d => d.employee && d.date);
+    if (!ot_rows().length) {
+        frappe.show_alert({
+            message: __('No overtime entries yet'),
+            indicator: 'orange'
+        });
+        return;
+    }
+    const editable = ot_rows_deletable(frm);
+    const start_rows = ot_rows().length;
 
     const dialog = new frappe.ui.Dialog({
         title: __('Summary Table') + (frm.doc.name ? ' — ' + frm.doc.name : ''),
@@ -1491,234 +1890,544 @@ function show_ot_pivot_dialog(frm) {
     });
     dialog.show();
     dialog.$wrapper.addClass('ot-reg-modal');
-    dialog.get_field('pivot_html').$wrapper.html(
-        '<div class="ot-pivot-summary">' + ot_esc(summary) + '</div>'
-        + '<div class="ot-pivot"><table><thead>' + head + '</thead><tbody>' + body + foot + '</tbody></table></div>'
-    );
-
-    // Note column: employees who finish the shift early (pregnant / maternity leave /
-    // young child) on at least one of the pivot's OT dates — same rule as the
-    // pre-save check (server: get_ot_maternity_benefits). Filled asynchronously.
-    frappe.xcall(
-        'customize_erpnext.customize_erpnext.doctype.overtime_registration.overtime_registration.get_ot_maternity_benefits',
-        { employees: Array.from(byEmployee.keys()), dates: dates }
-    ).then(res => {
-        const by_emp = (res && res.employees) || {};
-        const early = __('Shift ends {0} hour(s) early', [ot_num(flt((res && res.hours) || 1))]);
-        const icons = {
-            'Pregnant': ['\u{1F930}', __('Pregnant')],
-            'Maternity Leave': ['\u{1F931}', __('Maternity Leave')],
-            'Young Child': ['\u{1F476}', __('Young child under 12 months')]
-        };
-        dialog.$wrapper.find('.ot-pivot-note').each(function () {
-            const phases = by_emp[$(this).attr('data-emp')];
-            if (!phases) return;
-            $(this).html(phases.filter(p => icons[p]).map(p =>
-                '<span title="' + ot_esc(icons[p][1] + ' — ' + early) + '">' + icons[p][0] + '</span>'
-            ).join(' '));
-        });
-    }).catch(() => { /* API error — leave the notes empty, the table still works */ });
-}
-
-
-// Validation functions
-function validate_required_fields(frm) {
-    let hasErrors = false;
-
-    for (let d of frm.doc.ot_employees || []) {
-        if (!d.date || !d.begin_time || !d.end_time) {
-            frappe.msgprint(__(`Row #{0}: Employee, Date, Begin Time, and End Time are required.`, [d.idx]));
-            hasErrors = true;
-        }
-    }
-
-    if (hasErrors) {
-        frappe.validated = false;
-        return false;
-    }
-    return true;
-}
-
-// Validate time order: begin_time < end_time
-function validate_time_order(frm) {
-    for (let d of frm.doc.ot_employees || []) {
-        if (d.begin_time && d.end_time) {
-            // Convert time strings to Date objects for proper comparison
-            const time_begin = new Date(`2000-01-01T${d.begin_time}`);
-            const time_end = new Date(`2000-01-01T${d.end_time}`);
-
-            if (time_begin >= time_end) {
-
-                frappe.msgprint(__('Row #{0}: Begin Time ({1}) must be before End Time ({2})', [d.idx, d.begin_time, d.end_time]));
-                frappe.validated = false;
-                return false;
-            }
-        }
-    }
-    return true;
-}
-
-// Validate duplicate rows within form (same employee, date, time)
-function validate_duplicate_rows(frm) {
-    const entries = [];
-
-    for (let d of frm.doc.ot_employees || []) {
-        if (!d.employee || !d.date || !d.begin_time || !d.end_time) {
-            continue;
-        }
-
-        entries.push({
-            idx: d.idx,
-            employee: d.employee,
-            employee_name: d.employee_name,
-            date: d.date,
-            begin_time: d.begin_time,
-            end_time: d.end_time
-        });
-    }
-
-    // Check for duplicates
-    for (let i = 0; i < entries.length; i++) {
-        for (let j = i + 1; j < entries.length; j++) {
-            const entry1 = entries[i];
-            const entry2 = entries[j];
-
-            // Same employee and date
-            if (entry1.employee === entry2.employee && entry1.date === entry2.date) {
-                // Check for exact match or time overlap
-                if (times_overlap(entry1.begin_time, entry1.end_time, entry2.begin_time, entry2.end_time)) {
-                    frappe.msgprint(__('Rows {0} and {1}: Duplicate OT for employee {2} on {3}',
-                        [entry1.idx, entry2.idx, entry1.employee_name, entry1.date]));
-                    frappe.validated = false;
-                    return false;
-                }
-            }
-        }
-    }
-    return true;
-}
-
-// Validate that each employee has only one post-shift OT entry per day in this form
-// Multiple entries should be combined into one continuous entry
-function validate_single_post_shift_entry(frm) {
-    // Group entries by employee and date
-    const employee_date_entries = {};
-
-    for (let d of frm.doc.ot_employees || []) {
-        if (!d.employee || !d.date || !d.begin_time || !d.end_time) {
-            continue;
-        }
-
-        const key = `${d.employee}_${d.date}`;
-        if (!employee_date_entries[key]) {
-            employee_date_entries[key] = [];
-        }
-        employee_date_entries[key].push({
-            idx: d.idx,
-            employee: d.employee,
-            employee_name: d.employee_name,
-            date: d.date,
-            begin_time: d.begin_time,
-            end_time: d.end_time
-        });
-    }
-
-    // Check each employee-date group
-    for (let key in employee_date_entries) {
-        const entries = employee_date_entries[key];
-
-        // If only one entry, no need to check
-        if (entries.length <= 1) {
-            continue;
-        }
-
-        // If multiple entries, they should all be continuous (handled by Python validation)
-        // But we should warn that multiple entries for same employee should be combined
-        const rows = entries.map(e => e.idx).join(', ');
-        const employee_name = entries[0].employee_name;
-        const date = entries[0].date;
-
-        frappe.msgprint({
-            title: __('Warning'),
-            message: __('Rows {0}: Employee {1} has {2} OT entries on {3}. Combine them into one continuous entry.',
-                [rows, employee_name, entries.length, frappe.datetime.str_to_user(date)]),
-            indicator: 'orange'
-        });
-        frappe.validated = false;
-        return false;
-    }
-
-    return true;
-}
-
-// Dead code removed: validate_ot_continuity was not called from form validate method
-
-
-function check_all_before_save(frm) {
-    // Results are matched back to the ROW OBJECTS captured here, never to the grid
-    // idx: Frappe renumbers idx when a row is removed (OTR-261112-0002, 12/11/2026 —
-    // an empty top row was removed asynchronously after this list was sent, every
-    // idx shifted by one and the 1-hour move landed on the wrong employee/day).
-    const rows_to_check = (frm.doc.ot_employees || [])
-        .filter(d => d.employee && d.date && d.begin_time && d.end_time);
-    const entries_to_check = rows_to_check.map((d, i) => ({
-            idx: i + 1,   // position key into rows_to_check — echoed back by the server
-            employee: d.employee,
-            employee_name: d.employee_name,
-            date: d.date,
-            begin_time: d.begin_time,
-            end_time: d.end_time
-        }));
-
-    if (entries_to_check.length === 0) {
-        frm.pre_save_check_done = true;
-        frm.save();
-        return;
-    }
-
-    Promise.all([
-        frappe.xcall(
-            'customize_erpnext.customize_erpnext.doctype.overtime_registration.overtime_registration.check_employees_with_maternity_benefits',
-            { entries: entries_to_check }
-        ),
-        frappe.xcall(
-            'customize_erpnext.customize_erpnext.doctype.overtime_registration.overtime_registration.check_overtime_conflicts',
-            { entries: entries_to_check, current_doc_name: frm.doc.name || 'new' }
-        )
-    ]).then(([maternity_raw, conflict_raw]) => {
-        // _row = the form row; idx = its CURRENT row number (for display)
-        const bind = list => (list || []).map(r => {
-            const row = rows_to_check[r.idx - 1];
-            return row ? Object.assign({}, r, { _row: row, idx: row.idx }) : null;
-        }).filter(Boolean);
-        const maternity_results = bind(maternity_raw);
-        const conflict_results = bind(conflict_raw);
-        const has_maternity = maternity_results.length > 0;
-        const has_conflicts = conflict_results.length > 0;
-
-        if (!has_maternity && !has_conflicts) {
-            frm.pre_save_check_done = true;
-            frm.save();
+    const $w = dialog.get_field('pivot_html').$wrapper;
+    const notes = {};
+    const render = () => {
+        const entries = ot_rows();
+        const deleted = start_rows - entries.length;
+        // the deletion is in the form only: say so until the form is saved
+        const unsaved = deleted > 0
+            ? '<div class="ot-pivot-unsaved">' + ot_esc(__('{0} row(s) deleted. Save the form to keep the change.', [deleted])) + '</div>'
+            : '';
+        if (!entries.length) {
+            $w.html(unsaved + '<div class="ot-list-empty">' + ot_esc(__('No overtime entries yet')) + '</div>');
             return;
         }
+        const pivot = build_ot_pivot_html(entries.map(ot_row_cell), { editable });
+        const summary = __('{0} employee(s) · {1} day(s) · {2} row(s)',
+            [pivot.employees.length, pivot.dates.length, pivot.rows]);
+        const x = '<span class="ot-x-key" aria-hidden="true">×</span>';
+        const help = editable
+            ? '<div class="ot-pivot-help">' + __('Delete: {0} in a cell removes that day · {0} next to a name removes every day of the employee (asks first)', [x]) + '</div>'
+            : '';
+        $w.html('<div class="ot-pivot-summary">' + ot_esc(summary) + '</div>' + help + unsaved + pivot.html);
+        fill_ot_pivot_notes($w, pivot.employees, pivot.dates, notes);
+    };
+    render();
+    if (editable) ot_bind_pivot_delete($w, frm, render);
+}
 
-        show_ot_precheck_dialog(frm, has_maternity ? maternity_results : [], has_conflicts ? conflict_results : []);
-    }).catch((e) => {
-        console.error('Pre-save check failed — saving without it', e);
-        frm.pre_save_check_done = true;
-        frm.save();
+// The form's own rule for deleting rows of the OT table: draft, write permission, the
+// workflow and the "synced to MongoDB" lock (frm.set_read_only) all end up in the grid
+function ot_rows_deletable(frm) {
+    const grid = frm.fields_dict.ot_employees && frm.fields_dict.ot_employees.grid;
+    return !!grid && grid.is_editable() && !grid.df.cannot_delete_rows;
+}
+
+// × on a cell deletes that row; × next to a name deletes every row of the employee (asks first)
+function ot_bind_pivot_delete($scope, frm, after) {
+    const done = () => after && after();
+    $scope.on('click.ot', '.ot-slot-del', function (e) {
+        e.stopPropagation();
+        const name = $(this).attr('data-row');
+        const d = (frm.doc.ot_employees || []).find(r => r.name === name);
+        if (!d) return;
+        // Same Yes / No confirm as × next to the name (user 08/12/2026)
+        // "Monday 14/12/2026" (vi: "Thứ 2 14/12/2026")
+        const weekday = d.date ? [__('Sunday', null, 'OT weekday'), __('Monday', null, 'OT weekday'),
+            __('Tuesday', null, 'OT weekday'), __('Wednesday', null, 'OT weekday'), __('Thursday', null, 'OT weekday'),
+            __('Friday', null, 'OT weekday'), __('Saturday', null, 'OT weekday')][new Date(d.date + 'T00:00:00').getDay()] + ' ' : '';
+        const what = '<b>' + ot_esc(d.employee) + (d.employee_name ? ' ' + ot_esc(d.employee_name) : '') + '</b>, '
+            + ot_esc(weekday + (frappe.datetime.str_to_user(d.date) || '')) + ', '
+            + ot_esc(String(d.begin_time || '').slice(0, 5)) + '–' + ot_esc(String(d.end_time || '').slice(0, 5));
+        frappe.confirm(__('Delete this overtime row: {0}?', [what]), () => {
+            ot_delete_rows(frm, [name]);
+            done();
+        });
+    });
+    $scope.on('click.ot', '.ot-emp-del', function () {
+        const emp = $(this).attr('data-emp');
+        const names = (frm.doc.ot_employees || []).filter(d => d.employee === emp).map(d => d.name);
+        if (!names.length) return;
+        frappe.confirm(__('Delete all {0} row(s) of {1}?', [names.length, '<b>' + ot_esc(emp) + '</b>']), () => {
+            ot_delete_rows(frm, names);
+            done();
+        });
     });
 }
 
-// ── Pre-save check dialog (thiết kế lại 12/11/2026) ─────────────────────────
-// Thai sản / con nhỏ: chọn cách lùi giờ tăng ca bằng 3 thẻ, mỗi thẻ có dải thời
-// gian minh hoạ (lấy dòng đầu làm ví dụ); bảng NV bên dưới đổi cột "Sau khi lưu"
-// theo lựa chọn. Mặc định 'start' = chỉ dời giờ bắt đầu (user chốt 12/11/2026).
+// ── Tabs of the employee dialog: "Select" (plan + roster) / "List" (the table) ──
+function inject_ot_tabs(frm) {
+    const state = _get_dialog_state(frm);
+    const dialog = state.currentDialog;
+    const $modal_body = dialog.$wrapper.find('.modal-body').first();
+    if ($modal_body.find('.ot-tabs').length) return;
+    const $tabs = $(`<div class="ot-tabs" role="tablist">
+        <button type="button" role="tab" class="ot-tab active" data-tab="pick" aria-selected="true">${ot_esc(__('Select'))}</button>
+        <button type="button" role="tab" class="ot-tab" data-tab="list" aria-selected="false">${ot_esc(__('List'))}
+            <span class="ot-tab-count">0</span><span class="ot-tab-blocked" hidden></span>
+        </button>
+    </div>`);
+    $modal_body.prepend($tabs);
+    $('<div class="ot-list-pane" role="tabpanel" hidden></div>').insertAfter($(dialog.body));
+    $tabs.on('click', '.ot-tab', function () {
+        ot_switch_tab(frm, $(this).attr('data-tab'));
+    });
+    refresh_ot_list_tab(frm);
+}
+
+function ot_switch_tab(frm, tab) {
+    const state = _get_dialog_state(frm);
+    const dialog = state.currentDialog;
+    if (!dialog) return;
+    state.activeTab = tab;
+    dialog.$wrapper.find('.ot-tab').each(function () {
+        const on = $(this).attr('data-tab') === tab;
+        $(this).toggleClass('active', on).attr('aria-selected', String(on));
+    });
+    $(dialog.body).toggle(tab === 'pick');
+    dialog.$wrapper.find('.ot-list-pane').prop('hidden', tab !== 'list');
+    if (tab === 'list') render_ot_list_pane(frm);
+}
+
+// Badge (rows of the form, blocked cells) + redraw the List tab when it is open
+function refresh_ot_list_tab(frm) {
+    const state = _get_dialog_state(frm);
+    const dialog = state.currentDialog;
+    if (!dialog) return;
+    const rows = (frm.doc.ot_employees || []).filter(d => d.employee && d.date).length;
+    dialog.$wrapper.find('.ot-tab-count').text(rows);
+    const blocked = state.blockedCells.length;
+    dialog.$wrapper.find('.ot-tab-blocked').prop('hidden', !blocked).text(blocked || '')
+        .attr('title', blocked ? __('{0} cell(s) blocked, not added', [blocked]) : '');
+    if (state.activeTab === 'list') {
+        clearTimeout(state.listTimer);
+        state.listTimer = setTimeout(() => render_ot_list_pane(frm), 60);
+    }
+}
+
+// Cells "Add Selected" would add now (light cells): selected employees × days, minus
+// the days already registered in another form (skipped when adding)
+function ot_preview_cells(frm) {
+    const state = _get_dialog_state(frm);
+    const dialog = state.currentDialog;
+    const win = ot_dialog_window(state);
+    if (!dialog || !win || !state.selectedEmployees.size) return [];
+    const week = ot_week_dates(state);
+    const dates = ot_day_fields().map((d, i) => (state.selectedDays.has(d) ? week[i] : null)).filter(Boolean);
+    const begin = dialog.get_value('time_begin');
+    const end = dialog.get_value('time_end');
+    const cells = [];
+    state.selectedEmployees.forEach(emp => dates.forEach(date => {
+        if (ot_registered_on(state, emp.name, date, win).length) return;
+        cells.push({
+            kind: 'preview', employee: emp.name, employee_name: emp.employee_name, group: emp.custom_group,
+            date: date, begin_time: begin, end_time: end
+        });
+    }));
+    return cells;
+}
+
+function render_ot_list_pane(frm) {
+    const state = _get_dialog_state(frm);
+    const dialog = state.currentDialog;
+    if (!dialog) return;
+    const $pane = dialog.$wrapper.find('.ot-list-pane');
+    if (!$pane.length) return;
+
+    const cells = (frm.doc.ot_employees || []).filter(d => d.employee && d.date).map(d => {
+        const c = ot_row_cell(d);
+        const warnings = state.cellIssues[d.name] || [];
+        if (warnings.length) {
+            c.warn = true;
+            c.tip = warnings.map(ot_issue_text).join('\n');
+        }
+        return c;
+    });
+    state.blockedCells.forEach(b => cells.push(Object.assign({}, b, {
+        kind: 'blocked',
+        tip: b.issues.filter(i => i.level === 'block').map(ot_issue_text).join('\n')
+    })));
+    // a cell refused at Add Selected is drawn once (red), not again as "selected"
+    const blocked_keys = new Set(state.blockedCells.map(ot_cell_key));
+    const preview = ot_preview_cells(frm).filter(c => !blocked_keys.has(ot_cell_key(c)));
+    preview.forEach(c => cells.push(c));
+
+    if (!cells.length) {
+        $pane.html('<div class="ot-list-empty">'
+            + ot_esc(__('No rows yet. Choose employees and days in the Select tab, then press Add Selected.')) + '</div>');
+        return;
+    }
+
+    const pivot = build_ot_pivot_html(cells, { editable: true });
+    const summary = [__('{0} employee(s) · {1} day(s) · {2} row(s) · {3} man-hours',
+        [pivot.employees.length, pivot.dates.length, pivot.rows, ot_num(pivot.total_hours)])];
+    if (preview.length) summary.push(__('{0} cell(s) selected, not added yet', [preview.length]));
+    const legend = '<div class="ot-legend">'
+        + '<span><i class="lg-preview"></i>' + ot_esc(__('Selected, not added yet')) + '</span>'
+        + '<span><i class="lg-blocked"></i>' + ot_esc(__('Blocked, not added')) + '</span>'
+        + '<span><i class="lg-warn"></i>' + ot_esc(__('Added, with a warning')) + '</span></div>';
+    $pane.html('<div class="ot-list-head"><div class="ot-pivot-summary">' + ot_esc(summary.join(' · ')) + '</div>'
+        + legend + '</div>' + pivot.html + ot_list_issues_html(frm));
+    fill_ot_pivot_notes($pane, pivot.employees, pivot.dates, state.noteCache);
+
+    $pane.off('click.ot');
+    ot_bind_pivot_delete($pane, frm);   // ot_delete_rows redraws this tab
+    $pane.on('click.ot', '.ot-slot-blocked', function () {
+        const $item = $pane.find('.ot-issue[data-cell="' + $(this).attr('data-cell') + '"]');
+        if (!$item.length) return;
+        $item[0].scrollIntoView({ behavior: 'smooth', block: 'center' });
+        $item.addClass('flash');
+        setTimeout(() => $item.removeClass('flash'), 900);
+    });
+    $pane.on('click.ot', '[data-discard]', function () {
+        const id = $(this).attr('data-discard');
+        state.blockedCells = state.blockedCells.filter(c => c.id !== id);
+        refresh_ot_list_tab(frm);
+    });
+    $pane.on('click.ot', '[data-fix]', function () {
+        ot_fix_blocked_cell(frm, $(this).attr('data-fix'));
+    });
+    $pane.on('click.ot', '[data-del-row]', function () {
+        ot_delete_rows(frm, [$(this).attr('data-del-row')]);
+    });
+}
+
+// Under the table: blocked cells (reason + fix / discard) and the warnings of added rows
+function ot_list_issues_html(frm) {
+    const state = _get_dialog_state(frm);
+    const who = c => '<b>' + ot_esc(c.employee) + '</b> <span class="ot-muted">'
+        + ot_esc(c.employee_name || '') + ' · ' + ot_esc(frappe.datetime.str_to_user(c.date))
+        + ' · ' + ot_esc(String(c.begin_time || '').slice(0, 5)) + '–' + ot_esc(String(c.end_time || '').slice(0, 5))
+        + '</span>';
+    let html = '';
+
+    if (state.blockedCells.length) {
+        html += '<div class="ot-issues-title">' + ot_esc(__('Blocked, not added ({0})', [state.blockedCells.length])) + '</div>';
+        state.blockedCells.forEach(c => {
+            const blocks = c.issues.filter(i => i.level === 'block');
+            const trim = blocks.find(i => i.fix && i.fix.type === 'trim' && (i.rows || [])[0] === c.id);
+            html += '<div class="ot-issue blocked" data-cell="' + ot_esc(c.id) + '">'
+                + '<div class="ot-issue-who">' + who(c) + '</div>'
+                + blocks.map(i => '<div class="ot-issue-msg">' + i.message + '</div>').join('')
+                + '<div class="ot-issue-actions">'
+                + (trim ? '<button type="button" class="btn btn-xs btn-default" data-fix="' + ot_esc(c.id) + '">'
+                    + __('Change to {0}', [ot_esc(trim.fix.begin.slice(0, 5) + '–' + trim.fix.end.slice(0, 5))]) + '</button>' : '')
+                + '<button type="button" class="btn btn-xs btn-default" data-discard="' + ot_esc(c.id) + '">'
+                + ot_esc(__('Discard')) + '</button></div></div>';
+        });
+    }
+
+    // warnings: one entry per issue (a monthly-limit warning covers several cells)
+    const seen = new Map();
+    (frm.doc.ot_employees || []).forEach(d => (state.cellIssues[d.name] || []).forEach(i => {
+        const key = i.code + '|' + i.employee + '|' + i.message;
+        if (!seen.has(key)) seen.set(key, { issue: i, rows: [] });
+        seen.get(key).rows.push(d);
+    }));
+    if (seen.size) {
+        html += '<div class="ot-issues-title">' + ot_esc(__('Warnings ({0})', [seen.size])) + '</div>';
+        seen.forEach(({ issue, rows }) => {
+            const single = rows.length === 1 ? rows[0] : null;
+            html += '<div class="ot-issue">'
+                + '<div class="ot-issue-who">' + (single ? who(single)
+                    : '<b>' + ot_esc(issue.employee) + '</b> <span class="ot-muted">' + ot_esc(issue.employee_name || '')
+                    + ' · ' + ot_esc(__('{0} row(s)', [rows.length])) + '</span>') + '</div>'
+                + '<div class="ot-issue-msg">' + issue.message + '</div>'
+                + (single && issue.fix && issue.fix.type === 'delete'
+                    ? '<div class="ot-issue-actions"><button type="button" class="btn btn-xs btn-default" data-del-row="'
+                    + ot_esc(single.name) + '">' + ot_esc(__('Delete this row')) + '</button></div>' : '')
+                + '</div>';
+        });
+    }
+    return html ? '<div class="ot-issues">' + html + '</div>' : '';
+}
+
+// Blocked cell → its suggested time (server fix "trim"), checked again before adding
+function ot_fix_blocked_cell(frm, id) {
+    const state = _get_dialog_state(frm);
+    const c = state.blockedCells.find(x => x.id === id);
+    if (!c) return;
+    const trim = c.issues.find(i => i.level === 'block' && i.fix && i.fix.type === 'trim' && (i.rows || [])[0] === id);
+    if (!trim) return;
+    const cell = {
+        employee: c.employee, employee_name: c.employee_name, group: c.group, date: c.date,
+        begin_time: trim.fix.begin, end_time: trim.fix.end, reason: c.reason, replaces: []
+    };
+    state.blockedCells = state.blockedCells.filter(x => x.id !== id);
+    ot_add_cells(frm, [cell]).then(res => {
+        if (!res) return;
+        if (res.row_names.length) {
+            state.addedBatches.push({ rows: res.row_names, row_hours: ot_cell_hours(cell) });
+            update_ot_session(frm);
+        }
+        ot_report_added(res);
+    });
+}
+
+// ── Pre-save check (gom về 1 mối 07/12/2026) ────────────────────────────────
+// The rules live on the server: precheck_ot runs the same check as validate() on the
+// form as it is on screen.
+//   blocking issues → show_ot_block_dialog: suggested fixes, "Apply fixes & check again"
+//   only warnings   → show_ot_warnings_dialog: maternity cards (2 ways, as before) + the
+//                      other warnings, "Save anyway"
+//   network / server error → save: validate() still checks everything on the server
+// Rows are matched by `name` (Frappe renumbers idx on delete, OTR-261112-0002).
+// opts.warnings_ok: the warnings were already accepted, only blocking issues stop the save.
+function check_all_before_save(frm, opts) {
+    opts = opts || {};
+    const save = () => {
+        frm.pre_save_check_done = true;
+        frm.save();
+    };
+    // Printed registration (Access Log "Print"): ask first, like Delete (user 08/12/2026).
+    // Asked once per round of edits: "Save anyway" is kept until the form refreshes (after
+    // the save or a reload), so re-checks after fixing rule errors do not ask again.
+    // Not asked when nothing changed: Frappe then saves nothing ("No changes in document").
+    const ot_ns = window.customize_erpnext && customize_erpnext.overtime;
+    if (!frm.is_new() && frm.is_dirty() && !frm._ot_print_ok && ot_ns && ot_ns.confirm_printed_delete) {
+        // The lookup freezes the page; "Do not save" / closing the dialog: nothing is saved,
+        // the changes stay in the form
+        ot_ns.confirm_printed_delete([frm.doc.name], () => {
+            frm._ot_print_ok = true;
+            check_all_before_save(frm, opts);
+        }, 'edit');
+        return;
+    }
+    // empty table: Frappe reports the missing mandatory table itself
+    if (!(frm.doc.ot_employees || []).some(d => d.employee)) return save();
+    if (frm._ot_checking) return;   // Save pressed again while checking
+    frm._ot_checking = true;
+
+    ot_precheck(frm).then(issues => {
+        frm._ot_checking = false;
+        const blocks = issues.filter(i => i.level === 'block');
+        const warnings = issues.filter(i => i.level !== 'block');
+        if (blocks.length) return show_ot_block_dialog(frm, blocks);
+        if (!warnings.length || opts.warnings_ok) return save();
+        show_ot_warnings_dialog(frm, warnings, save);
+    }, e => {
+        frm._ot_checking = false;
+        console.error('Pre-save check failed — saving without it (the server checks again)', e);
+        save();
+    });
+}
+
+// More blocking issues than this → one summary instead of a card each (user chốt 13/11/2026)
+const OT_CONFLICT_LIST_MAX = 10;
 
 function ot_hm(minutes) {
     const m = ((Math.round(minutes) % 1440) + 1440) % 1440;
     return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
 }
+
+function ot_precheck_dialog(title, html, primary_label, on_primary) {
+    const opts = {
+        title: title,
+        size: 'large',
+        fields: [{ fieldtype: 'HTML', fieldname: 'body_html' }],
+        secondary_action_label: __('Back to edit'),
+        secondary_action: function () {
+            dialog.hide();   // user edits the form, nothing saved
+        }
+    };
+    if (primary_label) {
+        opts.primary_action_label = primary_label;
+        opts.primary_action = function () {
+            dialog.hide();
+            on_primary();
+        };
+    }
+    const dialog = new frappe.ui.Dialog(opts);
+    dialog.$wrapper.addClass('otp-modal');
+    const $body = dialog.get_field('body_html').$wrapper;
+    $body.html(html);
+    dialog.show();
+    return { dialog, $body };
+}
+
+function show_ot_block_dialog(frm, blocks) {
+    ensure_ot_precheck_styles();
+    const by_name = new Map((frm.doc.ot_employees || []).map(d => [d.name, d]));
+    // one suggested fix per row per round: the whole form is checked again after applying
+    const has_fix = new Set();
+    const items = blocks.map((issue, i) => {
+        const row = (issue.rows || []).length ? by_name.get(issue.rows[0]) : null;
+        let fix = null;
+        if (row && issue.fix && (issue.fix.type === 'delete' || issue.fix.type === 'trim') && !has_fix.has(row.name)) {
+            has_fix.add(row.name);
+            fix = issue.fix;
+        }
+        return { key: 'b' + i, issue: issue, row: row, fix: fix, action: fix ? (fix.type === 'trim' ? 'change' : 'delete') : null };
+    });
+    if (items.length > OT_CONFLICT_LIST_MAX) return show_ot_block_summary(frm, items);
+
+    const span = f => ot_esc(String(f.begin).slice(0, 5) + ' – ' + String(f.end).slice(0, 5));
+    const choice = (it, value, label) => `<label class="otp-choice${it.action === value ? ' selected' : ''}">
+        <input type="radio" name="otp-${it.key}" value="${value}" data-key="${it.key}"${it.action === value ? ' checked' : ''}>${label}</label>`;
+    const choices = it => !it.fix ? '' : `<div class="otp-choices">
+        ${it.fix.type === 'trim' ? choice(it, 'change', __('Change to {0}', ['<b class="otp-num">' + span(it.fix) + '</b>'])) : ''}
+        ${choice(it, 'delete', __('Delete this row'))}
+        ${choice(it, 'manual', __('I will fix it myself'))}
+    </div>`;
+    const fixable = items.filter(it => it.fix).length;
+
+    const html = `<div class="otp"><div class="otp-section">
+        <p class="otp-title otp-conflict-title">${__('{0} problem(s) must be fixed before saving', [items.length])}</p>
+        <p class="otp-lead">${fixable
+            ? __('Choose a fix for each row, or fix it yourself in the form. The form is checked again before saving.')
+            : __('Fix these in the form, then save again.')}</p>
+        <div class="otp-conflicts">${items.map(it => ot_block_card_html(it, choices(it))).join('')}</div>
+    </div></div>`;
+
+    const { $body } = ot_precheck_dialog(__('Cannot save yet'), html,
+        fixable ? __('Apply fixes & check again') : null,
+        () => ot_apply_block_fixes(frm, items));
+
+    $body.on('change', '.otp-choices input', function () {
+        const it = items.find(x => x.key === $(this).attr('data-key'));
+        it.action = this.value;
+        $(this).closest('.otp-choices').find('.otp-choice').each(function () {
+            $(this).toggleClass('selected', $(this).find('input').val() === it.action);
+        });
+    });
+}
+
+// label and message come from the server (HTML, user data already escaped)
+function ot_block_card_html(it, extra) {
+    return `<div class="otp-conflict">
+        <div class="otp-conflict-head">
+            <span>${it.issue.label ? '<b>' + it.issue.label + '</b>' : ''}</span>
+            <span class="otp-tag otp-tag-block">${ot_esc(it.issue.title || '')}</span>
+        </div>
+        <div class="otp-conflict-times">${it.issue.message}</div>
+        ${extra || ''}
+    </div>`;
+}
+
+// Too many to list one by one (usually the whole group registered twice): counts per
+// rule + the other registrations involved + every problem in a scrolling list.
+function show_ot_block_summary(frm, items) {
+    const total = (frm.doc.ot_employees || []).filter(d => d.employee).length;
+    const fixable = items.filter(it => it.fix).length;
+    const by_title = new Map();
+    items.forEach(it => {
+        const t = it.issue.title || it.issue.code;
+        by_title.set(t, (by_title.get(t) || 0) + 1);
+    });
+    // rows of this form per other registration involved (a row counts once per registration)
+    const by_doc = new Map();
+    items.forEach(it => new Set((it.issue.others || []).map(o => o.doc)).forEach(doc => {
+        by_doc.set(doc, (by_doc.get(doc) || 0) + 1);
+    }));
+    const docs = Array.from(by_doc.entries()).sort((a, b) => b[1] - a[1]);
+
+    const html = `<div class="otp"><div class="otp-section">
+        <p class="otp-title otp-conflict-title">${__('{0} problem(s) must be fixed before saving', [items.length])}</p>
+        <p class="otp-lead">${Array.from(by_title.entries()).map(([t, c]) => `${ot_esc(t)}: <b>${c}</b>`).join(' · ')}</p>
+        ${docs.length ? `<div class="otp-table-wrap"><table class="otp-table">
+            <thead><tr><th>${__('Conflicts with')}</th><th>${__('Rows', null, 'OT conflict row count')}</th></tr></thead>
+            <tbody>${docs.map(([doc, c]) => `<tr>
+                <td><a href="/app/overtime-registration/${encodeURIComponent(doc)}" target="_blank">${ot_esc(doc)}</a></td>
+                <td class="otp-num">${c}</td>
+            </tr>`).join('')}</tbody>
+        </table></div>` : ''}
+        <div class="otp-issue-list">${items.map(it => `<div>${it.issue.label ? '<b>' + it.issue.label + '</b>: ' : ''}${it.issue.message}</div>`).join('')}</div>
+        <p class="otp-lead otp-summary-note">${fixable
+            ? __('{0} of them have a suggested fix: delete the row, or keep only the part that is still free.', [fixable])
+            : __('Fix these in the form, then save again.')}</p>
+    </div></div>`;
+
+    const ui = ot_precheck_dialog(__('Cannot save yet'), html,
+        fixable ? __('Apply {0} suggested fix(es) & check again', [fixable]) : null,
+        () => ot_apply_block_fixes(frm, items));
+    if (docs.length) {
+        ui.dialog.add_custom_action(__('Delete the whole table ({0} rows)', [total]), () => {
+            ui.dialog.hide();
+            frappe.confirm(__('Delete all {0} rows of this form? Nothing has been saved yet.', [total]), () => {
+                (frm.doc.ot_employees || []).slice().forEach(r => frappe.model.clear_doc(r.doctype, r.name));
+                frm.dirty();
+                frm.refresh_field('ot_employees');
+                frappe.show_alert({ message: __('Table cleared — the form has not been saved.'), indicator: 'orange' });
+            });
+        }, 'btn-danger btn-sm');
+    }
+}
+
+// Apply the chosen fixes (delete / keep the free part), then check the whole form again
+function ot_apply_block_fixes(frm, items) {
+    let changed = 0;
+    items.forEach(it => {
+        if (!it.fix || !it.row || !(frm.doc.ot_employees || []).includes(it.row)) return;
+        if (it.action === 'delete') {
+            frappe.model.clear_doc(it.row.doctype, it.row.name);   // renumbers idx synchronously
+            changed++;
+        } else if (it.action === 'change' && it.fix.type === 'trim') {
+            it.row.begin_time = it.fix.begin;
+            it.row.end_time = it.fix.end;
+            changed++;
+        }
+    });
+    if (!changed) return;   // nothing chosen: the user fixes the rows in the form
+    frm.dirty();
+    frm.refresh_field('ot_employees');
+    ot_sync_common_reason(frm);
+    frappe.show_alert({ message: __('Applied {0} fix(es), checking again', [changed]), indicator: 'blue' });
+    check_all_before_save(frm);
+}
+
+// Only warnings left: maternity cards (choose 1 of the 2 ways, user 12/11/2026) + the other
+// warnings (full-day leave, unknown employee; monthly / yearly hours while R15 is on) → "Save anyway"
+function show_ot_warnings_dialog(frm, warnings, save) {
+    ensure_ot_precheck_styles();
+    const by_name = new Map((frm.doc.ot_employees || []).map(d => [d.name, d]));
+    const maternity = [];
+    warnings.filter(w => w.code === 'R17' && w.fix).forEach(w => {
+        const row = by_name.get((w.rows || [])[0]);
+        if (!row || maternity.some(m => m._row === row)) return;
+        maternity.push(Object.assign({}, w.fix, {
+            _row: row, idx: row.idx, employee: row.employee,
+            employee_name: row.employee_name || w.employee_name,
+            date: row.date, begin_time: row.begin_time, end_time: row.end_time
+        }));
+    });
+    const others = warnings.filter(w => w.code !== 'R17');
+    if (!maternity.length && !others.length) return save();
+    const state = { mode: 'start' };
+
+    const html = '<div class="otp">'
+        + (maternity.length ? ot_maternity_section_html(maternity, state) : '')
+        + (others.length ? ot_warning_list_html(others) : '')
+        + '</div>';
+    const { $body } = ot_precheck_dialog(__('Pre-save check'), html,
+        others.length ? __('Save anyway') : __('Save'),
+        () => {
+            if (!maternity.length) return save();
+            // always one of the 2 ways — no "keep as entered" (user 12/11/2026)
+            adjust_maternity_employee_times(frm, maternity, state.mode);
+            // the moved rows are checked again; the warnings were accepted
+            check_all_before_save(frm, { warnings_ok: true });
+        });
+    if (maternity.length) bind_ot_maternity_section($body, maternity, state);
+}
+
+function ot_warning_list_html(warnings) {
+    return `<div class="otp-section">
+        <p class="otp-title">${__('Warnings ({0})', [warnings.length])}</p>
+        <p class="otp-lead">${__('These do not stop the save. Check them, then save anyway or go back to edit.')}</p>
+        <div class="otp-warnings">${warnings.map(w => `<div class="otp-warning">
+            <div class="otp-conflict-head">
+                <span>${w.label ? '<b>' + w.label + '</b>' : ''}</span>
+                <span class="otp-tag">${ot_esc(w.title || '')}</span>
+            </div>
+            <div class="otp-warning-msg">${w.message}</div>
+        </div>`).join('')}</div>
+    </div>`;
+}
+
+// ── Thai sản / con nhỏ: chọn cách lùi giờ tăng ca bằng 2 thẻ (thiết kế 12/11/2026) ──
+// Each card has a timeline (first row as the example); the table below shows every row
+// after the chosen way. Default 'start' = move the start time only (user 12/11/2026).
 
 // OT of one flagged row after `mode` — minutes since midnight
 function ot_precheck_result(row, mode) {
@@ -1745,6 +2454,95 @@ function ot_precheck_timeline(row, mode) {
     const ticks = [work_end, r.end];
     return `<div class="otp-tl" aria-hidden="true"><div class="otp-bar">${bar}</div>
         <div class="otp-ticks">${ticks.map(tick).join('')}</div></div>`;
+}
+
+function ot_maternity_section_html(maternity_rows, state) {
+    const benefit_label = {
+        'Pregnant': '\u{1F930} ' + __('Pregnant'),
+        'Young Child': '\u{1F476} ' + __('Young Child'),
+        'Maternity Leave': '\u{1F931} ' + __('Maternity Leave')
+    };
+    const fmt_date = d => frappe.datetime.str_to_user(d);
+    const span = (a, b) => ot_hm(a) + ' – ' + ot_hm(b);
+    const hours = (a, b) => ot_num((b - a) / 60);
+
+    const ex = maternity_rows[0];
+    const move_h = ot_num(ex.adjust_hours || 1);
+    const same_shift = maternity_rows.every(r => r.shift_end === ex.shift_end);
+    const reduced_end_b = '<b>' + ot_esc(ex.adjusted_shift_end) + '</b>';
+    const shift_end_b = '<b>' + ot_esc(ex.shift_end) + '</b>';
+    const lead = same_shift
+        ? __('Their shift ends at {0} instead of {1}, so their overtime must start at {0}.', [reduced_end_b, shift_end_b])
+        : __('Their shift ends {0} hour(s) earlier, so their overtime must start right after it.', [move_h]);
+
+    const card = (mode, title, note, tag) => {
+        const r = ot_precheck_result(ex, mode);
+        return `<label class="otp-card${mode === state.mode ? ' selected' : ''}" data-mode="${mode}">
+            <input type="radio" name="otp-mode" value="${mode}"${mode === state.mode ? ' checked' : ''}>
+            <div class="otp-card-head"><span class="otp-dot"></span><span>${title}</span>${tag ? `<span class="otp-tag">${tag}</span>` : ''}</div>
+            ${ot_precheck_timeline(ex, mode)}
+            <div class="otp-result">${__('Overtime')} ${span(r.begin, r.end)} · ${__('{0} h', [hours(r.begin, r.end)])}</div>
+            <div class="otp-note">${note}</div>
+        </label>`;
+    };
+
+    return `<div class="otp-section">
+        <p class="otp-title">${__('{0} employee(s) finish their shift {1} hour(s) early', [new Set(maternity_rows.map(r => r.employee)).size, move_h])}</p>
+        <p class="otp-lead">${__('Pregnant / young child')}: ${lead}</p>
+
+        <div class="otp-step"><span class="otp-step-no">1</span>${__('Choose how to move their overtime')}</div>
+        <div class="otp-example">${__('Illustration: row {0} — {1}, overtime entered {2}', [ex.idx, ot_esc(ex.employee_name || ex.employee), span(ot_time_to_minutes(ex.begin_time), ot_time_to_minutes(ex.end_time))])}</div>
+        <div class="otp-legend">
+            <span><i style="background:var(--otp-work)"></i>${__('Working hours')}</span>
+            <span><i style="background:var(--otp-ot)"></i>${__('Overtime')}</span>
+        </div>
+        <div class="otp-cards">
+            ${card('start', __('Move start time only'),
+                __('Goes home with the team. Overtime is {0} hour(s) longer.', [move_h]), __('Default'))}
+            ${card('both', __('Move start and end time'),
+                __('Same overtime hours. Goes home {0} hour(s) earlier.', [move_h]))}
+        </div>
+
+        <div class="otp-step"><span class="otp-step-no">2</span>${__('Check the result')}</div>
+        <div class="otp-table-wrap"><table class="otp-table">
+            <thead><tr>
+                <th>${__('Row', null, 'OT row number')}</th><th>${__('Employee')}</th><th>${__('Overtime')}</th>
+            </tr></thead>
+            <tbody>${maternity_rows.map((r, i) => {
+                const b = ot_time_to_minutes(r.begin_time), e = ot_time_to_minutes(r.end_time);
+                return `<tr>
+                    <td class="otp-num">${r.idx}</td>
+                    <td><b>${ot_esc(r.employee_name || '')}</b>
+                        <span class="otp-badge">${ot_esc(r.employee)} · ${benefit_label[r.benefit_status] || ot_esc(r.benefit_status || '')} · ${fmt_date(r.date)}</span></td>
+                    <td class="otp-num">
+                        <span class="otp-badge">${__('Entered')}: ${span(b, e)}</span>
+                        <span class="otp-after" data-i="${i}"></span>
+                    </td>
+                </tr>`;
+            }).join('')}</tbody>
+        </table></div>
+    </div>`;
+}
+
+function bind_ot_maternity_section($body, maternity_rows, state) {
+    const span = (a, b) => ot_hm(a) + ' – ' + ot_hm(b);
+    const hours = (a, b) => ot_num((b - a) / 60);
+    const render_after = () => {
+        $body.find('.otp-card').each(function () {
+            $(this).toggleClass('selected', $(this).attr('data-mode') === state.mode);
+        });
+        maternity_rows.forEach((r, i) => {
+            const res = ot_precheck_result(r, state.mode);
+            $body.find(`.otp-after[data-i="${i}"]`)
+                .addClass('otp-changed')
+                .text(__('After saving') + ': ' + span(res.begin, res.end) + ' (' + __('{0} h', [hours(res.begin, res.end)]) + ')');
+        });
+    };
+    $body.on('change', 'input[name="otp-mode"]', function () {
+        state.mode = this.value;
+        render_after();
+    });
+    render_after();
 }
 
 function ensure_ot_precheck_styles() {
@@ -1832,6 +2630,17 @@ html[data-theme="dark"] .otp-step-no, html[data-theme-mode="dark"] .otp-step-no 
 .otp-choice input { position: absolute; opacity: 0; pointer-events: none; }
 .otp-choice.selected { border-color: var(--otp-accent); background: var(--otp-wash); color: var(--otp-accent-text); }
 .otp-choice:focus-within { outline: 2px solid var(--otp-accent); outline-offset: 2px; }
+.otp-conflict { border-left: 3px solid var(--otp-danger); }
+.otp-tag-block { color: var(--otp-danger); border-color: currentColor; background: transparent; }
+.otp-issue-list { max-height: 260px; overflow-y: auto; margin-top: 12px; padding: 8px 12px; font-size: 13px;
+    line-height: 1.45; border: 1px solid var(--border-color); border-radius: 8px; }
+.otp-issue-list > div + div { margin-top: 5px; padding-top: 5px; border-top: 1px dashed var(--border-color); }
+.otp-warnings { display: flex; flex-direction: column; gap: 8px; max-height: 340px; overflow-y: auto; }
+.otp-warning { border: 1px solid var(--border-color); border-left: 3px solid var(--otp-ot); border-radius: 10px; padding: 8px 12px; }
+.otp-warning-msg { margin-top: 4px; line-height: 1.45; }
+@media (pointer: coarse) {
+    .otp-choice { padding: 9px 14px; font-size: 14px; }
+}
 @media (max-width: 575px) {
     .otp-cards { grid-template-columns: 1fr; }
 }
@@ -1840,334 +2649,6 @@ html[data-theme="dark"] .otp-step-no, html[data-theme-mode="dark"] .otp-step-no 
 }
 `;
     document.head.appendChild(style);
-}
-
-// Bước 1 trùng phiếu khác → bước 2 lùi giờ thai sản → lưu 1 lần (user chốt 12/11/2026).
-function show_ot_precheck_dialog(frm, maternity_rows, conflict_rows) {
-    ensure_ot_precheck_styles();
-    const total_steps = (conflict_rows.length ? 1 : 0) + (maternity_rows.length ? 1 : 0);
-    const save = () => {
-        frm.pre_save_check_done = true;
-        frm.save();
-    };
-    const open_maternity = () => {
-        // Re-read the rows after step 1: deleted rows drop out, a shortened row that no
-        // longer starts at the normal shift end needs no move, end times may have changed.
-        const rows = frm.doc.ot_employees || [];
-        const remaining = maternity_rows
-            .filter(m => rows.includes(m._row)
-                && ot_time_to_minutes(m._row.begin_time) === ot_time_to_minutes(m.shift_end))
-            .map(m => Object.assign({}, m, {
-                idx: m._row.idx, begin_time: m._row.begin_time, end_time: m._row.end_time
-            }));
-        if (!remaining.length) return save();
-        show_ot_maternity_step(frm, remaining, total_steps, save);
-    };
-    if (conflict_rows.length) {
-        show_ot_conflict_step(frm, conflict_rows, total_steps, maternity_rows.length > 0, open_maternity);
-    } else {
-        open_maternity();
-    }
-}
-
-function ot_precheck_title(step, total_steps) {
-    return total_steps > 1
-        ? __('Pre-save check') + ' · ' + __('Step {0} of {1}', [step, total_steps])
-        : __('Pre-save check');
-}
-
-function ot_precheck_dialog(title, html, primary_label, on_primary) {
-    const dialog = new frappe.ui.Dialog({
-        title: title,
-        size: 'large',
-        fields: [{ fieldtype: 'HTML', fieldname: 'body_html' }],
-        primary_action_label: primary_label,
-        primary_action: function () {
-            dialog.hide();
-            on_primary();
-        },
-        secondary_action_label: __('Back to edit'),
-        secondary_action: function () {
-            dialog.hide();   // user reviews manually, nothing saved
-        }
-    });
-    dialog.$wrapper.addClass('otp-modal');
-    const $body = dialog.get_field('body_html').$wrapper;
-    $body.html(html);
-    dialog.show();
-    return { dialog, $body };
-}
-
-// Phần của dòng này CHƯA nằm trong các dòng đã đăng ký ở phiếu khác (phút).
-// kind: 'duplicate' = trùng y hệt 1 dòng; 'covered' = bị phủ hết; 'trim' = còn phần trống.
-function ot_conflict_plan(from, to, existing) {
-    const exact = existing.some(([a, b]) => a === from && b === to);
-    let free = [[from, to]];
-    existing.forEach(([a, b]) => {
-        free = free.flatMap(([x, y]) => {
-            if (b <= x || a >= y) return [[x, y]];
-            const out = [];
-            if (a > x) out.push([x, a]);
-            if (b < y) out.push([b, y]);
-            return out;
-        });
-    });
-    if (exact) return { kind: 'duplicate', suggestion: null };
-    if (!free.length) return { kind: 'covered', suggestion: null };
-    // one row per employee/day in this form → keep the longest free part (earlier on a tie)
-    const best = free.reduce((p, c) => (c[1] - c[0] > p[1] - p[0] ? c : p));
-    return { kind: 'trim', suggestion: best };
-}
-
-// Bước 1: > 10 dòng trùng thì không liệt kê từng thẻ mà hiện thông báo tóm tắt + 2 nút
-// "Xóa các dòng trùng & tiếp tục" / "Xóa hết bảng" (user chốt 13/11/2026).
-const OT_CONFLICT_LIST_MAX = 10;
-
-function show_ot_conflict_summary(frm, groups, total_steps, has_next, on_done) {
-    const rows = (frm.doc.ot_employees || []).filter(d => d.employee);
-    const total = rows.length;
-    const n = groups.length;
-    const keep = total - n;
-
-    const kind_label = {
-        duplicate: __('Exact duplicate'),
-        covered: __('Already fully registered'),
-        trim: __('Partly overlaps')
-    };
-    const kinds = ['duplicate', 'covered', 'trim']
-        .map(k => [k, groups.filter(g => g.plan.kind === k).length])
-        .filter(([, c]) => c > 0);
-    // rows of this form per other registration (a row counts once per registration)
-    const by_doc = new Map();
-    groups.forEach(g => new Set(g.others.map(o => o.existing_doc)).forEach(doc => {
-        by_doc.set(doc, (by_doc.get(doc) || 0) + 1);
-    }));
-    const docs = Array.from(by_doc.entries()).sort((a, b) => b[1] - a[1]);
-
-    const clear_table = () => {
-        frappe.confirm(__('Delete all {0} rows of this form? Nothing has been saved yet.', [total]), () => {
-            (frm.doc.ot_employees || []).slice().forEach(r => frappe.model.clear_doc(r.doctype, r.name));
-            frm.dirty();
-            frm.refresh_field('ot_employees');
-            frappe.show_alert({ message: __('Table cleared — the form has not been saved.'), indicator: 'orange' });
-        });
-    };
-
-    const html = `<div class="otp"><div class="otp-section">
-        <p class="otp-title otp-conflict-title">${__('{0} row(s) overlap overtime already registered in another form', [n])}</p>
-        <p class="otp-lead">${kinds.map(([k, c]) => `${kind_label[k]}: <b>${c}</b>`).join(' · ')}</p>
-        <div class="otp-table-wrap"><table class="otp-table">
-            <thead><tr><th>${__('Conflicts with')}</th><th>${__('Rows', null, 'OT conflict row count')}</th></tr></thead>
-            <tbody>${docs.map(([doc, c]) => `<tr>
-                <td><a href="/app/overtime-registration/${encodeURIComponent(doc)}" target="_blank">${ot_esc(doc)}</a></td>
-                <td class="otp-num">${c}</td>
-            </tr>`).join('')}</tbody>
-        </table></div>
-        <p class="otp-lead otp-summary-note">${keep > 0
-            ? __('{0} row(s) that do not overlap will be kept.', [keep])
-            : __('Every row of this form is already registered in another form — it may have been registered before.')}</p>
-    </div></div>`;
-
-    let ui;
-    if (keep > 0) {
-        ui = ot_precheck_dialog(ot_precheck_title(1, total_steps), html,
-            has_next ? __('Delete {0} overlapping row(s) and continue', [n]) : __('Delete {0} overlapping row(s) and save', [n]),
-            () => {
-                groups.forEach(g => frappe.model.clear_doc(g.row.doctype, g.row.name));   // renumbers idx
-                frm.refresh_field('ot_employees');
-                on_done();
-            });
-        ui.dialog.add_custom_action(__('Delete the whole table ({0} rows)', [total]), () => {
-            ui.dialog.hide();
-            clear_table();
-        }, 'btn-danger btn-sm');
-    } else {
-        // nothing would be left to save (the table is mandatory): only "clear the table"
-        ui = ot_precheck_dialog(ot_precheck_title(1, total_steps), html,
-            __('Delete the whole table ({0} rows)', [total]), clear_table);
-    }
-}
-
-function show_ot_conflict_step(frm, conflict_rows, total_steps, has_next, on_done) {
-    const span = (a, b) => ot_hm(a) + ' – ' + ot_hm(b);
-    const fmt_date = d => frappe.datetime.str_to_user(d);
-    const row_label = __('Row', null, 'OT row number');
-
-    // one group per row of this form (a row can overlap several rows elsewhere)
-    const groups = [];
-    conflict_rows.forEach(c => {
-        let g = groups.find(x => x.row === c._row);
-        if (!g) {
-            g = { row: c._row, info: c, others: [] };
-            groups.push(g);
-        }
-        g.others.push(c);
-    });
-    groups.forEach((g, i) => {
-        g.key = 'g' + i;
-        g.from = ot_time_to_minutes(g.info.current_from);
-        g.to = ot_time_to_minutes(g.info.current_to);
-        g.plan = ot_conflict_plan(g.from, g.to, g.others.map(o =>
-            [ot_time_to_minutes(o.existing_from), ot_time_to_minutes(o.existing_to)]));
-        g.action = g.plan.kind === 'trim' ? 'change' : 'delete';
-    });
-
-    // Too many to list one by one (usually the whole group registered twice):
-    // short summary + "delete overlapping rows" / "delete the whole table".
-    if (groups.length > OT_CONFLICT_LIST_MAX) {
-        return show_ot_conflict_summary(frm, groups, total_steps, has_next, on_done);
-    }
-
-    const kind_label = {
-        duplicate: __('Exact duplicate'),
-        covered: __('Already fully registered'),
-        trim: __('Partly overlaps')
-    };
-    const choice = (g, value, label) => `<label class="otp-choice${g.action === value ? ' selected' : ''}">
-        <input type="radio" name="otp-${g.key}" value="${value}" data-key="${g.key}"${g.action === value ? ' checked' : ''}>${label}</label>`;
-
-    const html = `<div class="otp"><div class="otp-section">
-        <p class="otp-title otp-conflict-title">${__('{0} row(s) overlap overtime already registered in another form', [groups.length])}</p>
-        <p class="otp-lead">${__('Exact duplicates are deleted by default. Overlapping rows are changed to the part that is not registered yet.')}</p>
-        <div class="otp-conflicts">${groups.map(g => `
-            <div class="otp-conflict">
-                <div class="otp-conflict-head">
-                    <span><b>${row_label} ${g.row.idx}</b> · <b>${ot_esc(g.info.employee_name || '')}</b>
-                        <span class="otp-muted">${ot_esc(g.info.employee)} · ${fmt_date(g.info.date)}</span></span>
-                    <span class="otp-tag otp-tag-${g.plan.kind}">${kind_label[g.plan.kind]}</span>
-                </div>
-                <div class="otp-conflict-times">
-                    <div>${__('This form')}: <b class="otp-num">${span(g.from, g.to)}</b></div>
-                    ${g.others.map(o => `<div class="otp-muted">${__('Already registered in {0}, row {1}: {2}', [
-                        `<a href="/app/overtime-registration/${encodeURIComponent(o.existing_doc)}" target="_blank">${ot_esc(o.existing_doc)}</a>`,
-                        o.existing_idx,
-                        '<span class="otp-num">' + span(ot_time_to_minutes(o.existing_from), ot_time_to_minutes(o.existing_to)) + '</span>'
-                    ])}</div>`).join('')}
-                </div>
-                <div class="otp-choices">
-                    ${g.plan.suggestion ? choice(g, 'change', __('Change to {0}', ['<b class="otp-num">' + span(g.plan.suggestion[0], g.plan.suggestion[1]) + '</b>'])) : ''}
-                    ${choice(g, 'delete', __('Delete this row'))}
-                    ${choice(g, 'keep', __('Keep as is'))}
-                </div>
-            </div>`).join('')}
-        </div>
-    </div></div>`;
-
-    const { $body } = ot_precheck_dialog(ot_precheck_title(1, total_steps), html,
-        has_next ? __('Continue') : __('Save'),
-        () => {
-            const hm = m => ot_hm(m) + ':00';
-            groups.forEach(g => {
-                if (g.action === 'delete') {
-                    frappe.model.clear_doc(g.row.doctype, g.row.name);   // renumbers idx synchronously
-                } else if (g.action === 'change' && g.plan.suggestion) {
-                    g.row.begin_time = hm(g.plan.suggestion[0]);
-                    g.row.end_time = hm(g.plan.suggestion[1]);
-                }
-            });
-            frm.refresh_field('ot_employees');
-            on_done();
-        });
-
-    $body.on('change', '.otp-choices input', function () {
-        const g = groups.find(x => x.key === $(this).attr('data-key'));
-        g.action = this.value;
-        $(this).closest('.otp-choices').find('.otp-choice').each(function () {
-            $(this).toggleClass('selected', $(this).find('input').val() === g.action);
-        });
-    });
-}
-
-function show_ot_maternity_step(frm, maternity_rows, total_steps, on_done) {
-    const state = { mode: 'start' };
-    const benefit_label = {
-        'Pregnant': '\u{1F930} ' + __('Pregnant'),
-        'Young Child': '\u{1F476} ' + __('Young Child'),
-        'Maternity Leave': '\u{1F931} ' + __('Maternity Leave')
-    };
-    const fmt_date = d => frappe.datetime.str_to_user(d);
-    const span = (a, b) => ot_hm(a) + ' – ' + ot_hm(b);
-    const hours = (a, b) => ot_num((b - a) / 60);
-
-    const ex = maternity_rows[0];
-    const move_h = ot_num(ex.adjust_hours || 1);
-    const same_shift = maternity_rows.every(r => r.shift_end === ex.shift_end);
-    const reduced_end_b = '<b>' + ot_esc(ex.adjusted_shift_end) + '</b>';
-    const shift_end_b = '<b>' + ot_esc(ex.shift_end) + '</b>';
-    const lead = same_shift
-        ? __('Their shift ends at {0} instead of {1}, so their overtime must start at {0}.', [reduced_end_b, shift_end_b])
-        : __('Their shift ends {0} hour(s) earlier, so their overtime must start right after it.', [move_h]);
-
-    const card = (mode, title, note, tag) => {
-        const r = ot_precheck_result(ex, mode);
-        return `<label class="otp-card${mode === state.mode ? ' selected' : ''}" data-mode="${mode}">
-            <input type="radio" name="otp-mode" value="${mode}"${mode === state.mode ? ' checked' : ''}>
-            <div class="otp-card-head"><span class="otp-dot"></span><span>${title}</span>${tag ? `<span class="otp-tag">${tag}</span>` : ''}</div>
-            ${ot_precheck_timeline(ex, mode)}
-            <div class="otp-result">${__('Overtime')} ${span(r.begin, r.end)} · ${__('{0} h', [hours(r.begin, r.end)])}</div>
-            <div class="otp-note">${note}</div>
-        </label>`;
-    };
-
-    const html = `<div class="otp"><div class="otp-section">
-        <p class="otp-title">${__('{0} employee(s) finish their shift {1} hour(s) early', [new Set(maternity_rows.map(r => r.employee)).size, move_h])}</p>
-        <p class="otp-lead">${__('Pregnant / young child')}: ${lead}</p>
-
-        <div class="otp-step"><span class="otp-step-no">1</span>${__('Choose how to move their overtime')}</div>
-        <div class="otp-example">${__('Illustration: row {0} — {1}, overtime entered {2}', [ex.idx, ot_esc(ex.employee_name || ex.employee), span(ot_time_to_minutes(ex.begin_time), ot_time_to_minutes(ex.end_time))])}</div>
-        <div class="otp-legend">
-            <span><i style="background:var(--otp-work)"></i>${__('Working hours')}</span>
-            <span><i style="background:var(--otp-ot)"></i>${__('Overtime')}</span>
-        </div>
-        <div class="otp-cards">
-            ${card('start', __('Move start time only'),
-                __('Goes home with the team. Overtime is {0} hour(s) longer.', [move_h]), __('Default'))}
-            ${card('both', __('Move start and end time'),
-                __('Same overtime hours. Goes home {0} hour(s) earlier.', [move_h]))}
-        </div>
-
-        <div class="otp-step"><span class="otp-step-no">2</span>${__('Check the result')}</div>
-        <div class="otp-table-wrap"><table class="otp-table">
-            <thead><tr>
-                <th>${__('Row', null, 'OT row number')}</th><th>${__('Employee')}</th><th>${__('Overtime')}</th>
-            </tr></thead>
-            <tbody>${maternity_rows.map((r, i) => {
-                const b = ot_time_to_minutes(r.begin_time), e = ot_time_to_minutes(r.end_time);
-                return `<tr>
-                    <td class="otp-num">${r.idx}</td>
-                    <td><b>${ot_esc(r.employee_name || '')}</b>
-                        <span class="otp-badge">${ot_esc(r.employee)} · ${benefit_label[r.benefit_status] || ot_esc(r.benefit_status || '')} · ${fmt_date(r.date)}</span></td>
-                    <td class="otp-num">
-                        <span class="otp-badge">${__('Entered')}: ${span(b, e)}</span>
-                        <span class="otp-after" data-i="${i}"></span>
-                    </td>
-                </tr>`;
-            }).join('')}</tbody>
-        </table></div>
-    </div></div>`;
-
-    const { $body } = ot_precheck_dialog(ot_precheck_title(total_steps, total_steps), html, __('Save'), () => {
-        // always one of the 2 modes — no "keep as entered" (user 12/11/2026)
-        adjust_maternity_employee_times(frm, maternity_rows, state.mode);
-        on_done();
-    });
-
-    const render_after = () => {
-        $body.find('.otp-card').each(function () {
-            $(this).toggleClass('selected', $(this).attr('data-mode') === state.mode);
-        });
-        maternity_rows.forEach((r, i) => {
-            const res = ot_precheck_result(r, state.mode);
-            $body.find(`.otp-after[data-i="${i}"]`)
-                .addClass('otp-changed')
-                .text(__('After saving') + ': ' + span(res.begin, res.end) + ' (' + __('{0} h', [hours(res.begin, res.end)]) + ')');
-        });
-    };
-    $body.on('change', 'input[name="otp-mode"]', function () {
-        state.mode = this.value;
-        render_after();
-    });
-    render_after();
 }
 
 // Adjust begin_time and end_time for employees with maternity benefits
@@ -2207,7 +2688,9 @@ function adjust_maternity_employee_times(frm, employees_to_adjust, mode) {
         }
     });
 
-    // Refresh the child table
+    // Refresh the child table; mark the form changed, or a form with no other change would
+    // not save the moved times ("No changes in document")
+    frm.dirty();
     frm.refresh_field('ot_employees');
 
     frappe.show_alert({
@@ -2239,13 +2722,7 @@ function subtract_hours(time_str, hours_to_subtract) {
         String(seconds).padStart(2, '0');
 }
 
-// Dead code removed: validate_duplicate_employees was superseded by validate_duplicate_rows
-
-
-// Dead code removed: check_conflicts_with_submitted_records was not called from validate method
-
-
-// Helper function to check if two time ranges overlap
+// Helper function to check if two time ranges overlap (the dialog's replace confirm)
 function times_overlap(from1, to1, from2, to2) {
     // Convert time strings to Date objects for comparison
     const time1Start = new Date(`2000-01-01T${from1}`);
@@ -2385,24 +2862,28 @@ function apply_ot_tour_element_selectors(frm) {
 // the server checks the roles again). Re-sync replaces the previous push.
 function add_sync_to_mongodb_button(frm) {
     if (frm.is_new() || frm.doc.docstatus === 2) return;
-    if (!frappe.user.has_role(['System Manager', 'HR Manager', 'HR User'])) return;
+    const ns = (window.customize_erpnext && customize_erpnext.overtime) || {};
+    const allowed = ns.can_confirm_approved ? ns.can_confirm_approved()
+        : frappe.user.has_role(['System Manager', 'HR Manager', 'HR User', 'CnB']);
+    if (!allowed) return;
     // Imported from MongoDB: same check as sync_to_mongodb, which refuses these on the server
-    if ((frm.doc.ot_employees || []).some(row => (row.reason || '').includes('Request number:'))) return;
-    frm.add_custom_button(__('Sync to MongoDB'), () => {
+    if (ot_is_legacy_import(frm)) return;
+    frm.add_custom_button(__('Confirm Approved OT'), () => {  // was "Sync to MongoDB" (renamed 08/12/2026)
         if (frm.is_dirty()) {
-            frappe.msgprint(__('Please save the document before syncing.'));
+            frappe.msgprint(__('Please save the registration before confirming.'));
             return;
         }
-        frappe.confirm(__('Push {0} to MongoDB? Rows already synced for this registration will be replaced.', [frm.doc.name]), () => {
+        // Wording 08/12/2026 (user): confirming = the paper form is printed & signed, and it goes to MongoDB
+        frappe.confirm(__('Confirm that {0} has been printed and signed, and sync it to MongoDB?', ['<b>' + frappe.utils.escape_html(frm.doc.name) + '</b>']), () => {
             frappe.call({
                 method: 'customize_erpnext.customize_erpnext.doctype.overtime_registration.overtime_registration_mongodb.sync_to_mongodb',
                 args: { name: frm.doc.name },
                 freeze: true,
-                freeze_message: __('Syncing to MongoDB...'),
+                freeze_message: __('Confirming and syncing to MongoDB...'),
             }).then(r => {
                 if (!r.message) return;
                 frappe.show_alert({
-                    message: __('Synced {0} row(s) to MongoDB', [r.message.inserted]),
+                    message: __('Confirmed {0}: {1} row(s) synced to MongoDB', [frm.doc.name, r.message.inserted]),
                     indicator: 'green',
                 });
                 frm.reload_doc();
@@ -2462,6 +2943,129 @@ function render_ot_help_banner(frm) {
     $wrapper.prepend($banner);
 }
 
+// Field "OT Headcount by Hours" (HTML, not stored): same summary as the bottom of print
+// formats V4 / V5, from the rows on screen (saved or not). Per date: total hours, then one
+// line per hour level — how many employees work exactly that many hours that day (an
+// employee's hours on a date = the sum of their rows that day; 0h not counted).
+// Total column = sum over the dates (employee-days).
+function render_ot_hours_summary(frm) {
+    const field = frm.fields_dict.ot_hours_summary;
+    if (!field) return;
+    const dayHours = {};   // employee -> date -> hours
+    (frm.doc.ot_employees || []).forEach(r => {
+        if (!r.employee || !r.date) return;
+        const b = ot_time_to_minutes(r.begin_time);
+        const e = ot_time_to_minutes(r.end_time);
+        if (b === null || e === null || e <= b) return;
+        const emp = dayHours[r.employee] = dayHours[r.employee] || {};
+        emp[r.date] = (emp[r.date] || 0) + (e - b) / 60;
+    });
+    const dateTotals = {};
+    const byHours = {};    // hours (2 decimals) -> date -> employees
+    Object.values(dayHours).forEach(emp => Object.entries(emp).forEach(([d, h]) => {
+        dateTotals[d] = (dateTotals[d] || 0) + h;
+        const hk = Math.round(h * 100) / 100;
+        if (hk <= 0) return;
+        (byHours[hk] = byHours[hk] || {})[d] = (byHours[hk][d] || 0) + 1;
+    }));
+    const dates = Object.keys(dateTotals).sort();
+    frm.toggle_display('ot_hours_summary', dates.length > 0);
+    if (!dates.length) {
+        field.$wrapper.empty();
+        return;
+    }
+    if (!document.getElementById('ot-hsum-style')) {
+        $('<style id="ot-hsum-style">'
+            + '.ot-hsum{overflow-x:auto;margin:4px 0 12px}'
+            + '.ot-hsum-title{font-weight:600;margin-bottom:6px;color:var(--heading-color)}'
+            + '.ot-hsum table{border-collapse:collapse;font-size:var(--text-sm);white-space:nowrap}'
+            + '.ot-hsum th,.ot-hsum td{border:1px solid var(--border-color);padding:3px 8px;text-align:center}'
+            + '.ot-hsum th{background:var(--subtle-fg);font-weight:600}'
+            + '.ot-hsum td.lb,.ot-hsum th.lb{text-align:left;position:sticky;left:0;background:var(--card-bg)}'
+            + '.ot-hsum th.lb{background:var(--subtle-fg)}'
+            + '.ot-hsum tr.tot td{background:var(--subtle-fg);font-weight:600}'
+            + '.ot-hsum td.sum{font-weight:600}'
+            + '.ot-hsum td.zero{color:var(--text-light)}'
+            + '</style>').appendTo('head');
+    }
+    const dayNames = [__('Sun'), __('Mon'), __('Tue'), __('Wed'), __('Thu'), __('Fri'), __('Sat')];
+    let html = '<div class="ot-hsum"><div class="ot-hsum-title">' + ot_esc(__('OT Headcount by Hours')) + '</div>'
+        + '<table><thead><tr><th class="lb"></th>';
+    dates.forEach(d => {
+        const dobj = new Date(d + 'T00:00:00');
+        html += '<th>' + ot_esc(dayNames[dobj.getDay()]) + '<br>' + ot_esc(ot_format_dm(dobj)) + '</th>';
+    });
+    html += '<th>' + ot_esc(__('Total')) + '</th></tr></thead><tbody>';
+    const grand = dates.reduce((s, d) => s + dateTotals[d], 0);
+    html += '<tr class="tot"><td class="lb">' + ot_esc(__('Total (h)')) + '</td>'
+        + dates.map(d => '<td>' + ot_num(dateTotals[d]) + '</td>').join('')
+        + '<td>' + ot_num(grand) + '</td></tr>';
+    Object.keys(byHours).map(Number).sort((a, b) => a - b).forEach(hk => {
+        const counts = byHours[hk];
+        const total = dates.reduce((s, d) => s + (counts[d] || 0), 0);
+        html += '<tr><td class="lb">' + ot_esc(__('Employees with {0}h OT', [ot_num(hk)])) + '</td>'
+            + dates.map(d => counts[d] ? '<td>' + counts[d] + '</td>' : '<td class="zero">–</td>').join('')
+            + '<td class="sum">' + total + '</td></tr>';
+    });
+    field.$wrapper.html(html + '</tbody></table></div>');
+}
+
+// Unsaved changes (rows added / deleted, fields edited): warning at the top of the form
+// until it is saved or reloaded (both refresh the form). A new form only once it has rows.
+function render_ot_unsaved_banner(frm) {
+    const $wrapper = $(frm.layout.wrapper);
+    let $banner = $wrapper.find('.ot-unsaved-banner');
+    const has_rows = (frm.doc.ot_employees || []).some(d => d.employee);
+    const show = frm.is_dirty() && !frm.save_disabled && (!frm.is_new() || has_rows);
+    if (!show) {
+        $banner.remove();
+        return;
+    }
+    if ($banner.length) return;
+    ensure_ot_dialog_styles();
+    const help = frm.is_new()
+        ? __('Save: keep this registration · Discard changes: start again with an empty form, nothing is saved')
+        : __('Save: keep the changes · Discard changes: go back to the last saved version, nothing is saved');
+    $banner = $(`<div class="ot-unsaved-banner" role="alert">
+        <span class="ot-unsaved-icon" aria-hidden="true">!</span>
+        <div class="ot-unsaved-text">
+            <div class="ot-unsaved-title">${ot_esc(__('This registration has unsaved changes.'))}</div>
+            <div class="ot-unsaved-help">${ot_esc(help)}</div>
+        </div>
+        <div class="ot-unsaved-actions">
+            <button type="button" class="btn btn-sm ot-unsaved-discard">${ot_esc(__('Discard changes'))}</button>
+            <button type="button" class="btn btn-sm ot-unsaved-save">${ot_esc(__('Save'))}</button>
+        </div>
+    </div>`);
+    $banner.find('.ot-unsaved-save').on('click', () => frm.save_or_update());
+    $banner.find('.ot-unsaved-discard').on('click', () => ot_discard_changes(frm));
+    $wrapper.prepend($banner);
+}
+
+// Nothing is saved: a saved registration goes back to its last saved version (Frappe's
+// Reload), a new one starts again empty (reload the page).
+function ot_discard_changes(frm) {
+    const is_new = frm.is_new();
+    frappe.warn(
+        __('Discard changes?'),
+        ot_esc(is_new
+            ? __('This new registration has not been saved: everything in it will be lost.')
+            : __('The unsaved changes will be lost and the registration goes back to the last saved version.')),
+        () => {
+            if (!is_new) {
+                frm.reload_doc();
+                return;
+            }
+            // else the browser asks "Leave site?" (Frappe sets it on a dirty form outside developer mode)
+            removeEventListener('beforeunload', frm.beforeUnloadListener, { capture: true });
+            window.location.reload();
+        },
+        __('Discard changes'),
+        false,
+        __('Keep editing')
+    );
+}
+
 function ot_step_badge(n) {
     return '<span class="ot-step-no">' + n + '</span>';
 }
@@ -2504,7 +3108,7 @@ function ot_reason_summary(frm) {
     (frm.doc.ot_employees || []).forEach(row => {
         const text = (row.reason || '').trim();
         const key = ot_reason_key(text);
-        if (key && !text.includes('Request number:') && !keys.has(key)) {
+        if (key && !ot_is_legacy_reason(text) && !keys.has(key)) {
             keys.add(key);
             seen.push(text);
         }
@@ -2548,7 +3152,7 @@ function ot_group_summary(frm) {
 
 function ot_sync_common_group(frm) {
     // Imported from MongoDB: Group stays as imported (empty), same rule as the server
-    if ((frm.doc.ot_employees || []).some(row => (row.reason || '').includes('Request number:'))) return;
+    if (ot_is_legacy_import(frm)) return;
     const summary = ot_group_summary(frm);
     if (!summary) return;
     const current = (frm.doc.request_by_group || '').trim();
@@ -2587,12 +3191,12 @@ function ot_default_dialog_reason(frm) {
     const state = _get_dialog_state(frm);
     if (state.lastReason) return state.lastReason;
     const rows = (frm.doc.ot_employees || []).filter(r =>
-        (r.reason || '').trim() && !(r.reason || '').includes('Request number:'));
+        (r.reason || '').trim() && !ot_is_legacy_reason(r.reason));
     return rows.length ? rows[rows.length - 1].reason : '';
 }
 
 
-// Synced to MongoDB = printed, approved and sent to the payroll team: read-only
+// Confirmed (synced_to_mongodb) = printed, signed and sent to the payroll team: read-only
 // for everyone but HR / administrators (the server enforces it on save and delete).
 const OT_SYNCED_EDIT_ROLES = ['HR Manager', 'HR User', 'System Manager'];
 
@@ -2615,10 +3219,10 @@ function apply_ot_synced_lock(frm) {
     }
     if (frm.is_new() || !frm.doc.synced_to_mongodb) return;
     if (ot_can_edit_synced()) {
-        frm.set_intro(__('This registration has been approved'), 'blue');
+        frm.set_intro(__('This registration has been confirmed'), 'blue');
         return;
     }
-    frm.set_intro(__('This registration has been approved'), 'orange');
+    frm.set_intro(__('This registration has been confirmed'), 'orange');
     frm.set_read_only();
     frm.disable_save();
     // "Add Employees" only; "View Summary Table" / print next to it stay

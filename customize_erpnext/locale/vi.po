@@ -3802,7 +3802,7 @@ msgstr "Không có nhân viên nào được chọn để xóa"
 
 #. source: tiqn
 msgid "No empty rows found"
-msgstr "Không tìm thấy hàng trống"
+msgstr "Không tìm thấy dòng trống"
 
 #. source: tiqn
 msgid "No enabled recipient"
@@ -5238,7 +5238,7 @@ msgstr "Đã loại {0} dòng trùng (cùng NV + item):<br>"
 
 #. source: tiqn
 msgid "Removed {0} empty rows"
-msgstr "Đã xóa {0} hàng trống"
+msgstr "Đã xóa {0} dòng trống"
 
 #. source: tiqn
 msgid "Removes every employee / external personnel out of the compartments so the racks become empty. Useful before importing a new list."
@@ -15909,7 +15909,7 @@ msgstr "Đến ngày chấm công"
 
 #. source: erpnext2vi
 msgid "Attendance Updated"
-msgstr "Chấm công đã cập nhật"
+msgstr "Đã cập nhật chấm công"
 
 #. source: erpnext2vi
 msgid "Attendance Warnings"
@@ -89200,11 +89200,11 @@ msgstr "Đã đồng bộ {0} dòng lên MongoDB"
 
 #. source: tiqn
 msgid "Cancelled registrations cannot be synced to MongoDB."
-msgstr "Phiếu đã hủy không thể đồng bộ lên MongoDB."
+msgstr "Phiếu đã hủy không thể đồng bộ sang MongoDB."
 
 #. source: tiqn
 msgid "This registration was imported from MongoDB and cannot be synced back."
-msgstr "Phiếu này được nhập từ MongoDB nên không thể đồng bộ ngược lên."
+msgstr "Phiếu này được nhập từ MongoDB nên không thể đồng bộ ngược lại."
 
 #. source: tiqn
 msgid "No complete rows (employee, date, begin and end time) to sync."
@@ -89212,15 +89212,15 @@ msgstr "Không có dòng nào đủ thông tin (nhân viên, ngày, giờ bắt 
 
 #. source: tiqn
 msgid "Synced {0} row(s) to MongoDB ({1} old row(s) replaced)"
-msgstr "Đã đồng bộ {0} dòng lên MongoDB (thay thế {1} dòng cũ)"
+msgstr "Đã đồng bộ {0} dòng sang MongoDB (thay thế {1} dòng cũ)"
 
 #. source: tiqn
 msgid "Cannot reach MongoDB to remove this registration's OT, so it was not cancelled/deleted. Please try again later. ({0})"
-msgstr "Không kết nối được MongoDB để xoá giờ OT của phiếu này nên phiếu chưa được hủy/xoá. Vui lòng thử lại sau. ({0})"
+msgstr "Không kết nối được MongoDB để xóa giờ OT của phiếu này nên phiếu chưa được hủy/xóa. Vui lòng thử lại sau. ({0})"
 
 #. source: tiqn
 msgid "Removed {0} row(s) from MongoDB"
-msgstr "Đã xoá {0} dòng trên MongoDB"
+msgstr "Đã xóa {0} dòng trên MongoDB"
 
 #. source: tiqn
 msgid "Starting state of the \"hide 0 lines\" toggle when an employee opens a payslip (get_config.payslip.show_zero_lines, Mini App 1.9.0 and later; older builds always start with every line). Totals are always shown. The employee can still toggle it in the app"
@@ -90014,7 +90014,7 @@ msgstr "Chọn cách lùi giờ tăng ca"
 
 #. source: tiqn
 msgid "Illustration: row {0} — {1}, overtime entered {2}"
-msgstr "Minh hoạ: dòng {0} — {1}, tăng ca đang nhập {2}"
+msgstr "Minh họa: dòng {0} — {1}, tăng ca đang nhập {2}"
 
 #. source: tiqn
 msgid "Working hours"
@@ -90597,3 +90597,723 @@ msgstr "{0}: không nhận ra {1}. Chỉ dùng được {2}."
 #. source: tiqn
 msgid "{0} must be between 0 and 300"
 msgstr "{0} phải từ 0 đến 300"
+
+#. source: tiqn
+msgctxt "OT row number"
+msgid "Row {0}"
+msgstr "Dòng {0}"
+
+#. source: tiqn
+msgid "New row"
+msgstr "Dòng mới"
+
+#. source: tiqn
+msgid "1 row"
+msgstr "1 dòng"
+
+#. source: tiqn
+msgid "Employee, Date, Begin Time and End Time are required"
+msgstr "Bắt buộc nhập Nhân viên, Ngày, Giờ bắt đầu và Giờ kết thúc"
+
+#. source: tiqn
+msgid "Begin Time {0} must be before End Time {1}"
+msgstr "Giờ bắt đầu {0} phải trước giờ kết thúc {1}"
+
+#. source: tiqn
+msgid "Employee {0} does not exist, this row will be removed when saving"
+msgstr "Không có nhân viên {0}, dòng này sẽ bị bỏ khi lưu"
+
+#. source: tiqn
+msgid "Same time as another row of this employee on this day ({0})"
+msgstr "Trùng giờ với dòng khác của nhân viên này trong ngày ({0})"
+
+#. source: tiqn
+msgid "Overlaps another row of this employee on this day ({0})"
+msgstr "Chồng giờ với dòng khác của nhân viên này trong ngày ({0})"
+
+#. source: tiqn
+msgid "Inside the working hours of shift {0} ({1}–{2}). Overtime must end by {1}, fit in the lunch break {3}–{4} or start from {2}"
+msgstr "Nằm trong giờ làm của ca {0} ({1}–{2}). Tăng ca phải kết thúc chậm nhất {1}, nằm gọn trong giờ nghỉ trưa {3}–{4} hoặc bắt đầu từ {2}"
+
+#. source: tiqn
+msgid "Inside the working hours of shift {0} ({1}–{2}). Overtime must end by {1} or start from {2}"
+msgstr "Nằm trong giờ làm của ca {0} ({1}–{2}). Tăng ca phải kết thúc chậm nhất {1} hoặc bắt đầu từ {2}"
+
+#. source: tiqn
+msgid "Overtime before the shift must be one continuous block (gap {0}–{1})"
+msgstr "Tăng ca trước giờ làm phải liền một khối (đang hở {0}–{1})"
+
+#. source: tiqn
+msgid "Overtime after the shift must be one continuous block (gap {0}–{1})"
+msgstr "Tăng ca sau giờ làm phải liền một khối (đang hở {0}–{1})"
+
+#. source: tiqn
+msgid "{0} row {1}: {2}"
+msgstr "{0} dòng {1}: {2}"
+
+#. source: tiqn
+msgid "Already registered in {0}"
+msgstr "Đã đăng ký ở {0}"
+
+#. source: tiqn
+msgid "Not continuous with the overtime before the shift already registered in {0}. It must be one continuous block"
+msgstr "Không liền với tăng ca trước giờ làm đã đăng ký ở {0}. Phải liền một khối"
+
+#. source: tiqn
+msgid "Not continuous with the overtime after the shift already registered in {0}. It must be one continuous block"
+msgstr "Không liền với tăng ca sau giờ làm đã đăng ký ở {0}. Phải liền một khối"
+
+#. source: tiqn
+msgid "{0}h of overtime on this day, maximum {1}h on Sundays and holidays"
+msgstr "{0} giờ tăng ca trong ngày, tối đa {1} giờ vào Chủ nhật và ngày lễ"
+
+#. source: tiqn
+msgid "{0}h of overtime on this day, maximum {1}h from Monday to Saturday"
+msgstr "{0} giờ tăng ca trong ngày, tối đa {1} giờ từ thứ Hai đến thứ Bảy"
+
+#. source: tiqn
+msgid "(including {0})"
+msgstr "(tính cả {0})"
+
+#. source: tiqn
+msgid "The employee has left the company since {0}"
+msgstr "Nhân viên đã nghỉ việc từ {0}"
+
+#. source: tiqn
+msgid "The employee only joins the company on {0}"
+msgstr "Nhân viên đến {0} mới vào làm"
+
+#. source: tiqn
+msgid "Approved full-day leave on this day ({0})"
+msgstr "Ngày này có đơn nghỉ cả ngày đã duyệt ({0})"
+
+#. source: tiqn
+msgid "{0}h of overtime in {1}, above {2}h per month"
+msgstr "{0} giờ tăng ca trong tháng {1}, vượt {2} giờ/tháng"
+
+#. source: tiqn
+msgid "{0}h of overtime in {1}, above {2}h per year"
+msgstr "{0} giờ tăng ca trong năm {1}, vượt {2} giờ/năm"
+
+#. source: tiqn
+msgid "Reason is required"
+msgstr "Bắt buộc nhập lý do"
+
+#. source: tiqn
+msgid "Shift ends at {0} instead of {1} (maternity benefit), so overtime should start at {0}"
+msgstr "Hết ca lúc {0} thay vì {1} (chế độ thai sản), nên tăng ca cần bắt đầu từ {0}"
+
+#. source: tiqn
+msgid "More than {0} days ago: only HR can register overtime this far back"
+msgstr "Đã quá {0} ngày: chỉ HR được đăng ký tăng ca lùi xa như vậy"
+
+#. source: tiqn
+msgid "Missing information"
+msgstr "Thiếu thông tin"
+
+#. source: tiqn
+msgid "Begin time after end time"
+msgstr "Giờ bắt đầu sau giờ kết thúc"
+
+#. source: tiqn
+msgid "Overlaps another row"
+msgstr "Trùng dòng khác"
+
+#. source: tiqn
+msgid "Shift without overtime"
+msgstr "Ca không được tăng ca"
+
+#. source: tiqn
+msgid "Inside working hours"
+msgstr "Trong giờ làm"
+
+#. source: tiqn
+msgid "Not one continuous block"
+msgstr "Không liền một khối"
+
+#. source: tiqn
+msgid "Already registered in another form"
+msgstr "Đã đăng ký ở phiếu khác"
+
+#. source: tiqn
+msgid "Not continuous with another form"
+msgstr "Không liền với phiếu khác"
+
+#. source: tiqn
+msgid "Above the daily limit"
+msgstr "Vượt giới hạn ngày"
+
+#. source: tiqn
+msgid "Not working at the company"
+msgstr "Chưa vào làm / đã nghỉ việc"
+
+#. source: tiqn
+msgid "On leave"
+msgstr "Nghỉ phép"
+
+#. source: tiqn
+msgid "Above the monthly / yearly hours"
+msgstr "Vượt giờ tháng / năm"
+
+#. source: tiqn
+msgid "Maternity: shift ends early"
+msgstr "Thai sản: hết ca sớm"
+
+#. source: tiqn
+msgid "Too far back"
+msgstr "Quá hạn đăng ký"
+
+#. source: tiqn
+msgid "Please fix the following before saving:"
+msgstr "Vui lòng sửa các lỗi sau trước khi lưu:"
+
+#. source: tiqn
+msgid "... and {0} more"
+msgstr "... và {0} lỗi khác"
+
+#. source: tiqn
+msgid "Cannot save overtime registration"
+msgstr "Không lưu được phiếu tăng ca"
+
+#. source: tiqn
+msgid "Remove Empty Rows"
+msgstr "Xóa dòng trống"
+
+#. source: tiqn
+msgid "Added {0} row(s), {1} cell(s) blocked — see the List tab"
+msgstr "Đã thêm {0} dòng, {1} ô bị chặn — xem tab Danh sách"
+
+#. source: tiqn
+msgid "{0} cell(s) blocked, nothing added — see the List tab"
+msgstr "{0} ô bị chặn, chưa thêm dòng nào — xem tab Danh sách"
+
+#. source: tiqn
+msgid "Could not check the rules now — they will be checked when saving"
+msgstr "Chưa kiểm tra được lúc này — sẽ kiểm tra khi lưu"
+
+#. source: tiqn
+msgid "Delete every row of this employee"
+msgstr "Xóa mọi dòng của nhân viên này"
+
+#. source: tiqn
+msgid "{0} cell(s) blocked, not added"
+msgstr "{0} ô bị chặn, chưa thêm"
+
+#. source: tiqn
+msgid "No rows yet. Choose employees and days in the Select tab, then press Add Selected."
+msgstr "Chưa có dòng nào. Chọn nhân viên và ngày ở tab Chọn, rồi bấm Thêm đã chọn."
+
+#. source: tiqn
+msgid "{0} employee(s) · {1} day(s) · {2} row(s) · {3} man-hours"
+msgstr "{0} nhân viên · {1} ngày · {2} dòng · {3} giờ công"
+
+#. source: tiqn
+msgid "{0} cell(s) selected, not added yet"
+msgstr "{0} ô đang chọn, chưa thêm"
+
+#. source: tiqn
+msgid "Selected, not added yet"
+msgstr "Đang chọn, chưa thêm"
+
+#. source: tiqn
+msgid "Blocked, not added"
+msgstr "Bị chặn, chưa thêm"
+
+#. source: tiqn
+msgid "Added, with a warning"
+msgstr "Đã thêm, có cảnh báo"
+
+#. source: tiqn
+msgid "Delete all {0} row(s) of {1}?"
+msgstr "Xóa cả {0} dòng của {1}?"
+
+#. source: tiqn
+msgid "Blocked, not added ({0})"
+msgstr "Bị chặn, chưa thêm ({0})"
+
+#. source: tiqn
+msgid "Warnings ({0})"
+msgstr "Cảnh báo ({0})"
+
+#. source: tiqn
+msgid "{0} row(s)"
+msgstr "{0} dòng"
+
+#. source: tiqn
+msgid "I will fix it myself"
+msgstr "Tôi tự sửa"
+
+#. source: tiqn
+msgid "{0} problem(s) must be fixed before saving"
+msgstr "{0} lỗi cần sửa trước khi lưu"
+
+#. source: tiqn
+msgid "Choose a fix for each row, or fix it yourself in the form. The form is checked again before saving."
+msgstr "Chọn cách sửa cho từng dòng, hoặc tự sửa trên phiếu. Phiếu sẽ được kiểm tra lại trước khi lưu."
+
+#. source: tiqn
+msgid "Fix these in the form, then save again."
+msgstr "Sửa các lỗi này trên phiếu rồi lưu lại."
+
+#. source: tiqn
+msgid "Cannot save yet"
+msgstr "Chưa lưu được"
+
+#. source: tiqn
+msgid "Apply fixes & check again"
+msgstr "Sửa & kiểm tra lại"
+
+#. source: tiqn
+msgid "{0} of them have a suggested fix: delete the row, or keep only the part that is still free."
+msgstr "{0} lỗi có gợi ý sửa: xóa dòng, hoặc chỉ giữ phần giờ còn trống."
+
+#. source: tiqn
+msgid "Apply {0} suggested fix(es) & check again"
+msgstr "Áp dụng {0} gợi ý & kiểm tra lại"
+
+#. source: tiqn
+msgid "Applied {0} fix(es), checking again"
+msgstr "Đã sửa {0} lỗi, đang kiểm tra lại"
+
+#. source: tiqn
+msgid "Save anyway"
+msgstr "Vẫn lưu"
+
+#. source: tiqn
+msgid "These do not stop the save. Check them, then save anyway or go back to edit."
+msgstr "Các cảnh báo này không chặn việc lưu. Xem lại rồi bấm Vẫn lưu, hoặc quay lại sửa."
+
+#. source: tiqn
+msgid "This registration has been confirmed"
+msgstr "Phiếu này đã được xác nhận"
+
+#. source: tiqn
+msgid "This registration has been confirmed, so it cannot be {0}. Please ask HR."
+msgstr "Phiếu này đã được xác nhận nên không thể {0}. Vui lòng liên hệ HR."
+
+#. source: tiqn
+msgid "Registration locked"
+msgstr "Phiếu đã khóa"
+
+#. source: tiqn
+msgid "edited"
+msgstr "sửa"
+
+#. source: tiqn
+msgid "deleted"
+msgstr "xóa"
+
+#. source: tiqn
+msgid "Select at least one registration."
+msgstr "Chọn ít nhất một phiếu."
+
+#. source: tiqn
+msgid "confirmed before, its rows in MongoDB will be replaced"
+msgstr "đã xác nhận trước đó, các dòng trên MongoDB sẽ được thay thế"
+
+#. source: tiqn
+msgid "Confirmed {0} registration(s), {1} row(s) synced to MongoDB"
+msgstr "Đã xác nhận {0} phiếu, đồng bộ {1} dòng sang MongoDB"
+
+#. source: tiqn
+msgid "Not confirmed ({0})"
+msgstr "Chưa xác nhận được ({0})"
+
+#. source: tiqn
+msgid "No registration in the list is ready to confirm."
+msgstr "Không có phiếu nào trong danh sách sẵn sàng để xác nhận."
+
+#. source: tiqn
+msgid "{0} other registration(s) in the list will not be confirmed."
+msgstr "{0} phiếu khác trong danh sách sẽ không được xác nhận."
+
+#. source: tiqn
+msgid "Add manually"
+msgstr "Thêm thủ công"
+
+#. source: tiqn
+msgid "Type or pick an ID"
+msgstr "Gõ hoặc chọn mã phiếu"
+
+#. source: tiqn
+msgid "Handheld scanner: scan the forms one after another, each ID is added here. You can also type or pick an ID."
+msgstr "Máy quét cầm tay: quét lần lượt từng phiếu, mã phiếu sẽ được thêm vào đây. Cũng có thể gõ hoặc chọn mã phiếu."
+
+#. source: tiqn
+msgid "this printed form is no longer valid"
+msgstr "tờ phiếu in này không còn hiệu lực"
+
+#. source: tiqn
+msgid "Not in the system, the registration may have been deleted"
+msgstr "Không có trên hệ thống, có thể phiếu đã bị xóa"
+
+#. source: tiqn
+msgid "Scan the QR code at the top right of each printed form: hold it close to the camera, or use a handheld scanner."
+msgstr "Quét mã QR ở góc trên bên phải của từng phiếu đã in: đưa sát camera, hoặc dùng máy quét cầm tay."
+
+#. source: tiqn
+msgid "Not an overtime registration ID"
+msgstr "Không phải mã phiếu tăng ca"
+
+#. source: tiqn
+msgid "Already in the list"
+msgstr "Đã có trong danh sách"
+
+#. source: tiqn
+msgid "Check failed"
+msgstr "Không kiểm tra được"
+
+#. source: tiqn
+msgid "Selected: {0}"
+msgstr "Đã chọn: {0}"
+
+#. source: tiqn
+msgid "Ready: {0}"
+msgstr "Sẵn sàng: {0}"
+
+#. source: tiqn
+msgid "Skipped: {0}"
+msgstr "Bỏ qua: {0}"
+
+#. source: tiqn
+msgid "Deleted / not found: {0}"
+msgstr "Đã xóa / không có: {0}"
+
+#. source: tiqn
+msgid "Select at most {0} registrations at a time."
+msgstr "Mỗi lần chọn tối đa {0} phiếu."
+
+#. source: tiqn
+msgid "No permission"
+msgstr "Không có quyền"
+
+#. source: tiqn
+msgid "Deleted on {0} by {1}"
+msgstr "Đã bị xóa lúc {0} bởi {1}"
+
+#. source: tiqn
+msgid "An earlier registration with this ID was deleted on {0} by {1}: check that the paper form is this one (created {2})."
+msgstr "Một phiếu trước đây có cùng mã đã bị xóa lúc {0} bởi {1}: kiểm tra tờ giấy có đúng là phiếu này không (tạo lúc {2})."
+
+#. source: tiqn
+msgid "Nothing yet: scan a QR code or add an ID manually."
+msgstr "Chưa có phiếu nào: quét mã QR hoặc thêm thủ công."
+
+#. source: tiqn
+msgid "Delete: {0} in a cell removes that day · {0} next to a name removes every day of the employee (asks first)"
+msgstr "Xóa: {0} trong ô để xóa ngày đó · {0} cạnh tên để xóa mọi ngày của nhân viên (có hỏi lại)"
+
+#. source: tiqn
+msgid "{0} row(s) deleted. Save the form to keep the change."
+msgstr "Đã xóa {0} dòng. Bấm Lưu để giữ thay đổi."
+
+#. source: tiqn
+msgid "This registration has unsaved changes."
+msgstr "Phiếu có thay đổi chưa lưu."
+
+#. source: tiqn
+msgid "Save: keep this registration · Discard changes: start again with an empty form, nothing is saved"
+msgstr "Lưu: giữ phiếu này · Bỏ thay đổi: làm lại từ form trống, không lưu gì"
+
+#. source: tiqn
+msgid "Save: keep the changes · Discard changes: go back to the last saved version, nothing is saved"
+msgstr "Lưu: giữ các thay đổi · Bỏ thay đổi: quay về bản đã lưu lần trước, không lưu gì"
+
+#. source: tiqn
+msgid "Discard changes"
+msgstr "Bỏ thay đổi"
+
+#. source: tiqn
+msgid "Discard changes?"
+msgstr "Bỏ thay đổi?"
+
+#. source: tiqn
+msgid "This new registration has not been saved: everything in it will be lost."
+msgstr "Phiếu mới này chưa được lưu: mọi dữ liệu trong phiếu sẽ mất."
+
+#. source: tiqn
+msgid "The unsaved changes will be lost and the registration goes back to the last saved version."
+msgstr "Các thay đổi chưa lưu sẽ mất, phiếu quay về bản đã lưu lần trước."
+
+#. source: tiqn
+msgid "Keep editing"
+msgstr "Tiếp tục sửa"
+
+#. source: tiqn
+msgid "{0}: printed {1} time(s), last on {2} by {3}"
+msgstr "{0}: đã in {1} lần, lần cuối {2} bởi {3}"
+
+#. source: tiqn
+msgid "Has this registration been printed and signed by the manager? If it has been signed, please do not delete it."
+msgstr "Phiếu này đã được in & quản lý ký duyệt chưa? Nếu đã ký duyệt rồi, vui lòng không xóa."
+
+#. source: tiqn
+msgid "Have these registrations been printed and signed by the manager? If they have been signed, please do not delete them."
+msgstr "Các phiếu này đã được in & quản lý ký duyệt chưa? Nếu đã ký duyệt rồi, vui lòng không xóa."
+
+#. source: tiqn
+msgid "This registration has been printed"
+msgstr "Phiếu này đã được in"
+
+#. source: tiqn
+msgid "{0} registrations have been printed"
+msgstr "{0} phiếu đã được in"
+
+#. source: tiqn
+msgid "Delete anyway"
+msgstr "Vẫn xóa"
+
+#. source: tiqn
+msgid "Do not delete"
+msgstr "Không xóa"
+
+#. source: tiqn
+msgid "... and {0} more registration(s)"
+msgstr "... và {0} phiếu khác"
+
+#. source: tiqn
+msgid "OT Headcount by Hours"
+msgstr "Tổng hợp số người tăng ca theo giờ"
+
+#. source: tiqn
+msgid "Employees with {0}h OT"
+msgstr "Số người tăng ca {0}h"
+
+#. source: tiqn
+msgid "How to register"
+msgstr "Cách đăng ký"
+
+#. source: tiqn
+msgid "Overtime rules"
+msgstr "Luật tăng ca"
+
+#. source: tiqn
+msgid "Cannot be saved when"
+msgstr "Không lưu được khi"
+
+#. source: tiqn
+msgid "Warning only (can still be saved)"
+msgstr "Chỉ cảnh báo (vẫn lưu được)"
+
+#. source: tiqn
+msgid "Could not load the rules. Please try again."
+msgstr "Không tải được danh sách luật. Vui lòng thử lại."
+
+#. source: tiqn
+msgid "The rules are checked when you click Add Selected and again when you save. For most errors the form offers a fix (shorten the time or delete the row)."
+msgstr "Luật được kiểm tra khi bấm Add Selected và kiểm tra lại khi lưu. Với phần lớn lỗi, form sẽ gợi ý cách sửa (rút ngắn giờ hoặc xóa dòng)."
+
+#. source: tiqn
+msgid "Every row needs an employee, a date, a begin time and an end time."
+msgstr "Mỗi dòng phải có nhân viên, ngày, giờ bắt đầu và giờ kết thúc."
+
+#. source: tiqn
+msgid "The begin time must be before the end time."
+msgstr "Giờ bắt đầu phải trước giờ kết thúc."
+
+#. source: tiqn
+msgid "Employee not found: that row is dropped when saving."
+msgstr "Không tìm thấy nhân viên: dòng đó bị bỏ khi lưu."
+
+#. source: tiqn
+msgid "Rows of the same employee on the same day must not overlap."
+msgstr "Các dòng của cùng một nhân viên trong cùng ngày không được chồng giờ nhau."
+
+#. source: tiqn
+msgid "No overtime on a shift that does not allow it (Sundays and holidays excepted)."
+msgstr "Không đăng ký tăng ca cho ca không cho phép tăng ca (trừ Chủ nhật và ngày lễ)."
+
+#. source: tiqn
+msgid "Overtime must be outside working hours: before the shift, within the lunch break or after the shift. Employees on pregnancy / young-child benefits finish their shift earlier. Sundays and holidays excepted."
+msgstr "Tăng ca phải ngoài giờ làm: trước ca, gọn trong giờ nghỉ trưa hoặc sau ca. Nhân viên hưởng chế độ mang thai / con nhỏ hết ca sớm hơn. Chủ nhật và ngày lễ không áp dụng."
+
+#. source: tiqn
+msgid "On one day: at most one block before the shift and one block after it, each without gaps."
+msgstr "Trong một ngày: tối đa 1 khối trước ca và 1 khối sau ca, mỗi khối liền nhau, không hở giờ."
+
+#. source: tiqn
+msgid "Must not overlap the same employee's overtime in another registration (drafts included; cancelled or rejected ones do not count)."
+msgstr "Không trùng giờ với tăng ca của cùng nhân viên ở phiếu khác (kể cả phiếu nháp; phiếu đã hủy hoặc bị từ chối không tính)."
+
+#. source: tiqn
+msgid "Together with other registrations, overtime before / after the shift must stay one continuous block. Example: 17:00–19:00 already registered → 19:00–20:00 is fine, 20:00–21:00 is not."
+msgstr "Cộng với các phiếu khác, tăng ca trước / sau ca phải là 1 khối liền. Ví dụ: đã đăng ký 17:00–19:00 → thêm 19:00–20:00 được, 20:00–21:00 thì không."
+
+#. source: tiqn
+msgid "At most {0}h a day from Monday to Saturday, {1}h on Sundays and holidays, all registrations together."
+msgstr "Tối đa {0}h/ngày từ thứ Hai đến thứ Bảy, {1}h vào Chủ nhật và ngày lễ, tính chung mọi phiếu."
+
+#. source: tiqn
+msgid "No overtime before the employee's joining date, nor from the relieving date onwards."
+msgstr "Không đăng ký trước ngày vào làm, hoặc từ ngày nghỉ việc trở đi."
+
+#. source: tiqn
+msgid "The employee has an approved full-day leave on that date."
+msgstr "Nhân viên có đơn nghỉ cả ngày đã duyệt vào ngày đó."
+
+#. source: tiqn
+msgid "More than {0}h in a month or {1}h in a year, all registrations together."
+msgstr "Quá {0}h trong tháng hoặc {1}h trong năm, tính chung mọi phiếu."
+
+#. source: tiqn
+msgid "A reason is required."
+msgstr "Phải có lý do tăng ca."
+
+#. source: tiqn
+msgid "Pregnancy / young child: overtime starting at the normal end of the shift. The form offers to move it earlier."
+msgstr "Mang thai / con nhỏ: tăng ca bắt đầu đúng giờ hết ca thường. Form sẽ gợi ý lùi giờ sớm hơn."
+
+#. source: tiqn
+msgid "Dates more than {0} days in the past: only HR can register them."
+msgstr "Ngày cách hôm nay quá {0} ngày về trước: chỉ HR được đăng ký."
+
+#. source: tiqn
+msgid "Sending for approval needs an approver (the department's Leave Approver, set by HR)."
+msgstr "Gửi duyệt cần có người duyệt (Leave Approver của bộ phận, do HR cài đặt)."
+
+#. source: tiqn
+msgid "Delete this overtime row: {0}?"
+msgstr "Xóa dòng tăng ca này: {0}?"
+
+#. source: tiqn
+msgctxt "OT weekday"
+msgid "Sunday"
+msgstr "Chủ nhật"
+
+#. source: tiqn
+msgctxt "OT weekday"
+msgid "Monday"
+msgstr "Thứ 2"
+
+#. source: tiqn
+msgctxt "OT weekday"
+msgid "Tuesday"
+msgstr "Thứ 3"
+
+#. source: tiqn
+msgctxt "OT weekday"
+msgid "Wednesday"
+msgstr "Thứ 4"
+
+#. source: tiqn
+msgctxt "OT weekday"
+msgid "Thursday"
+msgstr "Thứ 5"
+
+#. source: tiqn
+msgctxt "OT weekday"
+msgid "Friday"
+msgstr "Thứ 6"
+
+#. source: tiqn
+msgctxt "OT weekday"
+msgid "Saturday"
+msgstr "Thứ 7"
+
+#. source: tiqn
+msgid "Confirm Approved OT"
+msgstr "Xác nhận OT đã duyệt"
+
+#. source: tiqn
+msgid "Confirm Approved OT ({0})"
+msgstr "Xác nhận OT đã duyệt ({0})"
+
+#. source: tiqn
+msgid "Has this registration been printed and signed by the manager? If it has been signed, please do not edit it."
+msgstr "Phiếu này đã được in & quản lý ký duyệt chưa? Nếu đã ký duyệt rồi, vui lòng không sửa."
+
+#. source: tiqn
+msgid "Do not save"
+msgstr "Không lưu"
+
+#. source: tiqn
+msgid "Confirm Approved By"
+msgstr "Người xác nhận OT đã duyệt"
+
+#. source: tiqn
+msgid "Please save the registration before confirming."
+msgstr "Vui lòng lưu phiếu trước khi xác nhận."
+
+#. source: tiqn
+msgid "Confirm that {0} has been printed and signed, and sync it to MongoDB?"
+msgstr "Xác nhận phiếu {0} đã in & ký duyệt, đồng thời đồng bộ sang MongoDB?"
+
+#. source: tiqn
+msgid "Confirming and syncing to MongoDB..."
+msgstr "Đang xác nhận & đồng bộ sang MongoDB..."
+
+#. source: tiqn
+msgid "Confirmed {0}: {1} row(s) synced to MongoDB"
+msgstr "Đã xác nhận {0}: đồng bộ {1} dòng sang MongoDB"
+
+#. source: tiqn
+msgid "Confirm that {0} registration(s) have been printed and signed, and sync them to MongoDB?"
+msgstr "Xác nhận {0} phiếu đã in & ký duyệt, đồng thời đồng bộ sang MongoDB?"
+
+#. source: tiqn
+msgid "User who clicked Confirm Approved OT (synced to MongoDB). Cleared when the synced rows change."
+msgstr "Người đã bấm Xác nhận OT đã duyệt (đồng bộ sang MongoDB). Tự xóa khi các dòng đã đồng bộ thay đổi."
+
+#. source: tiqn
+msgid "Invalid employee filters"
+msgstr "Bộ lọc nhân viên không hợp lệ"
+
+#. source: tiqn
+msgid "Compare with MongoDB"
+msgstr "So sánh với MongoDB"
+
+#. source: tiqn
+msgid "Compare"
+msgstr "So sánh"
+
+#. source: tiqn
+msgid "Comparing with MongoDB..."
+msgstr "Đang so sánh với MongoDB..."
+
+#. source: tiqn
+msgid "Different time"
+msgstr "Khác giờ"
+
+#. source: tiqn
+msgid "Only in ERPNext"
+msgstr "Chỉ có trên ERPNext"
+
+#. source: tiqn
+msgid "Only in MongoDB"
+msgstr "Chỉ có trên MongoDB"
+
+#. source: tiqn
+msgid "not synced"
+msgstr "chưa đồng bộ"
+
+#. source: tiqn
+msgid "Employee-days: ERPNext {0}, MongoDB {1}, identical {2}"
+msgstr "Số cặp nhân viên–ngày: ERPNext {0}, MongoDB {1}, trùng khớp {2}"
+
+#. source: tiqn
+msgid "{0} 0-hour row(s) in MongoDB (begin = end) were not compared."
+msgstr "{0} dòng 0 giờ trên MongoDB (giờ bắt đầu = giờ kết thúc) không được so sánh."
+
+#. source: tiqn
+msgid "No differences: ERPNext and MongoDB have the same OT for this period."
+msgstr "Không có khác biệt: ERPNext và MongoDB có cùng dữ liệu tăng ca trong khoảng thời gian này."
+
+#. source: tiqn
+msgid "ERPNext vs MongoDB"
+msgstr "ERPNext so với MongoDB"
+
+#. source: tiqn
+msgid "Compare again"
+msgstr "So sánh lại"
+
+#. source: tiqn
+msgid "Only Administrator can compare with MongoDB."
+msgstr "Chỉ Administrator mới được so sánh với MongoDB."
+
+#. source: tiqn
+msgid "From Date must be before To Date."
+msgstr "Từ ngày phải trước Đến ngày."
+
+#. source: tiqn
+msgid "Choose at most {0} days."
+msgstr "Chọn tối đa {0} ngày."

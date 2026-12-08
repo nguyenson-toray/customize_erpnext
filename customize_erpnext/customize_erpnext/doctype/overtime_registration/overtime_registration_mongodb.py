@@ -1,6 +1,6 @@
 """ERPNext -> MongoDB: push one Overtime Registration into the legacy OtRegister.
 
-Form button and List view button "Sync to MongoDB" (System Manager / HR Manager / HR User only).
+Form button and list button "Confirm Approved OT" (System Manager / HR Manager / HR User / CnB).
 - One MongoDB document per row, requestNo = the registration name (OTR-...).
 - Re-sync replaces: every document with that requestNo is deleted first.
 - Registrations that came FROM MongoDB (row reason "Request number: ...") are
@@ -14,11 +14,12 @@ from datetime import datetime
 
 import frappe
 from frappe import _
-from frappe.utils import getdate
+from frappe.utils import format_datetime, get_fullname, getdate
 
 from customize_erpnext.network.biometric.mongodb_sync import _get_mongo
 
-SYNC_ROLES = ("System Manager", "HR Manager", "HR User")
+# Admin / HR / CnB (CnB added 08/12/2026). Keep in step with CONFIRM_ROLES in overtime_registration_list.js
+SYNC_ROLES = ("System Manager", "HR Manager", "HR User", "CnB")
 
 
 def _hhmm(value):
@@ -39,7 +40,10 @@ def _as_mongo_date(value):
 def _is_from_mongodb(doc):
     """Imported by the MongoDB -> ERPNext OT sync: every row's reason carries
     "Request number: ..." (registrations created in ERPNext never do)."""
-    return any("Request number:" in (row.reason or "") for row in doc.ot_employees)
+    from customize_erpnext.customize_erpnext.doctype.overtime_registration.overtime_registration_rules import (
+        is_legacy_import,
+    )
+    return is_legacy_import(doc)
 
 
 def _skip_reason(doc):
@@ -75,7 +79,9 @@ def _push(collection, doc):
     records = _build_records(doc)
     deleted = collection.delete_many({"requestNo": doc.name}).deleted_count
     collection.insert_many(records)
-    frappe.db.set_value("Overtime Registration", doc.name, "synced_to_mongodb", 1, update_modified=False)
+    # confirm_approved_by: who clicked "Confirm Approved OT" (form or list), user 08/12/2026
+    frappe.db.set_value("Overtime Registration", doc.name,
+                        {"synced_to_mongodb": 1, "confirm_approved_by": frappe.session.user}, update_modified=False)
     doc.add_comment("Info", _("Synced {0} row(s) to MongoDB ({1} old row(s) replaced)").format(
         len(records), deleted))
     return len(records), deleted
@@ -110,7 +116,8 @@ MAX_BULK = 200
 def sync_many_to_mongodb(names, dry_run=1):
     """List view "Sync to MongoDB" (selected registrations).
 
-    dry_run=1: only classify -> {"ready": [{name, rows, synced_before}], "skipped": [{name, reason}]}
+    dry_run=1: only classify -> {"ready": [{name, rows, synced_before, reused?}], "skipped": [{name, reason, missing?}]}
+    (missing: "deleted" / "unknown" ID; reused: text, the ID belonged to a deleted registration before)
     dry_run=0: push the ready ones -> adds "synced": [{name, inserted, deleted}], "failed": [{name, error}]
     Same rules as the form button: registrations imported from MongoDB, cancelled
     ones and ones without a complete row are skipped, never pushed.
@@ -126,7 +133,7 @@ def sync_many_to_mongodb(names, dry_run=1):
     ready, skipped = [], []
     for name in names:
         if not frappe.db.exists("Overtime Registration", name):
-            skipped.append({"name": name, "reason": _("Not found")})
+            skipped.append(_missing_entry(name))
             continue
         doc = frappe.get_doc("Overtime Registration", name)
         if not doc.has_permission("read"):
@@ -139,8 +146,7 @@ def sync_many_to_mongodb(names, dry_run=1):
             ready.append(doc)
 
     result = {
-        "ready": [{"name": d.name, "rows": len(_build_records(d)),
-                   "synced_before": bool(_was_synced(d.name))} for d in ready],
+        "ready": [_ready_entry(d) for d in ready],
         "skipped": skipped,
     }
     if frappe.utils.cint(dry_run) or not ready:
@@ -162,6 +168,42 @@ def sync_many_to_mongodb(names, dry_run=1):
         client.close()
     result.update({"synced": synced, "failed": failed})
     return result
+
+
+def _last_deletion(name):
+    """Latest deletion (not restored) of an Overtime Registration with this ID."""
+    return frappe.db.get_value(
+        "Deleted Document",
+        {"deleted_doctype": "Overtime Registration", "deleted_name": name, "restored": 0},
+        ["owner", "creation"],
+        as_dict=True,
+        order_by="creation desc",
+    )
+
+
+def _when_who(deletion):
+    return format_datetime(deletion.creation, "dd/MM/yyyy HH:mm"), get_fullname(deletion.owner)
+
+
+def _missing_entry(name):
+    """Skipped entry of an ID that is not in the system: deleted (e.g. after it was printed) or unknown."""
+    deletion = _last_deletion(name)
+    if deletion:
+        return {"name": name, "missing": "deleted",
+                "reason": _("Deleted on {0} by {1}").format(*_when_who(deletion))}
+    return {"name": name, "missing": "unknown", "reason": _("Not found")}
+
+
+def _ready_entry(doc):
+    entry = {"name": doc.name, "rows": len(_build_records(doc)), "synced_before": bool(_was_synced(doc.name))}
+    deletion = _last_deletion(doc.name)
+    if deletion:
+        # deleting the last registration of a day gives its number back (revert_series_if_last),
+        # so a form printed before the deletion carries the ID of this newer registration
+        entry["reused"] = _(
+            "An earlier registration with this ID was deleted on {0} by {1}: check that the paper form is this one (created {2})."
+        ).format(*_when_who(deletion), format_datetime(doc.creation, "dd/MM/yyyy HH:mm"))
+    return entry
 
 
 def _was_synced(name):
@@ -193,7 +235,8 @@ def remove_from_mongodb(doc, method=None):
     finally:
         client.close()
     if method == "on_cancel":
-        frappe.db.set_value("Overtime Registration", doc.name, "synced_to_mongodb", 0, update_modified=False)
+        frappe.db.set_value("Overtime Registration", doc.name,
+                            {"synced_to_mongodb": 0, "confirm_approved_by": None}, update_modified=False)
         doc.add_comment("Info", _("Removed {0} row(s) from MongoDB").format(deleted))
 
 
