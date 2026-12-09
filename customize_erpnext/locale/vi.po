@@ -89211,8 +89211,12 @@ msgid "No complete rows (employee, date, begin and end time) to sync."
 msgstr "Không có dòng nào đủ thông tin (nhân viên, ngày, giờ bắt đầu và kết thúc) để đồng bộ."
 
 #. source: tiqn
-msgid "Synced {0} row(s) to MongoDB ({1} old row(s) replaced)"
-msgstr "Đã đồng bộ {0} dòng sang MongoDB (thay thế {1} dòng cũ)"
+msgid "Confirmed approved registration ({0} row(s))"
+msgstr "Đã xác nhận phiếu đã duyệt ({0} dòng)"
+
+#. source: tiqn
+msgid "Confirmed approved registration again ({0} row(s))"
+msgstr "Đã xác nhận lại phiếu đã duyệt ({0} dòng)"
 
 #. source: tiqn
 msgid "Cannot reach MongoDB to remove this registration's OT, so it was not cancelled/deleted. Please try again later. ({0})"

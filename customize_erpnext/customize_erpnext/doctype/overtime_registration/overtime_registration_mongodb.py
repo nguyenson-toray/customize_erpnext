@@ -74,6 +74,11 @@ def _build_records(doc):
     ]
 
 
+# Timeline comment written by _push (translated in locale/vi.po)
+CONFIRM_MSG = "Confirmed approved registration ({0} row(s))"
+CONFIRM_MSG_AGAIN = "Confirmed approved registration again ({0} row(s))"
+
+
 def _push(collection, doc):
     """Replace this registration's rows in MongoDB; returns (inserted, deleted)."""
     records = _build_records(doc)
@@ -82,8 +87,10 @@ def _push(collection, doc):
     # confirm_approved_by: who clicked "Confirm Approved OT" (form or list), user 08/12/2026
     frappe.db.set_value("Overtime Registration", doc.name,
                         {"synced_to_mongodb": 1, "confirm_approved_by": frappe.session.user}, update_modified=False)
-    doc.add_comment("Info", _("Synced {0} row(s) to MongoDB ({1} old row(s) replaced)").format(
-        len(records), deleted))
+    # Activity wording = what the user did, not the MongoDB mechanics (user 09/12/2026).
+    # The comment is also the "pushed" marker read by _was_synced -> keep the two in step.
+    msg = _(CONFIRM_MSG_AGAIN) if deleted else _(CONFIRM_MSG)
+    doc.add_comment("Info", msg.format(len(records)))
     return len(records), deleted
 
 
@@ -210,16 +217,34 @@ def _ready_entry(doc):
     }
 
 
+def _confirm_comment_prefixes():
+    """Start of the _push comment as stored: it is saved in the language of the user who
+    confirmed (en / vi), so match every wording. Changing the vi.po text of CONFIRM_MSG*
+    stops old Vietnamese comments from matching -> add the old prefix here."""
+    prefixes = set()
+    for msg in (CONFIRM_MSG, CONFIRM_MSG_AGAIN):
+        for lang in ("en", "vi", frappe.local.lang):
+            prefixes.add(_(msg, lang=lang).split("{0}")[0])
+    return prefixes
+
+
 def _was_synced(name):
-    # Marker = the timeline comment above ("MongoDB" survives translation).
-    # Only synced registrations touch MongoDB, so cancel/delete of the others
-    # still works while MongoDB is down.
-    return frappe.db.exists("Comment", {
-        "reference_doctype": "Overtime Registration",
-        "reference_name": name,
-        "comment_type": "Info",
-        "content": ["like", "%MongoDB%"],
-    })
+    # Marker = the timeline comment written by _push ("Synced ... to MongoDB" before
+    # 09/12/2026, "Confirmed approved registration ..." since). synced_to_mongodb cannot
+    # be used: it is reset when rows change although MongoDB still holds the old rows.
+    # Only pushed registrations touch MongoDB, so cancel/delete of the others still
+    # works while MongoDB is down.
+    patterns = ["%MongoDB%"] + [p.replace("%", "\\%").replace("_", "\\_") + "%"
+                                for p in _confirm_comment_prefixes()]
+    for pattern in patterns:
+        if frappe.db.exists("Comment", {
+            "reference_doctype": "Overtime Registration",
+            "reference_name": name,
+            "comment_type": "Info",
+            "content": ["like", pattern],
+        }):
+            return True
+    return False
 
 
 def remove_from_mongodb(doc, method=None):

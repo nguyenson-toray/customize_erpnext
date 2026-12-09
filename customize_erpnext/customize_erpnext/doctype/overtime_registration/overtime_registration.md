@@ -333,8 +333,9 @@ customize_erpnext --locale vi --force` → `clear-cache` → reload web. Cách d
 - "xóa", "hủy", "minh họa" (dấu kiểu mới, không "xoá"); "dòng" cho row (không "hàng").
 - Giữ từ của user: "**lùi** giờ" (dời giờ tăng ca thai sản sớm hơn; "lùi ngày" = đăng ký ngày quá khứ) và "**luật**"
   (tab "Luật tăng ca").
-- Giữ chữ "MongoDB" trong bản dịch "Synced {0} row(s) to MongoDB (…)" / "Removed {0} row(s) from MongoDB":
-  `_was_synced` nhận biết phiếu đã đẩy bằng comment Info chứa "MongoDB".
+- Comment Info "Confirmed approved registration (…)" (từ 09/12/2026; trước đó "Synced {0} row(s) to MongoDB (…)")
+  là dấu "phiếu đã đẩy" của `_was_synced`, lưu theo ngôn ngữ người bấm. Đổi bản dịch vi của
+  `CONFIRM_MSG*` → thêm tiền tố cũ vào `_confirm_comment_prefixes`, nếu không phiếu cũ huỷ/xoá sẽ không gỡ dòng MongoDB.
 - Chuỗi chung (vd "Employee not found" → "Không tìm thấy NV", dùng ở 9 file khác) sửa là đổi cả app; chuỗi riêng
   của OT nên dùng context nếu cần nghĩa khác.
 
