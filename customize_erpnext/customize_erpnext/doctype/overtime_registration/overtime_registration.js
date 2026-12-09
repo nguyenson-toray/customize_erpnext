@@ -200,6 +200,7 @@ function _get_dialog_state(frm) {
             loadingEmployees: false,
             addedBatches: [],             // batches written this session (for ledger + undo)
             otBlocked: {},                // employee -> reason (maternity, no OT) — get_ot_blocked_employees
+            otMaternityInfo: {},          // employee -> "Pregnant" | "Young Child": selectable, label only
             otExisting: {},               // employee -> date -> [{from, to, doc}] in OTHER forms
             otExistingKey: '',            // group|week the otExisting map was loaded for
             autoUnticked: new Map(),      // employee -> chip info, unticked only because registered elsewhere on every selected day
@@ -278,6 +279,11 @@ function ot_hidden_reason(state, employee) {
 
 function ot_blocked_label(reason) {
     return reason === 'Maternity Leave' ? __('Maternity Leave') : __('Pregnant from 7th month');
+}
+
+// Pregnant (OT still allowed) / young child: selectable, label only so the user knows (user 09/12/2026)
+function ot_maternity_info_label(info) {
+    return info === 'Young Child' ? __('Young Child') : __('Pregnant');
 }
 
 function ot_time_to_minutes(time_str) {
@@ -479,6 +485,7 @@ html[data-theme="dark"] .ot-help-banner {
     border-radius: 999px; padding: 0 7px; line-height: 18px;
 }
 .ot-reg-badge.all { color: var(--text-muted); background: transparent; border-color: var(--border-color); }
+.ot-reg-badge.mat { cursor: default; color: var(--pink-600, #db2777); background: var(--pink-50, #fdf2f8); border-color: var(--pink-200, #fbcfe8); }
 .ot-reg-badge .ot-reg-short { display: none; }
 @media (max-width: 575px) {
     .ot-reg-badge .ot-reg-long { display: none; }
@@ -1119,6 +1126,7 @@ function update_ot_roster(frm) {
         const r = blocked[emp.name] ? null : reg[emp.name];
         const disabled = !!blocked[emp.name] || !!(r && r.all);
         let badge = '';
+        const info = !blocked[emp.name] && state.otMaternityInfo[emp.name];
         if (blocked[emp.name]) {
             badge = `<span class="ot-reg-badge all">${ot_esc(ot_blocked_label(blocked[emp.name]))}</span>`;
         } else if (r) {
@@ -1134,10 +1142,11 @@ function update_ot_roster(frm) {
                   + `<span class="ot-reg-short">${short}</span>`;
             badge = `<span class="ot-reg-badge${r.all ? ' all' : ''}" title="${ot_esc(ot_registration_detail(state, r))}">${text}</span>`;
         }
-        html += `<label class="ot-roster-row${checked ? ' checked' : ''}${disabled ? ' registered' : ''}${badge ? ' has-badge' : ''}" data-emp="${ot_esc(emp.name)}">
+        html += `<label class="ot-roster-row${checked ? ' checked' : ''}${disabled ? ' registered' : ''}${badge || info ? ' has-badge' : ''}" data-emp="${ot_esc(emp.name)}">
             <input type="checkbox" class="ot-roster-check" ${checked ? 'checked' : ''}${disabled ? ' disabled' : ''}>
             <span class="ot-emp-id">${ot_highlight(emp.name, state.searchTerm)}</span>
             <span class="ot-emp-name">${ot_highlight(emp.employee_name || emp.name, state.searchTerm)}</span>
+            ${info ? `<span class="ot-reg-badge mat">${ot_esc(ot_maternity_info_label(info))}</span>` : ''}
             ${badge}
         </label>`;
     });
@@ -1260,9 +1269,10 @@ function on_dialog_group_changed(frm) {
                 // Ignore stale responses if the group changed while loading
                 if (dialog.get_value('selected_group') !== groupValue) return;
                 const list = r.message || [];
-                const done = (blocked) => {
+                const done = (res) => {
                     if (dialog.get_value('selected_group') !== groupValue) return;
-                    state.otBlocked = blocked || {};
+                    state.otBlocked = (res && res.blocked) || {};
+                    state.otMaternityInfo = (res && res.info) || {};
                     state.loadingEmployees = false;
                     state.employeeList = list;
                     update_ot_roster(frm);
@@ -1271,7 +1281,7 @@ function on_dialog_group_changed(frm) {
                 if (!list.length) return done({});
                 frappe.xcall(
                     'customize_erpnext.customize_erpnext.doctype.overtime_registration.overtime_registration.get_ot_blocked_employees',
-                    { employees: list.map(e => e.name) }
+                    { employees: list.map(e => e.name), with_info: 1 }
                 ).then(done).catch(() => {
                     done({});
                     frappe.show_alert({

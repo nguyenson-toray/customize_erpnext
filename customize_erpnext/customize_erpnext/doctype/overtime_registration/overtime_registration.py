@@ -389,30 +389,40 @@ def get_ot_maternity_benefits(employees, dates):
 
 
 @frappe.whitelist()
-def get_ot_blocked_employees(employees):
+def get_ot_blocked_employees(employees, with_info=0):
 	"""{employee: reason} — NV KHÔNG được chọn trong dialog "Select Employees for Overtime
 	Registration" (user chốt 02/11/2026). Đọc ĐÚNG giá trị đang lưu trên hồ sơ Employee
 	Maternity (job 00:10 + mỗi lần lưu giữ chúng cập nhật theo hôm nay), không tính theo ngày:
 	  - status = "Maternity Leave"                          → "Maternity Leave"
 	  - status = "Pregnant" và overtime_status = "Not Allowed" → "Pregnant"
+	with_info=1 → {"blocked": {...như trên}, "info": {employee: "Pregnant" | "Young Child"}}:
+	NV vẫn chọn được nhưng dialog hiện nhãn để user biết (mang thai chưa tới tháng 7 /
+	chế độ con nhỏ — user 09/12/2026). Mang thai ưu tiên hơn con nhỏ.
 	Như `get_ot_maternity_benefits`: không cần quyền đọc Employee Maternity, chỉ trả mã NV + lý do.
 	"""
 	if isinstance(employees, str):
 		employees = frappe.parse_json(employees)
+	with_info = frappe.utils.cint(with_info)
 	if not employees:
-		return {}
+		return {"blocked": {}, "info": {}} if with_info else {}
 
-	result = {}
+	blocked, info = {}, {}
 	for rec in frappe.get_all(
 		"Employee Maternity",
-		filters={"employee": ["in", employees], "status": ["in", ["Maternity Leave", "Pregnant"]]},
+		filters={"employee": ["in", employees], "status": ["in", ["Maternity Leave", "Pregnant", "Young Child"]]},
 		fields=["employee", "status", "overtime_status"],
 	):
 		if rec.status == "Maternity Leave":
-			result[rec.employee] = "Maternity Leave"
-		elif rec.overtime_status == "Not Allowed":
-			result.setdefault(rec.employee, "Pregnant")
-	return result
+			blocked[rec.employee] = "Maternity Leave"
+		elif rec.status == "Pregnant" and rec.overtime_status == "Not Allowed":
+			blocked.setdefault(rec.employee, "Pregnant")
+		elif rec.status == "Pregnant":
+			info[rec.employee] = "Pregnant"
+		else:
+			info.setdefault(rec.employee, "Young Child")
+	if not with_info:
+		return blocked
+	return {"blocked": blocked, "info": {e: r for e, r in info.items() if e not in blocked}}
 
 
 # Columns of the "Select Employees for Overtime Registration" dialog, and the only ones it filters on
