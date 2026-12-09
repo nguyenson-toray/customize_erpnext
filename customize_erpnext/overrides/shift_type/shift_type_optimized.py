@@ -28,6 +28,8 @@ from customize_erpnext.customize_erpnext.doctype.attendance_calculation_setting.
 	get_force_update_hours,
 	get_excluded_employee_ids,
 	is_peak_time,
+	round_ot_hours,
+	round_working_hours,
 )
 
 # Single source of truth for the async hand-off size, shared with attendance_list.js
@@ -1163,7 +1165,7 @@ def resolve_no_checkin_attendance(employee: str, att_date: date, ref_data: Dict)
 
 	return {
 		'status': status,
-		'custom_approved_overtime_duration': flt(approved_ot, 1),
+		'custom_approved_overtime_duration': round_ot_hours(approved_ot),
 		'leave_type': leave_type,
 		'leave_application': leave_application,
 		'custom_leave_application_abbreviation': leave_abbreviation,
@@ -2224,16 +2226,16 @@ def _core_process_attendance_logic_optimized(
 					'department': emp_data.get('department'),
 					'custom_section': emp_data.get('custom_section'),
 					'custom_group': emp_data.get('custom_group'),
-					# Decimal rounding per reference §12: working 2dp, OT 1dp
-					'working_hours': flt(working_hours, 2),
+					# Decimal rounding per reference §12 — places from Attendance Calculation Setting
+					'working_hours': round_working_hours(working_hours),
 					'in_time': in_time,
 					'out_time': out_time,
 					'late_entry': late_entry,
 					'early_exit': early_exit,
 					'custom_hour_reduction': custom_hour_reduction,
-					'actual_overtime_duration': flt(actual_overtime, 1),
-					'custom_approved_overtime_duration': flt(approved_overtime, 1),
-					'custom_final_overtime_duration': flt(final_overtime, 1),
+					'actual_overtime_duration': round_ot_hours(actual_overtime),
+					'custom_approved_overtime_duration': round_ot_hours(approved_overtime),
+					'custom_final_overtime_duration': round_ot_hours(final_overtime),
 					'overtime_type': overtime_type,
 					'standard_working_hours': shift_data.get('custom_standard_working_hours', 0),
 					'log_names': log_names  # CRITICAL: For linking checkins to attendance

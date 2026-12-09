@@ -22,6 +22,8 @@ from customize_erpnext.customize_erpnext.doctype.attendance_calculation_setting.
 	get_attendance_settings,
 	floor_ot_to_block,
 	floor_working_to_block,
+	round_ot_hours,
+	round_working_hours,
 )
 # Minimum OT thresholds now live in Attendance Calculation Setting
 # (min_ot_minutes / min_pre_shift_ot_minutes), read via get_attendance_settings()
@@ -461,13 +463,14 @@ def custom_create_or_update_attendance(
 			"status": status,
 			"in_time": in_time,
 			"out_time": out_time,
-			# Decimal rounding per reference §12: working 2dp, OT 1dp
-			"working_hours": flt(working_hours, 2),
+			# Decimal rounding per reference §12 — places from Attendance Calculation
+			# Setting (working_hours_decimal_places / ot_decimal_places)
+			"working_hours": round_working_hours(working_hours),
 			"late_entry": late_entry,
 			"early_exit": early_exit,
-			"actual_overtime_duration": flt(actual_overtime_duration, 1),
-			"custom_approved_overtime_duration": flt(custom_approved_overtime_duration, 1),
-			"custom_final_overtime_duration": flt(custom_final_overtime_duration, 1),
+			"actual_overtime_duration": round_ot_hours(actual_overtime_duration),
+			"custom_approved_overtime_duration": round_ot_hours(custom_approved_overtime_duration),
+			"custom_final_overtime_duration": round_ot_hours(custom_final_overtime_duration),
 			"overtime_type": overtime_type})
 		frappe.db.set_value("Attendance", attendance.name, attendance_update_data)
 		return frappe.get_doc("Attendance", attendance.name)

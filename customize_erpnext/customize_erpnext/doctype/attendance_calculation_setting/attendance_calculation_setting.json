@@ -7,6 +7,7 @@
   "overtime_section",
   "min_ot_minutes",
   "ot_block_minutes",
+  "ot_decimal_places",
   "column_break_ot",
   "min_pre_shift_ot_minutes",
   "allow_ot_in_rest_time",
@@ -38,12 +39,14 @@
   "shift_processing_section",
   "default_shift",
   "force_update_hours",
-  "working_block_minutes",
   "peak_times",
   "peak_window_minutes",
   "column_break_shift",
   "employee_id_prefix",
   "exclude_employees",
+  "column_break_ruow",
+  "working_block_minutes",
+  "working_hours_decimal_places",
   "maternity_leave_section",
   "hour_reduction_hours",
   "column_break_mat",
@@ -79,6 +82,14 @@
    "fieldname": "ot_block_minutes",
    "fieldtype": "Int",
    "label": "OT Block Minutes"
+  },
+  {
+   "default": "1",
+   "description": "Decimal places when saving Actual / Approved / Final OT hours on Attendance (1–4). Applied after OT Block Minutes. Blank or 0 = 1",
+   "fieldname": "ot_decimal_places",
+   "fieldtype": "Int",
+   "label": "OT Decimal Places",
+   "non_negative": 1
   },
   {
    "fieldname": "column_break_ot",
@@ -250,6 +261,14 @@
    "label": "Working Block Minutes"
   },
   {
+   "default": "2",
+   "description": "Decimal places when saving Working Hours on Attendance (1–2; the Attendance column stores at most 2). Applied after Working Block Minutes. Blank or 0 = 2",
+   "fieldname": "working_hours_decimal_places",
+   "fieldtype": "Int",
+   "label": "Working Hours Decimal Places",
+   "non_negative": 1
+  },
+  {
    "fieldname": "column_break_shift",
    "fieldtype": "Column Break"
   },
@@ -399,12 +418,16 @@
    "fieldname": "recalc_attendance_on_leave_application_cancel",
    "fieldtype": "Check",
    "label": "Recalc Attendance on Leave Application Cancel"
+  },
+  {
+   "fieldname": "column_break_ruow",
+   "fieldtype": "Column Break"
   }
  ],
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-11-07 13:46:00.407143",
+ "modified": "2026-12-09 15:16:59.984740",
  "modified_by": "Administrator",
  "module": "Customize Erpnext",
  "name": "Attendance Calculation Setting",

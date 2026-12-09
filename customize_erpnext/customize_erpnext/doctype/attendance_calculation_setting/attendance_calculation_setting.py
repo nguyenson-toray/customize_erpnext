@@ -21,6 +21,8 @@ DEFAULTS = {
 	"min_pre_shift_ot_minutes": 60,
 	"ot_block_minutes": 1,
 	"working_block_minutes": 1,
+	"ot_decimal_places": 1,
+	"working_hours_decimal_places": 2,
 	"allow_ot_in_rest_time": 0,
 	"include_draft_ot": 0,
 	"include_draft_leave_application": 0,
@@ -39,6 +41,9 @@ DEFAULTS = {
 	"female_checkout_check_from": "16:00:00",
 	"female_checkout_check_to": "17:00:00",
 }
+
+MAX_OT_DECIMAL_PLACES = 4
+MAX_WORKING_HOURS_DECIMAL_PLACES = 2
 
 # Fields where 0/blank IS a meaningful value (Check fields, optional lists) —
 # excluded from the "0 → fallback" rule in get_attendance_settings()
@@ -95,6 +100,23 @@ class AttendanceCalculationSetting(Document):
 		# Fail early on unparseable values instead of silently falling back at runtime
 		parse_force_update_hours(self.force_update_hours)
 		parse_peak_times(self.peak_times)
+		self._validate_decimal_places()
+
+	def _validate_decimal_places(self):
+		# 0/blank falls back to the default (see get_attendance_settings), so only
+		# the upper bound needs checking. Working hours: the Attendance column is
+		# decimal(21,2) — a 3rd decimal would be cut by the database.
+		for fieldname, max_places in (
+			("ot_decimal_places", MAX_OT_DECIMAL_PLACES),
+			("working_hours_decimal_places", MAX_WORKING_HOURS_DECIMAL_PLACES),
+		):
+			value = frappe.utils.cint(self.get(fieldname))
+			if value < 0 or value > max_places:
+				frappe.throw(
+					frappe._("{0} must be between 1 and {1}").format(
+						frappe.bold(frappe._(self.meta.get_label(fieldname))), max_places
+					)
+				)
 
 
 def get_attendance_settings() -> "frappe._dict":
@@ -277,3 +299,20 @@ def floor_working_to_block(hours: float) -> float:
 		return hours
 	total_min = int(hours * 60)
 	return (total_min // block) * block / 60.0
+
+
+def round_ot_hours(hours) -> float:
+	"""Round an OT value (actual / approved / final) for saving on Attendance,
+	to ot_decimal_places (default 1). Uses frappe flt → System Settings
+	rounding method."""
+	places = min(int(get_attendance_settings().ot_decimal_places), MAX_OT_DECIMAL_PLACES)
+	return frappe.utils.flt(hours, places)
+
+
+def round_working_hours(hours) -> float:
+	"""Round working hours for saving on Attendance, to
+	working_hours_decimal_places (default 2, max 2 = Attendance column scale)."""
+	places = min(
+		int(get_attendance_settings().working_hours_decimal_places), MAX_WORKING_HOURS_DECIMAL_PLACES
+	)
+	return frappe.utils.flt(hours, places)
