@@ -8,7 +8,8 @@ app_license = "mit"
 
 
 # Android browsers cannot print a PDF from a hidden iframe: fall back to /printview
-page_js = {"print": "public/js/print_android_fallback.js"}
+# print_activity_log: Print / PDF clicks -> Activity of the document (user 09/12/2026)
+page_js = {"print": ["public/js/print_android_fallback.js", "public/js/print_activity_log.js"]}
 
 # Customize JS scripts for default ERPNext DocTypes
 doctype_js = {

@@ -92365,3 +92365,11 @@ msgstr "Tổng lương & lương đóng BH"
 #. source: tiqn
 msgid "Other (Not on Labor Contract)"
 msgstr "Khoản khác (không ghi trên HĐLĐ)"
+
+#. source: tiqn
+msgid "Printed ({0})"
+msgstr "Đã in ({0})"
+
+#. source: tiqn
+msgid "Downloaded PDF ({0})"
+msgstr "Đã tải PDF ({0})"
