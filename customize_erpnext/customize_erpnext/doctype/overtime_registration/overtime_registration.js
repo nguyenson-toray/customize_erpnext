@@ -58,7 +58,9 @@ frappe.ui.form.on("Overtime Registration", {
             };
         }
         render_ot_inline_pivot_button(frm);
-        add_sync_to_mongodb_button(frm);
+        if (!frm.doc.synced_to_mongodb) {
+            add_sync_to_mongodb_button(frm);
+        }
         apply_ot_synced_lock(frm);
         if (frm.is_new() && !ot_tour_seen()) {
             frappe.utils.sleep(600).then(() => start_ot_form_tour(frm));
@@ -1139,7 +1141,7 @@ function update_ot_roster(frm) {
             // (amber badge = some days, grey = every day)
             const text = r.all ? short
                 : `<span class="ot-reg-long">${ot_esc(__('Registered {0}/{1} days · {2}', [r.count, r.total, times]))}</span>`
-                  + `<span class="ot-reg-short">${short}</span>`;
+                + `<span class="ot-reg-short">${short}</span>`;
             badge = `<span class="ot-reg-badge${r.all ? ' all' : ''}" title="${ot_esc(ot_registration_detail(state, r))}">${text}</span>`;
         }
         html += `<label class="ot-roster-row${checked ? ' checked' : ''}${disabled ? ' registered' : ''}${badge || info ? ' has-badge' : ''}" data-emp="${ot_esc(emp.name)}">
@@ -1948,8 +1950,8 @@ function ot_bind_pivot_delete($scope, frm, after) {
         // Same Yes / No confirm as × next to the name (user 08/12/2026)
         // "Monday 14/12/2026" (vi: "Thứ 2 14/12/2026")
         const weekday = d.date ? [__('Sunday', null, 'OT weekday'), __('Monday', null, 'OT weekday'),
-            __('Tuesday', null, 'OT weekday'), __('Wednesday', null, 'OT weekday'), __('Thursday', null, 'OT weekday'),
-            __('Friday', null, 'OT weekday'), __('Saturday', null, 'OT weekday')][new Date(d.date + 'T00:00:00').getDay()] + ' ' : '';
+        __('Tuesday', null, 'OT weekday'), __('Wednesday', null, 'OT weekday'), __('Thursday', null, 'OT weekday'),
+        __('Friday', null, 'OT weekday'), __('Saturday', null, 'OT weekday')][new Date(d.date + 'T00:00:00').getDay()] + ' ' : '';
         const what = '<b>' + ot_esc(d.employee) + (d.employee_name ? ' ' + ot_esc(d.employee_name) : '') + '</b>, '
             + ot_esc(weekday + (frappe.datetime.str_to_user(d.date) || '')) + ', '
             + ot_esc(String(d.begin_time || '').slice(0, 5)) + '–' + ot_esc(String(d.end_time || '').slice(0, 5));
@@ -2511,9 +2513,9 @@ function ot_maternity_section_html(maternity_rows, state) {
         </div>
         <div class="otp-cards">
             ${card('start', __('Move start time only'),
-                __('Goes home with the team. Overtime is {0} hour(s) longer.', [move_h]), __('Default'))}
+        __('Goes home with the team. Overtime is {0} hour(s) longer.', [move_h]), __('Default'))}
             ${card('both', __('Move start and end time'),
-                __('Same overtime hours. Goes home {0} hour(s) earlier.', [move_h]))}
+            __('Same overtime hours. Goes home {0} hour(s) earlier.', [move_h]))}
         </div>
 
         <div class="otp-step"><span class="otp-step-no">2</span>${__('Check the result')}</div>
@@ -2881,6 +2883,7 @@ function add_sync_to_mongodb_button(frm) {
     if (!allowed) return;
     // Imported from MongoDB: same check as sync_to_mongodb, which refuses these on the server
     if (ot_is_legacy_import(frm)) return;
+
     frm.add_custom_button(__('Confirm Approved OT'), () => {  // was "Sync to MongoDB" (renamed 08/12/2026)
         if (frm.is_dirty()) {
             frappe.msgprint(__('Please save the registration before confirming.'));
@@ -2902,7 +2905,9 @@ function add_sync_to_mongodb_button(frm) {
                 frm.reload_doc();
             });
         });
+
     });
+
 }
 
 // Pivot view of the OT list (employees × dates): button next to "Add Employees"
