@@ -14,7 +14,7 @@ from datetime import datetime
 
 import frappe
 from frappe import _
-from frappe.utils import format_datetime, get_fullname, getdate
+from frappe.utils import flt, format_datetime, get_fullname, getdate, time_diff_in_hours
 
 from customize_erpnext.network.biometric.mongodb_sync import _get_mongo
 
@@ -211,6 +211,11 @@ def _ready_entry(doc):
     return {
         "name": doc.name,
         "rows": len(_build_records(doc)),
+        # total OT hours of the rows that are synced (user 10/12/2026: shown instead of the row count)
+        "hours": flt(sum(
+            time_diff_in_hours(r.end_time, r.begin_time)
+            for r in rows if r.employee and r.date and r.begin_time and r.end_time
+        ), 2),
         "synced_before": bool(_was_synced(doc.name)),
         "group": doc.get("request_by_group") or ", ".join(groups),
         "employees": len({r.employee for r in rows if r.employee}),

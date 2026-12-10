@@ -33,7 +33,7 @@ frappe.ui.form.on("Overtime Registration", {
         // Guided tour (Form Tour "Overtime Registration"): prominent banner at
         // the top of the form (inner buttons collapse into the "..." menu on
         // phones); auto-runs once per browser on the first new registration
-        render_ot_help_banner(frm);
+        // render_ot_help_banner(frm);
         render_ot_unsaved_banner(frm);
         render_ot_hours_summary(frm);
         if (!frm._ot_unsaved_bound) {
@@ -488,6 +488,7 @@ html[data-theme="dark"] .ot-help-banner {
 }
 .ot-reg-badge.all { color: var(--text-muted); background: transparent; border-color: var(--border-color); }
 .ot-reg-badge.mat { cursor: default; color: var(--pink-600, #db2777); background: var(--pink-50, #fdf2f8); border-color: var(--pink-200, #fbcfe8); }
+.ot-reg-badge.form { color: var(--blue-600, #2563eb); background: var(--blue-50, #eff6ff); border-color: var(--blue-200, #bfdbfe); }
 .ot-reg-badge .ot-reg-short { display: none; }
 @media (max-width: 575px) {
     .ot-reg-badge .ot-reg-long { display: none; }
@@ -989,7 +990,63 @@ function ot_registration_status(state, employee) {
     if (!dates.length || !win) return null;
     const hits = dates.map(dt => [dt, ot_registered_on(state, employee, dt, win)]).filter(([, rows]) => rows.length);
     if (!hits.length) return null;
+    return { all: hits.length === dates.length, count: hits.length, total: dates.length, hits: hits, docs: ot_status_docs(hits) };
+}
+
+// Form numbers of a status, in date order: ["OTR-261210-0006", ...]
+function ot_status_docs(hits) {
+    const docs = [];
+    hits.forEach(([, rows]) => rows.forEach(x => { if (x.doc && !docs.includes(x.doc)) docs.push(x.doc); }));
+    return docs;
+}
+
+// "OTR-261210-0006", or "OTR-261210-0006 +1" when several forms
+function ot_status_docs_text(status) {
+    return status.docs[0] + (status.docs.length > 1 ? ' +' + (status.docs.length - 1) : '');
+}
+
+// Rows already in THIS form (saved or not), by employee -> date -> [{from, to, idx}]
+function ot_form_rows_map(frm) {
+    const map = {};
+    (frm.doc.ot_employees || []).forEach(d => {
+        if (!d.employee || !d.date || !d.begin_time || !d.end_time) return;
+        const by_date = map[d.employee] = map[d.employee] || {};
+        (by_date[d.date] = by_date[d.date] || []).push({ from: d.begin_time, to: d.end_time, idx: d.idx });
+    });
+    return map;
+}
+
+// Same as ot_registration_status, for the rows of this form (user 10/12/2026: shown as
+// "In this form", still selectable — Add Selected skips identical rows, asks for the rest)
+function ot_in_form_status(state, form_rows, employee) {
+    const week = ot_week_dates(state);
+    const dates = ot_day_fields().map((d, i) => (state.selectedDays.has(d) ? week[i] : null)).filter(Boolean);
+    const win = ot_dialog_window(state);
+    if (!dates.length || !win || !form_rows[employee]) return null;
+    const hits = dates.map(dt => [dt, (form_rows[employee][dt] || []).filter(r =>
+        ot_time_to_minutes(r.from) < win[1] && win[0] < ot_time_to_minutes(r.to))]).filter(([, rows]) => rows.length);
+    if (!hits.length) return null;
     return { all: hits.length === dates.length, count: hits.length, total: dates.length, hits: hits };
+}
+
+// Tooltip of the "In this form" badge: "17:00–19:00 · T2 16/11, T3 17/11 · #3, #4"
+function ot_in_form_detail(state, status) {
+    const week = ot_week_dates(state);
+    const names = ot_day_labels();
+    const groups = new Map();   // "from–to" -> {days, rows}
+    status.hits.forEach(([dt, rows]) => {
+        const i = week.indexOf(dt);
+        const day = (i >= 0 ? names[i] + ' ' : '') + dt.slice(8, 10) + '/' + dt.slice(5, 7);
+        rows.forEach(x => {
+            const key = String(x.from).slice(0, 5) + '–' + String(x.to).slice(0, 5);
+            if (!groups.has(key)) groups.set(key, { days: [], rows: [] });
+            const g = groups.get(key);
+            if (!g.days.includes(day)) g.days.push(day);
+            g.rows.push('#' + x.idx);
+        });
+    });
+    return __('In this form') + ': ' + Array.from(groups.entries())
+        .map(([time, g]) => time + ' · ' + g.days.join(', ') + ' · ' + g.rows.join(', ')).join('; ');
 }
 
 // "17:00–19:00", or "17:00–19:00 +1" when the registered rows have several time ranges
@@ -1030,19 +1087,22 @@ function refresh_ot_registered_marks(frm) {
     update_ot_chips(frm);
 }
 
-function load_ot_registered_elsewhere(frm) {
+// opts.keep: keep the current map until the new one arrives (reload at Add Selected,
+// to catch forms saved by other users while the dialog was open)
+function load_ot_registered_elsewhere(frm, opts) {
     const state = _get_dialog_state(frm);
     const dialog = state.currentDialog;
-    if (!dialog) return;
+    if (!dialog) return Promise.resolve();
     const employees = state.employeeList.map(e => e.name);
     const key = (dialog.get_value('selected_group') || '') + '|' + state.weekOffset;
     state.otExistingKey = key;
-    state.otExisting = {};
+    if (!(opts && opts.keep)) state.otExisting = {};
     if (!employees.length) {
+        state.otExisting = {};
         refresh_ot_registered_marks(frm);
-        return;
+        return Promise.resolve();
     }
-    frappe.xcall(
+    return frappe.xcall(
         'customize_erpnext.customize_erpnext.doctype.overtime_registration.overtime_registration.get_ot_registered_elsewhere',
         { employees: employees, dates: ot_week_dates(state), current_doc_name: frm.doc.name || 'new' }
     ).then(rows => {
@@ -1097,6 +1157,7 @@ function update_ot_roster(frm) {
     // those days are skipped when adding (user chốt 13/11/2026, option a).
     const reg = {};
     employees.forEach(emp => { reg[emp.name] = ot_registration_status(state, emp.name); });
+    const form_rows = ot_form_rows_map(frm);
     // Changing days/time must not lose the selection: remember who was unticked
     // only for that reason and tick them again once they can be registered.
     let unticked = false;
@@ -1132,17 +1193,29 @@ function update_ot_roster(frm) {
         if (blocked[emp.name]) {
             badge = `<span class="ot-reg-badge all">${ot_esc(ot_blocked_label(blocked[emp.name]))}</span>`;
         } else if (r) {
-            // one line for tablets: the registered time sits in the badge
-            // ("Registered 17:00–19:00" / "Registered 2/3 days · 17:00–19:00"); days and
-            // form numbers go to the tooltip for mouse users
+            // one line for tablets: time + form number, no "Registered" word (user 10/12/2026):
+            // "17:00–19:00 · OTR-…" / "2/3 days · 17:00–19:00 · OTR-…"; phones keep only "OTR-…";
+            // the tooltip lists every day, time and form
             const times = ot_registration_times(r);
-            const short = ot_esc(__('Registered {0}', [times]));
-            // partial: "Registered 2/3 days · 17:00–19:00"; phones drop the day count
-            // (amber badge = some days, grey = every day)
-            const text = r.all ? short
-                : `<span class="ot-reg-long">${ot_esc(__('Registered {0}/{1} days · {2}', [r.count, r.total, times]))}</span>`
-                + `<span class="ot-reg-short">${short}</span>`;
+            const docs = ot_status_docs_text(r);
+            const long = r.all
+                ? times + ' · ' + docs
+                : __('{0}/{1} days · {2} · {3}', [r.count, r.total, times, docs]);
+            // amber badge = some days, grey = every day
+            const text = `<span class="ot-reg-long">${ot_esc(long)}</span>`
+                + `<span class="ot-reg-short">${ot_esc(docs)}</span>`;
             badge = `<span class="ot-reg-badge${r.all ? ' all' : ''}" title="${ot_esc(ot_registration_detail(state, r))}">${text}</span>`;
+        }
+        // already in this form (saved or not): blue badge, still selectable
+        const f = blocked[emp.name] ? null : ot_in_form_status(state, form_rows, emp.name);
+        if (f) {
+            const times = ot_registration_times(f);
+            const long = f.all
+                ? __('In this form {0}', [times])
+                : __('In this form {0}/{1} days · {2}', [f.count, f.total, times]);
+            badge += `<span class="ot-reg-badge form" title="${ot_esc(ot_in_form_detail(state, f))}">`
+                + `<span class="ot-reg-long">${ot_esc(long)}</span>`
+                + `<span class="ot-reg-short">${ot_esc(__('In this form'))}</span></span>`;
         }
         html += `<label class="ot-roster-row${checked ? ' checked' : ''}${disabled ? ' registered' : ''}${badge || info ? ' has-badge' : ''}" data-emp="${ot_esc(emp.name)}">
             <input type="checkbox" class="ot-roster-check" ${checked ? 'checked' : ''}${disabled ? ' disabled' : ''}>
@@ -1354,7 +1427,8 @@ function clear_selected_employees(frm) {
     });
 }
 
-function save_overtime_registration_native(frm) {
+// reloaded: the "registered in another form" map was just reloaded (see below)
+function save_overtime_registration_native(frm, reloaded) {
     const state = _get_dialog_state(frm);
     const dialog = state.currentDialog;
     if (!dialog) return;
@@ -1397,6 +1471,18 @@ function save_overtime_registration_native(frm) {
         return;
     }
 
+    // Reload the forms registered elsewhere first: another user may have saved one
+    // since the dialog was opened (the roster then unticks / marks those employees)
+    if (!reloaded) {
+        const $btn = dialog.get_primary_btn();
+        $btn.prop('disabled', true);
+        load_ot_registered_elsewhere(frm, { keep: true }).finally(() => {
+            $btn.prop('disabled', false);
+            if (state.currentDialog === dialog) save_overtime_registration_native(frm, true);
+        });
+        return;
+    }
+
     const monday = ot_monday_of_week(state.weekOffset);
     const day_fields = ot_day_fields();
     const duration_hours = (end_minutes - begin_minutes) / 60;
@@ -1409,6 +1495,10 @@ function save_overtime_registration_native(frm) {
     const clean = [];
     const conflicts = [];
     let skipped_elsewhere = 0;   // already registered in ANOTHER form → never added (option a)
+    // identical row (same employee, date, begin and end time; reason not compared) already
+    // in THIS form → skipped, no question (user 10/12/2026)
+    let skipped_same = 0;
+    const same_time = (a, b) => String(a || '').slice(0, 5) === String(b || '').slice(0, 5);
     state.selectedEmployees.forEach(employee => {
         selectedDays.forEach(day => {
             const date = new Date(monday);
@@ -1421,7 +1511,9 @@ function save_overtime_registration_native(frm) {
             const matches = existing_rows.filter(d => d.employee === employee.name
                 && d.date === date_str
                 && times_overlap(begin_time, end_time, d.begin_time, d.end_time));
-            if (matches.length) {
+            if (matches.some(d => same_time(d.begin_time, begin_time) && same_time(d.end_time, end_time))) {
+                skipped_same++;
+            } else if (matches.length) {
                 conflicts.push({ employee: employee, date: date_str, matches: matches });
             } else {
                 clean.push({ employee: employee, date: date_str });
@@ -1436,6 +1528,13 @@ function save_overtime_registration_native(frm) {
                 : __('Skipped {0} row(s) already registered in another form', [skipped_elsewhere]),
             indicator: 'orange'
         }, 8);
+        if (!clean.length && !conflicts.length && !skipped_same) return;
+    }
+    if (skipped_same) {
+        frappe.show_alert({
+            message: __('Skipped {0} row(s) already in this form with the same time', [skipped_same]),
+            indicator: 'blue'
+        }, 6);
         if (!clean.length && !conflicts.length) return;
     }
 
@@ -1703,6 +1802,7 @@ function ot_delete_rows(frm, names) {
     ot_sync_common_reason(frm);
     update_ot_session(frm);
     refresh_ot_list_tab(frm);
+    update_ot_roster(frm);
 }
 
 // ---------------------------------------------------------------------------
@@ -1791,7 +1891,8 @@ function build_ot_pivot_html(cells, opts) {
     });
     head += '<th>' + ot_esc(__('Total (h)')) + '</th></tr>';
 
-    const employees = Array.from(byEmployee.keys()).sort();
+    // no sorting: employees in the order they were added (first row of each employee)
+    const employees = Array.from(byEmployee.keys());
     let body = '';
     employees.forEach((empId, idx) => {
         const emp = byEmployee.get(empId);

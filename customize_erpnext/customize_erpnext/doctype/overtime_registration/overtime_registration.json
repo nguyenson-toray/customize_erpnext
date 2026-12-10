@@ -104,7 +104,7 @@
    "label": "Group"
   },
   {
-   "description": "\u0110\u01b0\u1ee3c \u0111i\u1ec1n d\u1ef1a tr\u00ean c\u00e1c l\u00fd do t\u1eeb c\u00e1c h\u00e0ng trong b\u1ea3ng danh s\u00e1ch chi ti\u1ebft; c\u00f3 th\u1ec3 ch\u1ec9nh s\u1eeda. B\u1ea3n in s\u1eed d\u1ee5ng l\u00fd do n\u00e0y.",
+   "description": "\u0110\u01b0\u1ee3c t\u1ed5ng h\u1ee3p d\u1ef1a tr\u00ean c\u00e1c l\u00fd do t\u1eeb c\u00e1c h\u00e0ng trong b\u1ea3ng danh s\u00e1ch chi ti\u1ebft. \nC\u00f3 th\u1ec3 ch\u1ec9nh s\u1eeda. B\u1ea3n in s\u1eed d\u1ee5ng l\u00fd do n\u00e0y.",
    "fieldname": "reason",
    "fieldtype": "Small Text",
    "in_list_view": 1,
@@ -173,7 +173,7 @@
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-08 14:00:00.000000",
+ "modified": "2026-12-10 16:45:20.490534",
  "modified_by": "Administrator",
  "module": "Customize Erpnext",
  "name": "Overtime Registration",

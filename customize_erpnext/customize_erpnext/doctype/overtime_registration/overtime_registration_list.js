@@ -291,11 +291,19 @@ function ot_scan_printed_registrations(listview, preset = []) {
 		return "info";
 	};
 
-	// "Group: X · Total Employees: N · 4 row(s)" of a ready registration
+	// "Group: X · Total Employees: N · Total Hours: 24" of a ready registration
+	// (total hours instead of the row count, user 10/12/2026)
 	const ready_facts = (d) => [
 		d.group ? __("Group: {0}", [d.group]) : null,
 		d.employees != null ? __("Total Employees: {0}", [d.employees]) : null,
-		__("{0} row(s)", [d.rows]),
+		d.hours != null ? __("Total Hours: {0}", [Number(d.hours)]) : null,
+	].filter(Boolean);
+	// same, as HTML with the values in bold (user 10/12/2026)
+	const bold = (v) => `<b>${esc(v)}</b>`;
+	const ready_facts_html = (d) => [
+		d.group ? __("Group: {0}", [bold(d.group)]) : null,
+		d.employees != null ? __("Total Employees: {0}", [bold(d.employees)]) : null,
+		d.hours != null ? __("Total Hours: {0}", [bold(Number(d.hours))]) : null,
 	].filter(Boolean);
 
 	const status_text = (d) => {
@@ -306,12 +314,17 @@ function ot_scan_printed_registrations(listview, preset = []) {
 		if (d.missing) return __("Not in the system, the registration may have been deleted");
 		return d.status === "skipped" ? d.reason || "" : __("Checking...");
 	};
+	// status_text as HTML (bold values of a ready registration), for the last-scan bar
+	const status_line_html = (d) => d.status === "ready"
+		? [esc(__("Ready")), ...ready_facts_html(d)].join(" · ")
+		: esc(status_text(d));
 
-	const show_last = (name, kind, text) => {
+	// html: already escaped by the caller
+	const show_last = (name, kind, html) => {
 		last = name ? { name } : null;
 		const $bar = dialog.fields_dict.last_scan.$wrapper;
 		const body = name
-			? `<b class="ot-scan-last-id">${esc(name)}</b><span>${esc(text)}</span>`
+			? `<b class="ot-scan-last-id">${esc(name)}</b><span>${html}</span>`
 			: esc(__("Scan the QR code at the top right of each printed form: hold it close to the camera, or use a handheld scanner."));
 		$bar.html(`<div class="ot-scan-last" data-kind="${name ? kind : "hint"}" role="status" aria-live="polite">${body}</div>`);
 	};
@@ -327,16 +340,16 @@ function ot_scan_printed_registrations(listview, preset = []) {
 		const name = parse(text);
 		if (!OT_ID_PATTERN.test(name)) {
 			warn();
-			show_last(name.length > 40 ? name.slice(0, 40) + "…" : name, "error", __("Not an overtime registration ID"));
+			show_last(name.length > 40 ? name.slice(0, 40) + "…" : name, "error", esc(__("Not an overtime registration ID")));
 			return;
 		}
 		if (selected().includes(name)) {
 			const d = state(name);
-			show_last(name, kind_of(d), __("Already in the list") + " · " + status_text(d));
+			show_last(name, kind_of(d), esc(__("Already in the list")) + " · " + status_line_html(d));
 			return;
 		}
 		field().set_value(selected().concat([name]));
-		show_last(name, "info", __("Checking..."));
+		show_last(name, "info", esc(__("Checking...")));
 		refresh_list();
 	};
 
@@ -355,7 +368,7 @@ function ot_scan_printed_registrations(listview, preset = []) {
 			// phone: a toast would cover the Sync button; the red bar, row and vibration are enough
 			if (!dialog.sheet) frappe.show_alert({ message: name + ": " + status_text(d), indicator: "red" }, 8);
 		}
-		if (last && last.name === name) show_last(name, kind_of(d), status_text(d));
+		if (last && last.name === name) show_last(name, kind_of(d), status_line_html(d));
 	};
 
 	// one dry-run call for every new ID (a scan = 1, the rows ticked in the list = many)
@@ -373,7 +386,7 @@ function ot_scan_printed_registrations(listview, preset = []) {
 				const o = ok[name];
 				const k = skip[name];
 				checked[name] = o
-					? { status: "ready", rows: o.rows, synced_before: o.synced_before, group: o.group, employees: o.employees }
+					? { status: "ready", rows: o.rows, hours: o.hours, synced_before: o.synced_before, group: o.group, employees: o.employees }
 					: { status: "skipped", reason: k ? k.reason : __("Not found"), missing: k && k.missing };
 			});
 			done();
@@ -388,7 +401,7 @@ function ot_scan_printed_registrations(listview, preset = []) {
 		const fresh = selected().filter((n) => !checked[n]);
 		// typed or picked from the suggestions (not through add()): show the newest in the bar too
 		const newest = fresh[fresh.length - 1];
-		if (newest && !(last && last.name === newest)) show_last(newest, "info", __("Checking..."));
+		if (newest && !(last && last.name === newest)) show_last(newest, "info", esc(__("Checking...")));
 		if (fresh.length) check(fresh);
 		render();
 	};
@@ -397,7 +410,7 @@ function ot_scan_printed_registrations(listview, preset = []) {
 		if (d.status === "checking") return esc(__("Checking..."));
 		if (d.status === "ready") {
 			let html = frappe.ui.badge.html({ label: __("Ready"), theme: "green", size: "sm" }) + " "
-				+ esc(ready_facts(d).join(" · "))
+				+ ready_facts_html(d).join(" · ")
 				+ (d.synced_before ? " · " + esc(__("confirmed before, its rows in MongoDB will be replaced")) : "");
 			return html;
 		}

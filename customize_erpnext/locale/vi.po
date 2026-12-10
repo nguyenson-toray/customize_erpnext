@@ -90207,14 +90207,6 @@ msgid "Rows"
 msgstr "Số dòng"
 
 #. source: tiqn
-msgid "Registered {0}"
-msgstr "Đã ĐK {0}"
-
-#. source: tiqn
-msgid "Registered {0}/{1} days · {2}"
-msgstr "Đã ĐK {0}/{1} ngày · {2}"
-
-#. source: tiqn
 msgid "{0} employee(s) already registered"
 msgstr "{0} người đã đăng ký"
 
@@ -92373,3 +92365,27 @@ msgstr "Đã in ({0})"
 #. source: tiqn
 msgid "Downloaded PDF ({0})"
 msgstr "Đã tải PDF ({0})"
+
+#. source: tiqn
+msgid "{0}/{1} days · {2} · {3}"
+msgstr "{0}/{1} ngày · {2} · {3}"
+
+#. source: tiqn
+msgid "In this form"
+msgstr "Đã có trong phiếu này"
+
+#. source: tiqn
+msgid "In this form {0}"
+msgstr "Đã có trong phiếu này {0}"
+
+#. source: tiqn
+msgid "In this form {0}/{1} days · {2}"
+msgstr "Đã có trong phiếu này {0}/{1} ngày · {2}"
+
+#. source: tiqn
+msgid "Skipped {0} row(s) already in this form with the same time"
+msgstr "Bỏ qua {0} dòng đã có trong phiếu này (trùng giờ)"
+
+#. source: tiqn
+msgid "Total Hours: {0}"
+msgstr "Tổng số giờ: {0}"
