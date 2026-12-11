@@ -21,11 +21,57 @@ frappe.listview_settings["Overtime Registration"] = {
 			listview.page.add_inner_button(__("Compare with MongoDB"), () => {
 				ot_compare_with_mongodb();
 			});
+			// Merge the ticked registrations into the one with the largest number (user 11/12/2026)
+			listview.page.add_inner_button(__("Merge Registrations"), () => {
+				ot_merge_registrations(listview);
+			});
 		}
 	}
 };
 
 frappe.provide("customize_erpnext.overtime");
+
+// "Merge Registrations" (Administrator only; the server checks it too): copy the rows of the
+// ticked registrations into the one with the largest number, skip identical rows, then delete
+// the others (smaller numbers: deleting the last number would let Frappe reuse it). Printed ones are warned about first (same check as Delete).
+function ot_merge_registrations(listview) {
+	const esc = frappe.utils.escape_html;
+	const names = [...new Set(listview.get_checked_items(true).map(String))].sort();
+	if (names.length < 2) {
+		frappe.msgprint(__("Tick at least two registrations in the list to merge."));
+		return;
+	}
+	const target = names[names.length - 1];
+	const sources = names.slice(0, -1);
+	const run = () =>
+		frappe
+			.call({
+				method: "customize_erpnext.customize_erpnext.doctype.overtime_registration.overtime_registration.merge_ot_registrations",
+				args: { names },
+				freeze: true,
+				freeze_message: __("Merging..."),
+			})
+			.then((r) => {
+				const res = r.message || {};
+				listview.clear_checked_items();
+				listview.refresh();
+				frappe.msgprint({
+					title: __("Registrations merged"),
+					indicator: "green",
+					message:
+						`<p>${esc(__("Merged into {0}: {1} row(s) added, {2} identical row(s) skipped, {3} row(s) in total.", [res.target, res.added, res.skipped, res.rows]))}</p>`
+						+ `<p>${esc(__("Deleted: {0}", [(res.deleted || []).join(", ")]))}</p>`
+						+ `<p><a href="/app/overtime-registration/${encodeURIComponent(res.target)}">${esc(__("Open {0}", [res.target]))}</a></p>`,
+				});
+			});
+	frappe.confirm(
+		`<p>${esc(__("Merge {0} registrations into {1} (the largest number)?", [names.length, target]))}</p>`
+			+ `<ul><li>${esc(__("The rows of {0} are copied into {1}; rows identical to one already there (same employee, date, begin and end time) are skipped.", [sources.join(", "), target]))}</li>`
+			+ `<li>${esc(__("{0} will then be deleted.", [sources.join(", ")]))}</li></ul>`,
+		() => customize_erpnext.overtime.confirm_printed_delete(sources, run)
+	);
+}
+
 
 // Who may confirm approved OT (push to MongoDB): list "Confirm Approved OT" and the form button.
 // Keep in step with SYNC_ROLES in overtime_registration_mongodb.py.

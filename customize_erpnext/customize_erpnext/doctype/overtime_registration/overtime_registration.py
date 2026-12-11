@@ -356,6 +356,71 @@ def get_ot_registered_elsewhere(employees, dates, current_doc_name="new"):
     } for r in rows]
 
 
+# Fields copied row by row when registrations are merged (Overtime Registration Detail)
+MERGE_ROW_FIELDS = ("employee", "employee_name", "group", "date", "begin_time", "end_time", "reason")
+
+
+@frappe.whitelist(methods=["POST"])
+def merge_ot_registrations(names):
+    """Merge several registrations into the one with the LARGEST number (list button
+    "Merge Registrations", Administrator only — user 11/12/2026). The largest is kept
+    because Frappe hands the number of a deleted registration out again when it was the
+    last of its series (revert_series_if_last): a printed form of it would then point to
+    a new registration.
+
+    The other registrations' rows are appended to it in number order, a row identical to
+    one already there (same employee, date, begin and end time) is skipped, then the
+    other registrations are deleted (Frappe keeps them in Deleted Document).
+    All in one transaction: the sources are deleted before the target is saved, so the
+    save rules do not see their rows as "registered in another form"; if the save is
+    refused nothing is changed.
+    Confirmed registrations (pushed to MongoDB) are refused: deleting them would remove
+    their rows from MongoDB, which a rollback cannot undo.
+    """
+    if frappe.session.user != "Administrator":
+        frappe.throw(_("Only the Administrator can merge registrations."), frappe.PermissionError)
+    from customize_erpnext.customize_erpnext.doctype.overtime_registration.overtime_registration_mongodb import _was_synced
+
+    names = frappe.parse_json(names) if isinstance(names, str) else names
+    names = sorted({str(n) for n in (names or []) if n})
+    if len(names) < 2:
+        frappe.throw(_("Select at least two registrations to merge."))
+
+    docs = [frappe.get_doc("Overtime Registration", n) for n in names]
+    errors = []
+    for d in docs:
+        if d.docstatus != 0:
+            errors.append(_("{0} is not a draft").format(d.name))
+        elif d.synced_to_mongodb or _was_synced(d.name):
+            errors.append(_("{0} has been confirmed (sent to MongoDB)").format(d.name))
+    if errors:
+        frappe.throw("<br>".join(errors), title=_("Cannot merge"))
+
+    target, sources = docs[-1], docs[:-1]
+    secs = lambda v: to_seconds(v) if v not in (None, "") else None
+    key = lambda r: (r.employee or "", str(getdate(r.date)) if r.date else "",
+                     secs(r.begin_time), secs(r.end_time))
+    seen = {key(r) for r in target.ot_employees}
+    added = skipped = 0
+    for src in sources:
+        for r in src.ot_employees:
+            k = key(r)
+            if k in seen:
+                skipped += 1
+                continue
+            seen.add(k)
+            target.append("ot_employees", {f: r.get(f) for f in MERGE_ROW_FIELDS})
+            added += 1
+
+    for src in sources:
+        frappe.delete_doc("Overtime Registration", src.name)
+    target.save()
+    target.add_comment("Info", _("Merged from {0}: {1} row(s) added, {2} identical row(s) skipped").format(
+        ", ".join(s.name for s in sources), added, skipped))
+    return {"target": target.name, "deleted": [s.name for s in sources], "added": added, "skipped": skipped,
+            "rows": len(target.ot_employees)}
+
+
 @frappe.whitelist()
 def get_ot_maternity_benefits(employees, dates):
 	"""Note column of the OT summary table: who finishes the shift early on the OT dates.

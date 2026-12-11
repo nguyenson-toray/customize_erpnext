@@ -92389,3 +92389,63 @@ msgstr "Bỏ qua {0} dòng đã có trong phiếu này (trùng giờ)"
 #. source: tiqn
 msgid "Total Hours: {0}"
 msgstr "Tổng số giờ: {0}"
+
+#. source: tiqn
+msgid "Merge Registrations"
+msgstr "Gộp phiếu"
+
+#. source: tiqn
+msgid "Merging..."
+msgstr "Đang gộp..."
+
+#. source: tiqn
+msgid "Registrations merged"
+msgstr "Đã gộp phiếu"
+
+#. source: tiqn
+msgid "Tick at least two registrations in the list to merge."
+msgstr "Hãy tick ít nhất hai phiếu trong danh sách để gộp."
+
+#. source: tiqn
+msgid "Merge {0} registrations into {1} (the largest number)?"
+msgstr "Gộp {0} phiếu vào {1} (phiếu có số lớn nhất)?"
+
+#. source: tiqn
+msgid "The rows of {0} are copied into {1}; rows identical to one already there (same employee, date, begin and end time) are skipped."
+msgstr "Các dòng của {0} được chép sang {1}; dòng trùng y hệt dòng đã có (cùng nhân viên, ngày, giờ bắt đầu và kết thúc) sẽ bỏ qua."
+
+#. source: tiqn
+msgid "{0} will then be deleted."
+msgstr "Sau đó {0} sẽ bị xoá."
+
+#. source: tiqn
+msgid "Merged into {0}: {1} row(s) added, {2} identical row(s) skipped, {3} row(s) in total."
+msgstr "Đã gộp vào {0}: thêm {1} dòng, bỏ qua {2} dòng trùng, tổng cộng {3} dòng."
+
+#. source: tiqn
+msgid "Deleted: {0}"
+msgstr "Đã xoá: {0}"
+
+#. source: tiqn
+msgid "Only the Administrator can merge registrations."
+msgstr "Chỉ Administrator được gộp phiếu."
+
+#. source: tiqn
+msgid "Select at least two registrations to merge."
+msgstr "Chọn ít nhất hai phiếu để gộp."
+
+#. source: tiqn
+msgid "{0} is not a draft"
+msgstr "{0} không ở trạng thái nháp"
+
+#. source: tiqn
+msgid "{0} has been confirmed (sent to MongoDB)"
+msgstr "{0} đã được xác nhận (đã gửi lên MongoDB)"
+
+#. source: tiqn
+msgid "Cannot merge"
+msgstr "Không gộp được"
+
+#. source: tiqn
+msgid "Merged from {0}: {1} row(s) added, {2} identical row(s) skipped"
+msgstr "Gộp từ {0}: thêm {1} dòng, bỏ qua {2} dòng trùng"
