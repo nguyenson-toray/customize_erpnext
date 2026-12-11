@@ -14,7 +14,7 @@ frappe.ui.form.on('Labor Contract Template', {
 			frappe
 				.call({
 					method: 'customize_erpnext.customize_erpnext.doctype.labor_contract.labor_contract_print.preview_template',
-					args: { body: frm.doc.body, contract: frm.doc.preview_contract },
+					args: { body: frm.doc.body, contract: frm.doc.preview_contract, kind: frm.doc.document_type },
 					freeze: true,
 				})
 				.then((r) => {

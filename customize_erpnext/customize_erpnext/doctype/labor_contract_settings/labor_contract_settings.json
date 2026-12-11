@@ -25,6 +25,7 @@
   "column_break_company",
   "company_address_vi",
   "company_address_en",
+  "business_registration_vi",
   "workplace_vi",
   "workplace_en",
   "section_print_other",
@@ -155,6 +156,12 @@
    "label": "Address (English)"
   },
   {
+   "description": "Printed on the Personal Data Agreement, e.g. \"Số 0314435026-002 do Sở kế hoạch và đầu tư tỉnh Quảng Ngãi cấp ngày 19/03/2021, Điều chỉnh lần 2 ngày 27/11/2025.\"",
+   "fieldname": "business_registration_vi",
+   "fieldtype": "Small Text",
+   "label": "Business Registration (Vietnamese)"
+  },
+  {
    "description": "Empty = the company address.",
    "fieldname": "workplace_vi",
    "fieldtype": "Small Text",
@@ -204,7 +211,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-02 15:02:00.998387",
+ "modified": "2026-12-10 09:48:58.229194",
  "modified_by": "Administrator",
  "module": "Customize Erpnext",
  "name": "Labor Contract Settings",

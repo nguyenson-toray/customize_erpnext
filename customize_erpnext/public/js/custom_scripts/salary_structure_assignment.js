@@ -177,3 +177,187 @@ TIQN_CONTRACT_FIELDS.forEach((fieldname) => {
 		},
 	});
 });
+
+// ---------------------------------------------------------------------------
+// SSA trước + so sánh (overrides/payroll/salary_change.py, user 11/12/2026)
+// - SSA mới: chọn Employee / From Date → nạp lương của SSA hiệu lực ngày trước From Date
+//   (chỉ khi chưa nhập khoản nào); nút "Reload Previous Salary" nạp lại.
+// - Section "Compared with Previous Assignment": Khoản | SSA trước | Mới | Chênh lệch, tự cập nhật.
+// ---------------------------------------------------------------------------
+const TIQN_SALARY_CHANGE_API = 'customize_erpnext.overrides.payroll.salary_change.';
+
+function tiqn_prev_key(frm) {
+	return frm.doc.docstatus === 0
+		? `${frm.doc.employee || ''}|${frm.doc.from_date || ''}|${frm.doc.name || ''}`
+		: `prev|${frm.doc.custom_previous_assignment || ''}`;
+}
+
+// Previous SSA of the form (cached per employee + From Date)
+function tiqn_prev_salary(frm) {
+	const key = tiqn_prev_key(frm);
+	if (frm.__tiqn_prev && frm.__tiqn_prev.key === key) {
+		return frm.__tiqn_prev.promise;
+	}
+	let promise;
+	if (frm.doc.docstatus > 0) {
+		promise = frm.doc.custom_previous_assignment
+			? frappe
+					.call({ method: `${TIQN_SALARY_CHANGE_API}get_previous_salary`, args: { previous: frm.doc.custom_previous_assignment } })
+					.then((r) => r.message || {})
+			: Promise.resolve({});
+	} else if (!frm.doc.employee || !frm.doc.from_date) {
+		promise = Promise.resolve({});
+	} else {
+		promise = frappe
+			.call({
+				method: `${TIQN_SALARY_CHANGE_API}get_previous_salary`,
+				args: { employee: frm.doc.employee, from_date: frm.doc.from_date, name: frm.is_new() ? null : frm.doc.name },
+			})
+			.then((r) => r.message || {});
+	}
+	frm.__tiqn_prev = { key, promise };
+	return promise;
+}
+
+function tiqn_has_amounts(frm) {
+	return TIQN_CONTRACT_FIELDS.some((f) => flt(frm.doc[f]));
+}
+
+// Copy the previous salary into the form without the field triggers (a level would refill
+// the 4 scale amounts from the scale of the new date)
+function tiqn_fill_previous(frm, data) {
+	Object.assign(frm.doc, data.values || {});
+	frm.doc.custom_previous_assignment = data.previous;
+	tiqn_recalc_si_base(frm);
+	tiqn_recalc_contract_gross(frm);
+	frm.refresh_fields();
+	frm.dirty();
+	frappe.show_alert({
+		message: __('Salary of {0} loaded: change what changes.', [data.previous]),
+		indicator: 'blue',
+	});
+}
+
+function tiqn_auto_load_previous(frm) {
+	if (frm.doc.docstatus !== 0 || !frm.is_new() || tiqn_has_amounts(frm)) {
+		tiqn_render_comparison(frm);
+		return;
+	}
+	tiqn_prev_salary(frm).then((data) => {
+		if (data.previous && !tiqn_has_amounts(frm)) {
+			tiqn_fill_previous(frm, data);
+		}
+		tiqn_render_comparison(frm);
+	});
+}
+
+function tiqn_render_comparison(frm) {
+	const field = frm.fields_dict.custom_salary_comparison;
+	if (!field) {
+		return;
+	}
+	tiqn_prev_salary(frm).then((data) => {
+		if (!data.previous) {
+			field.$wrapper.html('');
+			if (frm.doc.docstatus === 0 && frm.doc.custom_previous_assignment) {
+				frm.doc.custom_previous_assignment = null;
+				frm.refresh_field('custom_previous_assignment');
+			}
+			return;
+		}
+		if (frm.doc.docstatus === 0 && frm.doc.custom_previous_assignment !== data.previous) {
+			frm.doc.custom_previous_assignment = data.previous;
+			frm.refresh_field('custom_previous_assignment');
+			frm.toggle_display('custom_salary_comparison_section', true);
+		}
+		const esc = frappe.utils.escape_html;
+		const num = (v) => format_number(flt(v), null, 0);
+		const cell = (diff) => {
+			if (!diff) return '<td class="text-right text-muted">—</td>';
+			const color = diff > 0 ? 'var(--green-600, #2f9e44)' : 'var(--red-600, #e03131)';
+			return `<td class="text-right" style="color:${color};font-weight:600">${diff > 0 ? '+' : ''}${num(diff)}</td>`;
+		};
+		const line = (label, old, now, strong) => {
+			const diff = flt(now) - flt(old);
+			const tag = strong ? 'b' : 'span';
+			return `<tr${diff ? ' style="background: var(--yellow-highlight-color, #fff9db)"' : ''}>
+				<td><${tag}>${esc(label)}</${tag}></td>
+				<td class="text-right">${num(old)}</td>
+				<td class="text-right"><${tag}>${num(now)}</${tag}></td>${cell(diff)}</tr>`;
+		};
+		const rows = (data.rows || [])
+			.filter((r) => flt((data.compare || {})[r.field]) || flt(frm.doc[r.field]))
+			.map((r) => line(r.label, (data.compare || {})[r.field], frm.doc[r.field]))
+			.join('');
+		const gross_old = flt(data.gross);
+		const gross_new = TIQN_CONTRACT_FIELDS.reduce((sum, f) => sum + flt(frm.doc[f]), 0);
+		const pct = gross_old ? ` (${gross_new - gross_old >= 0 ? '+' : ''}${(((gross_new - gross_old) / gross_old) * 100).toFixed(1)}%)` : '';
+		const level_old = cint(data.level);
+		const level_new = cint(frm.doc.custom_salary_level);
+		const level =
+			level_old || level_new
+				? `<tr${level_old !== level_new ? ' style="background: var(--yellow-highlight-color, #fff9db)"' : ''}>
+					<td>${__('Salary Level')}</td><td class="text-right">${level_old || '—'}</td>
+					<td class="text-right">${level_new || '—'}${frm.doc.custom_salary_level && !frm.doc.custom_on_scale ? ` <span class="text-warning small">${__('not on scale')}</span>` : ''}</td>
+					<td></td></tr>`
+				: '';
+		field.$wrapper.html(`
+			<div class="small text-muted" style="margin-bottom:6px">
+				${__('Previous assignment')}: <a href="/app/salary-structure-assignment/${encodeURIComponent(data.previous)}">${esc(data.previous)}</a>
+				· ${__('From Date')} ${esc(frappe.datetime.str_to_user(data.from_date))}
+			</div>
+			<table class="table table-bordered table-sm small" style="max-width: 720px">
+				<thead><tr><th>${__('Item')}</th><th class="text-right">${__('Previous')}</th>
+					<th class="text-right">${__('New')}</th><th class="text-right">${__('Difference')}</th></tr></thead>
+				<tbody>${rows}
+					${line(__('Contract Gross'), gross_old, gross_new, true)}
+					${line(__('Insurance Salary'), data.si_base, frm.doc.custom_si_base)}
+					${level}
+				</tbody>
+			</table>
+			${gross_new !== gross_old ? `<div class="small"><b>${__('Contract Gross')}:</b> ${num(gross_old)} → ${num(gross_new)}${pct}</div>` : `<div class="small text-warning">${__('Same contract gross as the previous assignment.')}</div>`}`);
+	});
+}
+
+frappe.ui.form.on('Salary Structure Assignment', {
+	refresh(frm) {
+		if (frm.doc.docstatus === 0 && frm.doc.employee && frm.doc.from_date) {
+			frm.add_custom_button(__('Reload Previous Salary'), () => {
+				frm.__tiqn_prev = null;
+				tiqn_prev_salary(frm).then((data) => {
+					if (!data.previous) {
+						frappe.msgprint(__('No submitted assignment before {0} for this employee.', [frappe.datetime.str_to_user(frm.doc.from_date)]));
+						return;
+					}
+					frappe.confirm(
+						__('Replace the amounts on this form with the salary of {0}?', [data.previous]),
+						() => {
+							tiqn_fill_previous(frm, data);
+							tiqn_render_comparison(frm);
+						}
+					);
+				});
+			});
+		}
+		tiqn_render_comparison(frm);
+	},
+	employee(frm) {
+		tiqn_auto_load_previous(frm);
+	},
+	from_date(frm) {
+		tiqn_auto_load_previous(frm);
+	},
+	custom_salary_level(frm) {
+		// after tiqn_fill_from_level (set_value is async)
+		setTimeout(() => tiqn_render_comparison(frm), 300);
+	},
+	custom_si_base(frm) {
+		tiqn_render_comparison(frm);
+	},
+});
+
+['custom_children_support', 'custom_kpi_incentive', 'custom_shift_days', 'variable', ...TIQN_CONTRACT_FIELDS].forEach((fieldname) => {
+	frappe.ui.form.on('Salary Structure Assignment', {
+		[fieldname]: (frm) => tiqn_render_comparison(frm),
+	});
+});

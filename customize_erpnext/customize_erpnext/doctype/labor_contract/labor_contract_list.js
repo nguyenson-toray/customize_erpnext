@@ -13,10 +13,11 @@ frappe.listview_settings['Labor Contract'] = {
 	},
 
 	onload: function (list_view) {
-		// Selected documents -> editable print page (public/js/custom_scripts/labor_contract_print.js);
-		// salaries are printed, so only for users who can see them
+		// Ticked documents -> editable print page (public/js/custom_scripts/labor_contract_print.js);
+		// salaries are printed, so only for users who can see them. On the toolbar, not in Actions
+		// (user 10/12/2026): nothing ticked -> "Select the documents to print."
 		if (window.tiqn_lc_print && frappe.model.can_read('Salary Structure Assignment')) {
-			list_view.page.add_actions_menu_item(__('Print Contracts'), function () {
+			list_view.page.add_inner_button(__('Print Contracts'), function () {
 				tiqn_lc_print.start(list_view.get_checked_items(true));
 			});
 		}

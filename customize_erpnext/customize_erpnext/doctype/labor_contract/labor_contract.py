@@ -88,6 +88,13 @@ NO_PROBATION = "0"
 SKIP_NO_PROBATION = "no_probation_period"
 SKIP_MISSING_PROBATION_DAYS = "missing_probation_days"
 
+# A new contract (next stage, re-sign) can only be created in the last RENEWAL_WINDOW_DAYS days
+# of the contract before it (user 11/12/2026: no contracts created long in advance, out of
+# control). Checked when the contract is inserted - by hand, Data Import, the daily job,
+# Review Expiring Contracts or "Create Labor Contract" on the SSA. The daily job's
+# Employment Type.custom_warning_before (7 / 14 / 30) stays inside it.
+RENEWAL_WINDOW_DAYS = 30
+
 
 def get_next_contract_type(current_type):
 	return NEXT_CONTRACT_TYPE.get(current_type)
@@ -185,6 +192,30 @@ class LaborContract(Document):
 		self.calculate_dates()
 		self.parent_contract = None
 		self.change_type = None
+		if self.is_new():
+			self.validate_renewal_window()
+
+	def validate_renewal_window(self):
+		"""Insert only: the contract before this one (latest earlier start) must end within
+		RENEWAL_WINDOW_DAYS days. First contract / rehire long after the last one: no limit."""
+		if not (self.employee and self.start_date):
+			return
+		previous = frappe.get_all(
+			"Labor Contract",
+			filters={
+				"employee": self.employee,
+				"document_type": CONTRACT,
+				"start_date": ("<", self.start_date),
+				"name": ("!=", self.name or ""),
+			},
+			fields=["name", "end_date"],
+			order_by="start_date desc",
+			limit=1,
+		)
+		if previous:
+			reason = renewal_window_reason(previous[0].name, previous[0].end_date)
+			if reason:
+				frappe.throw(reason, title=_("Too early for a new contract"))
 
 	def calculate_dates(self):
 		"""end_date / next_contract_type / next_sign_date là derived field, luôn
@@ -357,6 +388,23 @@ def contract_in_force(employee, on_date):
 # =============================================================================
 # "Today" — single source of truth
 # =============================================================================
+
+def renewal_opens_on(previous_end):
+	"""First day a contract following one that ends on `previous_end` can be created."""
+	return add_days(getdate(previous_end), -RENEWAL_WINDOW_DAYS)
+
+
+def renewal_window_reason(previous_name, previous_end):
+	"""Why the next contract cannot be created today (None = it can)."""
+	if not previous_end:
+		return None
+	opens = renewal_opens_on(previous_end)
+	if getdate(business_today()) >= opens:
+		return None
+	return _("A new contract can only be created within {0} days before the current contract ends: {1} ends on {2}, so from {3}.").format(
+		RENEWAL_WINDOW_DAYS, previous_name, formatdate(previous_end), formatdate(opens)
+	)
+
 
 def business_today():
 	"""Today's date, read from the database.
@@ -807,7 +855,7 @@ def _materialize_next_stage():
 		  AND emp.status = 'Active'
 		  -- leaving on/before the next stage would start -> no next contract
 		  AND (emp.relieving_date IS NULL OR emp.relieving_date > lc.next_sign_date)
-		  AND DATEDIFF(lc.end_date, %(today)s) <= et.custom_warning_before
+		  AND DATEDIFF(lc.end_date, %(today)s) <= LEAST(et.custom_warning_before, %(window)s)
 		  -- a later contract exists (created by hand, or with a corrected date)
 		  AND NOT EXISTS (
 			SELECT 1 FROM `tabLabor Contract` later
@@ -816,7 +864,7 @@ def _materialize_next_stage():
 		  )
 		LIMIT 500
 		""",
-		{"today": business_today()},
+		{"today": business_today(), "window": RENEWAL_WINDOW_DAYS},
 		as_dict=True,
 	)
 
@@ -877,6 +925,9 @@ def _blocking_reason(row):
 		return _("Leaves on {0} — no next contract").format(formatdate(row.relieving_date))
 	if row.status != "Signed":
 		return _("Current contract is not Signed yet")
+	too_early = renewal_window_reason(row.name, row.end_date)
+	if too_early:
+		return too_early
 	if not salary_assignment_at(row.employee, row.next_sign_date):
 		return _no_salary_message(row.next_sign_date)
 	return None
@@ -1131,7 +1182,13 @@ def _make_appendix(doc):
 		return existing
 
 	start_date = doc.get(PROPERTY_UPDATE_DATE_FIELD[doc.doctype])
-	ssa = salary_assignment_at(doc.employee, start_date)
+	# Change Salary (11/12/2026): salary + position (LC) on the SSA of the salary change, which
+	# must be submitted first; else position only (C) on the SSA in force, salary unchanged.
+	from customize_erpnext.overrides.payroll.salary_change import before_submit_salary_change
+
+	before_submit_salary_change(doc)
+	change_type = "LC" if cint(doc.get("custom_change_salary")) else "C"
+	ssa = doc.get("custom_salary_structure_assignment") if change_type == "LC" else salary_assignment_at(doc.employee, start_date)
 	if not ssa:
 		frappe.throw(
 			_("Contract appendix for {0}: {1}").format(doc.employee, _no_salary_message(start_date))
@@ -1141,7 +1198,7 @@ def _make_appendix(doc):
 		"employee": doc.employee,
 		"document_type": APPENDIX,
 		"start_date": start_date,
-		"change_type": "C",
+		"change_type": change_type,
 		"status": "Upcoming",
 		"reference_doctype": doc.doctype,
 		"reference_name": doc.name,
@@ -1198,8 +1255,11 @@ def create_contract_appendix(doctype, name):
 		frappe.throw(_("Not supported"))
 	frappe.has_permission("Labor Contract", "create", throw=True)
 	doc = frappe.get_doc(doctype, name)
-	if doc.docstatus != 1:
-		frappe.throw(_("Submit the {0} first.").format(_(doctype)))
+	doc.check_permission("read")
+	# C1 (11/12/2026): also from the saved draft, so the appendix is printed and signed before
+	# the effective date (the document itself is submitted on/after it)
+	if doc.docstatus == 2:
+		frappe.throw(_("{0} {1} is cancelled.").format(_(doctype), name))
 	return _make_appendix(doc)
 
 

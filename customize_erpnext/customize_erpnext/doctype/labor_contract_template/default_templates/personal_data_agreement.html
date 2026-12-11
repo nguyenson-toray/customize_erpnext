@@ -1,0 +1,177 @@
+{# Personal Data Agreement (Thỏa thuận về việc xử lý dữ liệu cá nhân) - printed with the probation contract,
+   signed once (user 10/12/2026). Wording copied from HR's Word file "1. Agreement on processing personal data
+   (Company&Employee) - VN 1 - HĐTV.doc"; clause numbers rebuilt (the Word list numbering is not in its text:
+   4.4 and 8.2 match the cross-references). Address = permanent address. #}
+<p class="lc-title">THỎA THUẬN VỀ VIỆC XỬ LÝ DỮ LIỆU CÁ NHÂN</p>
+<div class="lc-gap"></div>
+<p class="j">Thỏa thuận về việc Xử lý Dữ liệu Cá nhân này (“Thỏa thuận”) được lập vào ngày {{ d(document_date) }} giữa và bởi các bên có thông tin sau đây:</p>
+<div class="lc-gap"></div>
+<p class="b">{{ employer.company_name_vi | replace("\n", " ") }}</p>
+<table class="lc-full">
+	<colgroup><col style="width: 52mm"><col></colgroup>
+	<tr><td>Giấy chứng nhận đăng ký doanh nghiệp:</td><td class="j">{{ employer.business_registration_vi }}</td></tr>
+	<tr><td>Địa chỉ:</td><td>{{ lines(employer.company_address_vi) }}</td></tr>
+	<tr><td>Đại diện theo pháp luật:</td><td class="b">{{ employer.representative_name }}</td></tr>
+	<tr><td>Chức vụ:</td><td>{{ employer.representative_title_vi }}</td></tr>
+	<tr><td>Sau đây được gọi là:</td><td class="b">“Bên Kiểm soát và Xử lý dữ liệu” và/hoặc “Công ty”</td></tr>
+</table>
+<div class="lc-gap"></div>
+<p class="b">VÀ</p>
+<div class="lc-gap"></div>
+<p><b>{{ emp.salutation_vi }}: {{ (emp.employee_name or "") | upper }}</b></p>
+<table class="lc-full">
+	<colgroup><col style="width: 52mm"><col></colgroup>
+	<tr><td>CCCD/Hộ chiếu:</td><td>{{ emp.custom_id_card_no }}&nbsp;&nbsp;&nbsp; Cấp ngày: {{ d(emp.custom_id_card_date_of_issue) }}</td></tr>
+	<tr><td>Địa chỉ:</td><td>{{ emp.address_vi }}</td></tr>
+	<tr><td>Điện thoại:</td><td>{{ emp.phone }}</td></tr>
+	<tr><td>Sau đây được gọi là:</td><td class="b">“Chủ thể Dữ liệu” và/hoặc “Người lao động”</td></tr>
+</table>
+<div class="lc-gap"></div>
+<p class="b">XÉT RẰNG:</p>
+<p class="j lc-ind lc-hang">(i)&nbsp; Bên Kiểm soát và Xử lý dữ liệu là một công ty được thành lập và hoạt động theo luật pháp Việt Nam;</p>
+<p class="j lc-ind lc-hang">(ii)&nbsp; Bên Kiểm soát và Xử lý dữ liệu và Chủ thể Dữ liệu là hai bên trong Hợp đồng thử việc số {{ contract.number }} ký ngày {{ d(document_date) }}, theo đó phát sinh nhu cầu cung cấp, kiểm soát và xử lý dữ liệu liên quan đến việc thực hiện Hợp đồng Lao động và các công việc khác phát sinh từ quan hệ lao động theo Hợp đồng Lao động.</p>
+<div class="lc-gap-s"></div>
+<p class="j">Sau khi bàn bạc và thảo luận, Công ty và Người lao động đồng ý ký kết Thỏa thuận này với những điều kiện và điều khoản như sau:</p>
+<div class="lc-gap"></div>
+<p class="b">ĐIỀU 1: ĐỊNH NGHĨA VÀ GIẢI THÍCH</p>
+<p class="j ">Trong ngữ cảnh của Thỏa thuận này, trừ khi các ngữ cảnh có yêu cầu khác đi, các thuật ngữ dưới đây sẽ được giải thích như sau:</p>
+<p class="j lc-ind lc-hang">1.1&nbsp; “Bên Kiểm soát và Xử lý Dữ liệu” có nghĩa là Công ty TNHH TORAY INTERNATIONAL VIỆT NAM – CHI NHÁNH QUẢNG NGÃI, là bên kiểm soát đồng thời quyết định mục đích, phương tiện và trực tiếp xử lý Dữ liệu cá nhân.</p>
+<p class="j lc-ind lc-hang">1.2&nbsp; “Bên thứ ba” là tổ chức, cá nhân ngoài Chủ thể Dữ liệu, Bên Kiểm soát và Xử lý Dữ liệu được phép kiểm soát và xử lý dữ liệu cá nhân.</p>
+<p class="j lc-ind lc-hang">1.3&nbsp; “Dữ liệu cá nhân” là thông tin dưới dạng ký hiệu, chữ viết, chữ số, hình ảnh, âm thanh hoặc dạng tương tự trên môi trường điện tử gắn liền với Chủ thể Dữ liệu hoặc giúp xác định danh tính của một Chủ thể Dữ liệu cụ thể. Dữ liệu cá nhân bao gồm Dữ liệu cá nhân cơ bản và Dữ liệu cá nhân nhạy cảm.</p>
+<p class="j lc-ind lc-hang">1.4&nbsp; “Dữ liệu cá nhân cơ bản” là các dữ liệu được làm rõ tại Phụ lục 1.</p>
+<p class="j lc-ind lc-hang">1.5&nbsp; “Dữ liệu cá nhân nhạy cảm” là các dữ liệu được làm rõ tại Phụ lục 2.</p>
+<p class="j lc-ind lc-hang">1.6&nbsp; “Xử lý dữ liệu cá nhân” là một hoặc nhiều hoạt động tác động tới dữ liệu cá nhân, như: thu thập, ghi, phân tích, xác nhận, lưu trữ, chỉnh sửa, công khai, kết hợp, truy cập, truy xuất, thu hồi, mã hóa, giải mã, sao chép, chia sẻ, truyền đưa, cung cấp, chuyển giao, xóa, hủy dữ liệu cá nhân hoặc các hành động khác có liên quan.</p>
+<p class="j lc-ind lc-hang">1.7&nbsp; “Sự đồng ý của Chủ thể Dữ liệu” là việc thể hiện rõ ràng, tự nguyện, khẳng định việc cho phép Công ty xử lý dữ liệu cá nhân của Chủ thể dữ liệu.</p>
+<div class="lc-gap"></div>
+<p class="b">ĐIỀU 2: MỤC ĐÍCH CỦA THỎA THUẬN</p>
+<p class="j lc-ind lc-hang">2.1&nbsp; Thỏa thuận này nhằm mục đích ghi nhận sự đồng ý của Chủ thể Dữ liệu về việc Bên Kiểm soát và Xử lý Dữ liệu xử lý, thu thập và lưu trữ dữ liệu cá nhân của Chủ thể Dữ liệu nhằm thực hiện các mục đích quy định tại Điều 6 của Thỏa thuận.</p>
+<p class="j lc-ind lc-hang">2.2&nbsp; Bên Kiểm soát và Xử lý Dữ liệu đồng ý rằng việc Bên Kiểm soát và Xử lý Dữ liệu hiểu rõ và tuân thủ các nghĩa vụ thể hiện tại Thỏa thuận này là rất cần thiết và quan trọng trong việc đảm bảo không để rủi ro liên quan đến dữ liệu cá nhân xảy ra cho Chủ thể Dữ liệu, và cam kết tuân thủ và giữ thông tin của Chủ thể Dữ liệu riêng tư và an toàn theo đúng các quy định của pháp luật</p>
+<div class="lc-gap"></div>
+<p class="b">ĐIỀU 3: NGUYÊN TẮC BẢO VỆ DỮ LIỆU CÁ NHÂN</p>
+<p class="j lc-ind lc-hang">3.1&nbsp; Chủ thể Dữ liệu có quyền được biết về các hoạt động liên quan tới xử lý dữ liệu cá nhân của mình, trừ trường hợp pháp luật có quy định khác.</p>
+<p class="j lc-ind lc-hang">3.2&nbsp; Bên Kiểm soát và Xử lý Dữ liệu sẽ thực hiện việc thu thập và xử lý dữ liệu cá nhân đúng với mục đích xử lý dữ liệu cá nhân được quy định tại Điều 6 của Thỏa thuận.</p>
+<p class="j lc-ind lc-hang">3.3&nbsp; Chủ thể Dữ liệu nhận thức rõ ràng và đồng ý rằng, mục đích xử lý dữ liệu cá nhân được quy định tại Điều 6 của Thỏa thuận có thể thay đổi tại từng thời điểm theo sự quyết định của Bên Kiểm soát và Xử lý Dữ liệu nhưng đảm bảo phù hợp với luật pháp hiện hành. Trong trường hợp đó, Bên Kiểm soát và Xử lý Dữ liệu sẽ cập nhật về mục đích xử lý dữ liệu cá nhân, dữ liệu cá nhân cần bổ sung (nếu có) và Chủ thể Dữ liệu đồng ý cho phép xử lý dữ liệu cá nhân tại thời điểm tương ứng.</p>
+<p class="j lc-ind lc-hang">3.4&nbsp; Bên Kiểm soát và Xử lý Dữ liệu sử dụng các biện pháp kỹ thuật, áp dụng các biện pháp bảo vệ, bảo mật phù hợp, trong quá trình xử lý dữ liệu cá nhân, bao gồm cả việc bảo vệ trước các hành vi vi phạm quy định về bảo vệ dữ liệu cá nhân và phòng, chống sự mất mát, phá hủy hoặc thiệt hại do sự cố.</p>
+<p class="j lc-ind lc-hang">3.5&nbsp; Đáng tiếc là không có dữ liệu nào truyền trên Internet có thể được bảo đảm an toàn tuyệt đối. Do vậy, mặc dù Bên Kiểm soát và Xử lý Dữ liệu cố gắng hết sức để bảo vệ thông tin cá nhân của Chủ thể Dữ liệu theo quy định của pháp luật bằng việc thực hiện tất cả các biện pháp kỹ thuật và pháp lý cần thiết, Bên Kiểm soát và Xử lý Dữ liệu không thể bảo đảm hoặc cam kết về tính an toàn của thông tin bất kỳ mà Chủ thể Dữ liệu chuyển tới Bên Kiểm soát và Xử lý Dữ liệu hoặc từ hệ thống nội bộ của Công ty. Ngay khi Bên Kiểm soát và Xử lý Dữ liệu nhận được thông tin việc dữ liệu cá nhân bị tiết lộ hoặc xâm phạm bởi các tin tặc (hacker)/người thâm nhập bên ngoài mà không do lỗi của Bên Kiểm soát và Xử lý Dữ liệu, Bên Kiểm soát và Xử lý Dữ liệu sẽ cố gắng hết sức trong khả năng để áp dụng các biện pháp cần thiết một cách nhanh chóng nhất để xử lý nhằm bảo đảm an toàn trên hệ thống. Công ty, bằng mọi nỗ lực hợp lý và cần thiết, sẽ tiến hành đánh giá các hậu quả có thể xảy ra và tự mình hoặc yêu cầu Bên Thứ Ba cung cấp dịch vụ bảo vệ dữ liệu mà Công ty ký kết hợp đồng để xử lý và khắc phục sự cố, hậu quả một cách nhanh chóng nhất</p>
+<div class="lc-gap"></div>
+<p class="b">ĐIỀU 4: QUYỀN CỦA CHỦ THỂ DỮ LIỆU</p>
+<p class="b lc-ind lc-hang">4.1&nbsp; Quyền được biết</p>
+<p class="j lc-ind">Khi ký kết Thỏa thuận này, Chủ thể Dữ liệu có quyền được biết về hoạt động xử lý Dữ liệu cá nhân của mình của Bên Kiểm soát và Xử lý Dữ liệu, trừ trường hợp luật có quy định khác.</p>
+<p class="b lc-ind lc-hang">4.2&nbsp; Quyền đồng ý</p>
+<p class="j lc-ind">Chủ thể Dữ liệu có quyền đồng ý hoặc không đồng ý cho phép Bên Kiểm soát và Xử lý Dữ liệu xử lý Dữ liệu cá nhân của mình, trừ trường hợp quy định tại Điều 8.2 và luật có quy định khác. Để làm rõ, sự đồng ý của Chủ thể Dữ liệu được thể hiện bằng việc ký kết Thỏa thuận này. Thỏa thuận có hiệu lực cho tới khi Chủ thể Dữ liệu có quyết định khác hoặc khi cơ quan Nhà nước có thẩm quyền yêu cầu bằng văn bản. Nếu Chủ thể Dữ liệu có quyết định khác, Chủ thể Dữ liệu phải gửi cho Bên Kiểm soát và Xử lý Dữ liệu một thông báo bằng văn bản trước ít nhất mười (10) ngày làm việc trước ngày mà thông báo hay bất kỳ nội dung nào trong thông báo đó có hiệu lực thi hành.</p>
+<p class="b lc-ind lc-hang">4.3&nbsp; Quyền truy cập</p>
+<p class="j lc-ind">Trừ trường hợp luật có quy định khác, Chủ thể Dữ liệu được truy cập để xem, chỉnh sửa để đảm bảo sự chính xác Dữ liệu cá nhân của mình sau khi đã được Bên Kiểm soát và Xử lý Dữ liệu thu thập theo sự đồng ý của Chủ thể Dữ liệu. Trường hợp không thể chỉnh sửa trực tiếp vì lý do kỹ thuật hoặc vì lý do khác, Chủ thể Dữ liệu sẽ yêu cầu Bên Kiểm soát và Xử lý Dữ liệu hỗ trợ chỉnh sửa dữ liệu cá nhân của mình.</p>
+<p class="j lc-ind">Bên Kiểm soát và Xử lý Dữ liệu thực hiện chỉnh sửa dữ liệu cá nhân của Chủ thể Dữ liệu sau khi được Chủ thể Dữ liệu đồng ý ngay khi có thể nhưng không chậm hơn 03 ngày làm việc kể từ ngày nhận được yêu cầu của Chủ thể Dữ liệu hoặc theo quy định của pháp luật. Trường hợp không thể thực hiện thì Bên Kiểm soát và Xử lý Dữ liệu sẽ thông báo tới Chủ thể Dữ liệu sau 72 giờ kể từ khi nhận được yêu cầu chỉnh sửa dữ liệu cá nhân của Chủ thể Dữ liệu.</p>
+<p class="j lc-ind">Trong trường hợp Bên Kiểm soát và Xử lý Dữ liệu hỗ trợ Chủ thể Dữ chỉnh sửa dữ liệu cá nhân của Chủ thể Dữ liệu do Bên Kiểm soát và Xử lý Dữ liệu nắm giữ, Bên Kiểm soát và Xử lý Dữ liệu có thể yêu cầu thêm tài liệu, hồ sơ để xác minh.</p>
+<p class="b lc-ind lc-hang">4.4&nbsp; Quyền rút lại sự đồng ý</p>
+<p class="j lc-ind">Chủ thể Dữ liệu được quyền rút lại sự đồng ý của mình bằng cách gửi cho Bên Kiểm soát và Xử lý Dữ liệu một thông báo bằng văn bản có chữ ký của Chủ thể Dữ liệu, trừ trường hợp luật có quy định khác. Trong trường hợp này, thông báo bằng văn bản ghi nhận yêu cầu rút lại sự đồng ý của Chủ thể Dữ liệu trở thành một phần của Thỏa thuận. Sau khi nhận được thông báo về việc rút lại sự đồng ý, Bên Kiểm soát dữ liệu, Bên Xử lý dữ liệu, Bên Kiểm soát và xử lý dữ liệu, Bên thứ ba phải ngừng và yêu cầu các tổ chức, cá nhân có liên quan ngừng xử lý dữ liệu của Chủ thể Dữ liệu đã rút lại sự đồng ý.</p>
+<p class="j lc-ind">Việc rút lại sự đồng ý không ảnh hưởng đến tính hợp pháp của việc xử lý dữ liệu đã được đồng ý trước khi rút lại sự đồng ý.</p>
+<p class="b lc-ind lc-hang">4.5&nbsp; Quyền xóa dữ liệu</p>
+<p class="j lc-ind">Chủ thể Dữ liệu được yêu cầu Bên Kiểm soát và Xử lý Dữ liệu xóa dữ liệu cá nhân của mình trong các trường hợp sau:</p>
+<p class="j lc-ind2 lc-hang">a)&nbsp; Chủ thể Dữ liệu (i) nhận thấy dữ liệu cá nhân của mình không chính xác hoặc không còn cần thiết cho mục đích thu thập đã đồng ý với Bên Kiểm soát và Xử lý Dữ liệu theo quy định tại Điều 5 của Thỏa thuận; và (ii) chấp nhận các thiệt hại, chi phí có thể xảy ra hay phát sinh khi yêu cầu xóa dữ liệu cá nhân;</p>
+<p class="j lc-ind2 lc-hang">b)&nbsp; Chủ thể Dữ liệu rút lại sự đồng ý theo Điều 4.4 trên đây;</p>
+<p class="j lc-ind2 lc-hang">c)&nbsp; Chủ thể Dữ liệu có lý do hợp lý để phản đối việc xử lý Dữ liệu cá nhân, và Bên Kiểm soát và Xử lý Dữ liệu không có lý do chính đáng hay theo luật để tiếp tục xử lý Dữ liệu cá nhân;</p>
+<p class="j lc-ind2 lc-hang">d)&nbsp; Chủ thể Dữ liệu có bằng chứng rõ ràng rằng Dữ liệu cá nhân được xử lý không đúng với mục đích đã đồng ý, hoặc rằng việc xử lý dữ liệu cá nhân là vi phạm quy định pháp luật; và</p>
+<p class="j lc-ind2 lc-hang">e)&nbsp; Dữ liệu cá nhân phải bị xóa theo quy định của pháp luật.</p>
+<p class="j lc-ind">Việc xóa dữ liệu cá nhân sẽ không áp dụng ngay khi có đề nghị bằng văn bản của Chủ thể Dữ liệu trong các trường hợp:</p>
+<p class="j lc-ind2 lc-hang">a)&nbsp; Pháp luật quy định không cho phép xóa dữ liệu cá nhân;</p>
+<p class="j lc-ind2 lc-hang">b)&nbsp; Dữ liệu cá nhân đã hoặc sẽ được xử lý bởi cơ quan Nhà nước có thẩm quyền với mục đích phục vụ quản lý hoặc hoạt động của cơ quan Nhà nước theo quy định của pháp luật;</p>
+<p class="j lc-ind2 lc-hang">c)&nbsp; Dữ liệu cá nhân đã được công khai theo quy định của pháp luật; và</p>
+<p class="j lc-ind2 lc-hang">d)&nbsp; Trong trường hợp tình trạng (i) khẩn cấp về quốc phòng, an ninh quốc gia, trật tự an toàn xã hội, thảm họa lớn, dịch bệnh nguy hiểm; (ii) khi có nguy cơ đe dọa an ninh, quốc phòng nhưng chưa đến mức ban bố tình trạng khẩn cấp; và/hoặc; (iii) để phòng, chống bạo loạn, khủng bố, phòng, chống tội phạm và vi phạm pháp luật;</p>
+<p class="b lc-ind lc-hang">4.6&nbsp; Quyền hạn chế xử lý dữ liệu</p>
+<p class="j lc-ind">Chủ thể dữ liệu được yêu cầu hạn chế xử lý dữ liệu cá nhân của mình, trừ trường hợp luật có quy định khác;</p>
+<p class="j lc-ind">Chủ thể Dữ liệu hiểu rõ rằng quy trình xử lý dữ liệu cá nhân là một quy trình phức tạp và liên quan đến nhiều hoạt động của Bên Kiểm soát và Xử lý Dữ liệu và có thể ảnh hưởng đến hoạt động của bên thứ ba nên việc hạn chế xử lý dữ liệu cá nhân phải được Bên Kiểm soát và Xử lý Dữ liệu xử lý một cách cẩn trọng nhằm đảm bảo (i) quyền, lợi ích hợp pháp của Chủ thể Dữ liệu trong Thỏa thuận này cũng như các chủ thể khác; (ii) tuân thủ pháp luật và yêu cầu của cơ quan Nhà nước; và (iii) hoạt động xuyên suốt và việc vận hành an toàn, ổn định của Bên Kiểm soát và Xử lý Dữ liệu. Do đó, Chủ thể Dữ liệu đồng ý rằng, khi yêu cầu hạn chế xử lý dữ liệu cá nhân, Chủ thể Dữ liệu phải nêu rõ, một cách cụ thể và chi tiết, đối với phạm vi của sự hạn chế, thời gian áp dụng và lý do hợp lý của yêu cầu này mà Chủ thể Dữ liệu dựa trên đó để đề nghị Bên Kiểm soát và Xử lý Dữ liệu hạn chế; và</p>
+<p class="j lc-ind">Việc hạn chế xử lý dữ liệu cá nhân sẽ được thực hiện (i) trong 72 giờ kể từ thời điểm Bên Kiểm soát và Xử lý Dữ liệu nhận được yêu cầu hạn chế xử lý dữ liệu cá nhân của Chủ thể Dữ liệu theo Điều này; và (ii) đối với toàn bộ dữ liệu cá nhân mà Chủ thể Dữ liệu đã nêu rõ ràng, cụ thể và chi tiết trong yêu cầu hạn chế xử lý dữ liệu cá nhân của mình.</p>
+<p class="b lc-ind lc-hang">4.7&nbsp; Quyền cung cấp dữ liệu</p>
+<p class="j lc-ind">Chủ thể Dữ liệu có quyền yêu cầu Bên Kiểm soát và Xử lý Dữ liệu cung cấp dữ liệu cá nhân của mình để Chủ thể Dữ liệu sử dụng cho các mục đích cá nhân hợp pháp, trừ trường hợp luật có quy định khác;</p>
+<p class="j lc-ind">Khi nhận được yêu cầu cung cấp Dữ liệu cá nhân hợp lệ bằng văn bản, Bên Kiểm soát và Xử lý Dữ liệu sẽ thông báo cho Chủ thể Dữ liệu về (i) thời hạn, địa điểm, hình thức cung cấp dữ liệu cá nhân; (ii) chi phí in, sao chụp, gửi thông tin qua dịch vụ bưu chính (nếu có); và (iii) phương thức, thời hạn thanh toán các chi phí đó; và</p>
+<p class="j lc-ind">Bên Kiểm soát và Xử lý Dữ liệu thực hiện cung cấp dữ liệu cá nhân trong 72 giờ kể từ thời điểm nhận được yêu cầu của Chủ thể Dữ liệu và Chủ thể Dữ liệu đã thanh toán chi phí, nếu có, trừ trường hợp luật có quy định khác.</p>
+<p class="b lc-ind lc-hang">4.8&nbsp; Quyền phản đối xử lý dữ liệu</p>
+<p class="j lc-ind">Chủ thể Dữ liệu có quyền phản đối Bên Kiểm soát và Xử lý Dữ liệu nhằm ngăn chặn hoặc hạn chế việc tiết lộ hoặc sử dụng dữ liệu cá nhân của mình cho mục đích quảng cáo, tiếp thị, trừ trường hợp luật có quy định khác.</p>
+<p class="j lc-ind">Bên Kiểm soát và Xử lý Dữ liệu thực hiện yêu cầu trong 72 giờ kể từ thời điểm nhận được yêu cầu của Chủ thể Dữ liệu, trừ trường hợp luật có quy định khác</p>
+<p class="b lc-ind lc-hang">4.9&nbsp; Quyền khiếu nại, tố cáo và khởi kiện</p>
+<p class="j lc-ind">Chủ thể Dữ liệu có quyền khiếu nại, tố cáo hoặc khởi kiện theo quy định của pháp luật</p>
+<p class="b lc-ind lc-hang">4.10&nbsp; Quyền yêu cầu bồi thường thiệt hại</p>
+<p class="j lc-ind">Chủ thể Dữ liệu có quyền yêu cầu bồi thường thiệt hại thực tế theo quy định của pháp luật khi xảy ra vi phạm quy định về bảo vệ dữ liệu cá nhân của mình mà do lỗi của Bên Kiểm soát và Xử lý Dữ liệu, trừ trường hợp các bên có thỏa thuận khác hoặc luật có quy định khác.</p>
+<p class="b lc-ind lc-hang">4.11&nbsp; Quyền tự bảo vệ</p>
+<p class="j lc-ind">Chủ thể Dữ liệu có quyền tự bảo vệ việc vi phạm đối với các dữ liệu cá nhân của mình theo quy định của Bộ luật Dân sự, luật khác có liên quan và Nghị định 13/2023/NĐ-CP, hoặc yêu cầu cơ quan, tổ chức có thẩm quyền thực hiện các phương thức bảo vệ quyền dân sự theo quy định tại Điều 11 Bộ luật Dân sự.</p>
+<p class="j lc-ind">Trong trường hợp Chủ thể Dữ liệu thực hiện các quyền trên bao gồm nhưng không giới hạn việc không chấp nhận các điều khoản, hoặc rút lại sự đồng ý hoặc bất kỳ yêu cầu, hoạt động nào hạn chế việc xử lý Dữ liệu cá nhân của Chủ thể Dữ liệu, thì các yêu cầu hay hoạt động đó có thể, tùy từng trường hợp, làm cho việc thanh toán các khoản lương, thưởng, phúc lợi cho Chủ thể Dữ liệu, sử dụng các tính năng trên trang thông tin điện tử, ứng dụng hoặc thiết bị của Công ty hoặc các quyền liên quan khác của Chủ thể Dữ liệu bị ảnh hưởng, gián đoạn, giới hạn, hạn chế, tạm ngừng, hủy bỏ, ngăn cản hoặc bị cấm đoán. Chủ thể Dữ liệu đồng ý rằng Công ty sẽ không phải chịu trách nhiệm đối với Chủ thể Dữ liệu cho bất kỳ tổn thất, thiệt hại nào phát sinh liên quan đến việc giới hạn, hạn chế, tạm ngừng, hủy bỏ, ngăn cản, hoặc cấm đoán đó.</p>
+<p class="j lc-ind">Bằng nỗ lực hợp lý, Bên Kiểm soát và Xử lý Dữ liệu sẽ thực hiện yêu cầu hợp pháp và hợp lệ từ Chủ thể Dữ liệu trong thời gian phù hợp với quy định của pháp luật. Để làm rõ, Bên Kiểm soát và Xử lý Dữ liệu có quyền từ chối thực hiện các yêu cầu của Chủ thể Dữ liệu trong một số trường hợp nhất định, bao gồm nhưng không giới hạn ở trường hợp: (i) Chủ thể Dữ liệu không thực hiện đúng trình tự, thủ tục do Bên Kiểm soát và Xử lý Dữ liệu hướng dẫn; (ii) Chủ thể Dữ liệu không cung cấp hoặc cung cấp không đầy đủ các giấy tờ, tài liệu để xác minh thông tin thay đổi; hoặc (iii) trong trường hợp Bên Kiểm soát và Xử lý Dữ liệu đánh giá có dấu hiệu gian lận, vi phạm về bảo vệ Dữ liệu Cá nhân; hoặc (iv) Quy định của pháp luật không cho phép thực hiện yêu cầu của Chủ thể Dữ liệu. Trong những trường hợp đó, Bên Kiểm soát và Xử lý Dữ liệu bảo lưu các quyền và biện pháp khắc phục hợp pháp của Bên Kiểm soát và Xử lý Dữ liệu. Theo đó, Bên Kiểm soát và Xử lý Dữ liệu sẽ không chịu trách nhiệm đối với Chủ thể Dữ liệu cho bất kỳ tổn thất nào phát sinh, và các quyền hợp pháp của Bên Kiểm soát và Xử lý Dữ liệu sẽ được bảo lưu một cách rõ ràng đối với việc giới hạn, hạn chế, tạm ngừng, hủy bỏ, ngăn cản đối với Dữ liệu Cá nhân đó</p>
+<div class="lc-gap"></div>
+<p class="b">ĐIỀU 5: NGHĨA VỤ CỦA CHỦ THỂ DỮ LIỆU</p>
+<p class="j lc-ind lc-hang">5.1&nbsp; Tự bảo vệ Dữ liệu cá nhân của mình và yêu cầu các tổ chức, cá nhân khác có liên quan bảo vệ dữ liệu cá nhân của mình theo quy định của pháp luật hiện hành;</p>
+<p class="j lc-ind lc-hang">5.2&nbsp; Tôn trọng, bảo vệ và không xâm nhập, sử dụng trái phép đối với các Dữ liệu cá nhân của người khác;</p>
+<p class="j lc-ind lc-hang">5.3&nbsp; Hợp tác và cung cấp đầy đủ, chính xác Dữ liệu cá nhân cho Bên Kiểm soát và Xử lý Dữ liệu khi đồng ý cho phép xử lý Dữ liệu cá nhân của mình hoặc của một bên thứ ba (bao gồm nhưng không giới hạn ở thông tin của người phụ thuộc, người có liên quan theo quy định pháp luật, vợ/chồng, con và/hoặc cha mẹ và/hoặc người giám hộ, bạn bè, bên thụ hưởng, người được ủy quyền, đối tác, người liên hệ trong các trường hợp khẩn cấp hoặc cá nhân khác của Chủ Thể Dữ Liệu Cá Nhân) hoặc pháp luật yêu cầu.</p>
+<p class="j lc-ind lc-hang">5.4&nbsp; Khi cung cấp Dữ Liệu Cá Nhân của một bên thứ ba cho Bên Kiểm soát và Xử lý Dữ liệu, Chủ Thể Dữ Liệu Cá Nhân cam đoan, bảo đảm và chịu trách nhiệm rằng Chủ Thể Dữ Liệu Cá Nhân đã cung cấp thông tin đầy đủ và có được sự đồng ý/chấp thuận hợp pháp của bên thứ ba đó để Bên Kiểm soát và Xử lý Dữ liệu xử lý các Dữ Liệu cá Nhân cho các mục đích được nêu tại Điều 6 của Thỏa thuận. Chủ thể Dữ Liệu đồng ý rằng Bên Kiểm soát và Xử lý Dữ liệu không có trách nhiệm phải thẩm định về tính hợp pháp, hợp lệ của sự đồng ý/chấp thuận này và việc lưu trữ bằng chứng chứng minh thuộc trách nhiệm của Chủ Thể Dữ Liệu Cá Nhân. Bên Kiểm soát và Xử lý Dữ liệu được miễn trách và được yêu cầu bồi thường các thiệt hại, chi phí liên quan khi Chủ Thể Dữ Liệu Cá Nhân không thực hiện đúng nội dung quy định tại Mục này.</p>
+<p class="j lc-ind lc-hang">5.5&nbsp; Tham gia tích cực vào việc đào tạo, tuyên truyền và phổ biến kỹ năng bảo vệ Dữ liệu cá nhân; và</p>
+<p class="j lc-ind lc-hang">5.6&nbsp; Thực hiện quy định của pháp luật về bảo vệ Dữ liệu cá nhân và tham gia phòng, chống các hành vi vi phạm quy định về bảo vệ Dữ liệu cá nhân.</p>
+<div class="lc-gap"></div>
+<p class="b">ĐIỀU 6: MỤC ĐÍCH XỬ LÝ DỮ LIỆU CÁ NHÂN</p>
+<p class="j ">Bên Kiểm soát và Xử lý Dữ liệu sử dụng hoặc xử lý Dữ liệu cá nhân của Chủ thể Dữ liệu để phục vụ cho các hành động liên quan đến việc thực hiện hợp đồng lao động và/hoặc các thỏa thuận khác trong mối quan hệ lao động giữa Bên Kiểm soát và Xử lý Dữ liệu và Chủ thể Dữ liệu, bao gồm nhưng không giới hạn việc:</p>
+<p class="j lc-ind lc-hang">6.1&nbsp; Thanh toán lương, thưởng, trợ cấp và các khoản lợi ích khác cho Chủ thể Dữ liệu theo thỏa thuận tại Hợp đồng lao động, quy chế nội bộ công ty và pháp luật lao động;</p>
+<p class="j lc-ind lc-hang">6.2&nbsp; Đăng ký và tham gia hiểm xã hội, bảo hiểm y tế, bảo hiểm thất nghiệp; các loại bảo hiểm tự nguyện khác theo quy chế nội bộ của Công ty (nếu có);</p>
+<p class="j lc-ind lc-hang">6.3&nbsp; Kê khai và đóng các loại thuế, phí theo quy định của pháp luật lao động;</p>
+<p class="j lc-ind lc-hang">6.4&nbsp; Thực hiện và tuân thủ với các thỏa thuận hợp pháp của Bên Kiểm soát và Xử lý Dữ liệu với các bên khác màpháp luật cho phép được quyền sử dụng dữ liệu cá nhân của Chủ thể Dữ liệu;</p>
+<p class="j lc-ind lc-hang">6.5&nbsp; Tạo dữ liệu, báo cáo và thống kê, cho Bên Kiểm soát và Xử lý Dữ liệu hoặc trên cơ sở yêu cầu của các cơ quan có thẩm quyền hoặc cho các bên thứ ba khác có liên quan của Bên Kiểm soát và Xử lý Dữ liệu;</p>
+<p class="j lc-ind lc-hang">6.6&nbsp; Thực hiện các hoạt động khác có liên quan đến việc quản lý và vận hành nội bộ mà Bên Kiểm soát và Xử lý Dữ liệu cho là phù hợp tại từng thời điểm và đảm bảo sự hợp pháp trong việc sử dụng dữ liệu cá nhân của Chủ thể Dữ liệu; và</p>
+<p class="j lc-ind lc-hang">6.7&nbsp; Thực hiện mục đích khác không trái với pháp luật hiện hành và được sự đồng ý bằng văn bản của Chủ thể Dữ liệu.</p>
+<div class="lc-gap"></div>
+<p class="b">ĐIỀU 7: CUNG CẤP DỮ LIỆU CÁ NHÂN CHO BÊN THỨ BA</p>
+<p class="j ">Hai bên thống nhất rằng Chủ thể Dữ liệu đồng ý để Bên Kiểm soát và Xử lý Dữ liệu có thể xử lý, cung cấp dữ liệu cá nhân của Chủ thể Dữ liệu cho ngân hàng, cơ sở y tế, đối tác, tổ chức và các cơ quan khác bao gồm cả cơ quan chính quyền nước ngoài (nếu có) để phục vụ cho các mục đích tại Điều 6 của Thỏa thuận này, bao gồm nhưng không giới hạn đối với (i) chi nhánh, văn phòng đại diện, nhân viên của Bên Kiểm soát và Xử lý Dữ liệu; (ii) công ty thành viên, công ty liên kết, công ty con/công ty mẹ, tổ chức, đối tác có liên quan hoặc có quan hệ hợp tác với Bên Kiểm soát và Xử lý Dữ liệu; (iii) tổ chức, đối tác, nhà thầu/nhà thầu phụ hỗ trợ, cung cấp dịch vụ cho Bên Kiểm soát và Xử lý Dữ liệu; và (iv) tổ chức kiểm toán, hoặc các cá nhân, cơ quan, tổ chức mà Bên Kiểm soát và Xử lý Dữ liệu phải cung cấp thông tin theo (1) nghĩa vụ pháp lý; hoặc (2) quy định của pháp luật, hoặc (3) yêu cầu của cơ quan quản lý, cơ quan chức năng có thẩm quyền, miễn là sự cung cấp dữ liệu cá nhân này là hợp pháp.</p>
+<div class="lc-gap"></div>
+<p class="b">ĐIỀU 8: QUYỀN CỦA BÊN KIỂM SOÁT VÀ XỬ LÝ DỮ LIỆU</p>
+<p class="b lc-ind lc-hang">8.1&nbsp; Các quyền mà cần sự đồng ý của Chủ thể Dữ liệu</p>
+<p class="j lc-ind">Bên Kiểm soát và Xử lý Dữ liệu có quyền tiến hành xử lý Dữ liệu Cá nhân của Chủ thể Dữ liệu từ thời điểm Bên Kiểm soát và Xử lý Dữ liệu có được thông tin của Chủ thể Dữ liệu một cách hợp lệ, kèm theo sự chấp thuận của Chủ thể Dữ liệu cho việc xử lý thông tin này, trừ trường hợp quy định tại Điều 8.2 của Thỏa thuận và pháp luật quy định.</p>
+<p class="b lc-ind lc-hang">8.2&nbsp; Các quyền mà không cần sự đồng ý của Chủ thể Dữ liệu</p>
+<p class="j lc-ind">Bên Kiểm soát và Xử lý Dữ liệu có quyền tiến hành xử lý dữ liệu cá nhân mà không cần sự đồng ý của Chủ thể Dữ liệu trong các trường hợp sau:</p>
+<p class="j lc-ind2 lc-hang">a)&nbsp; Trường hợp khẩn cấp, cần xử lý ngay dữ liệu cá nhân có liên quan để bảo vệ tính mạng, sức khỏe của Chủ thể Dữ liệu hoặc người khác;</p>
+<p class="j lc-ind2 lc-hang">b)&nbsp; Trường hợp công khai dữ liệu cá nhân theo quy định của pháp luật;</p>
+<p class="j lc-ind2 lc-hang">c)&nbsp; Trường hợp xử lý dữ liệu của cơ quan nhà nước có thẩm quyền trong tình trạng khẩn cấp về quốc phòng, an ninh quốc gia, trật tự an toàn xã hội, thiên tai, thảm họa, dịch bệnh nguy hiểm, khi có nguy cơ đe dọa an ninh, quốc phòng nhưng chưa đến mức ban bố tình trạng khẩn cấp, phòng, chống bạo loạn, khủng bố, phòng, chống tội phạm và hành vi vi phạm pháp luật theo quy định của pháp luật;</p>
+<p class="j lc-ind2 lc-hang">d)&nbsp; Trường hợp thực hiện nghĩa vụ theo hợp đồng của Chủ thể Dữ liệu với cơ quan, tổ chức, cá nhân có liên quan theo quy định của luật; và</p>
+<p class="j lc-ind2 lc-hang">e)&nbsp; Trường hợp phục vụ hoạt động của cơ quan nhà nước đã được quy định theo luật chuyên ngành.</p>
+<div class="lc-gap"></div>
+<p class="b">ĐIỀU 9: XỬ LÝ VÀ GIẢI QUYẾT VI PHẠM</p>
+<p class="j ">Trong trường hợp Chủ thể Dữ liệu nhận thấy có vi phạm về xử lý dữ liệu cá nhân của Chủ thể Dữ liệu, Chủ thể Dữ liệu có quyền gửi văn bản yêu cầu Bên Kiểm soát và Xử lý Dữ liệu hỗ trợ xử lý, trong khả năng cho phép của Bên Kiểm soát và Xử lý Dữ liệu, nhằm ngăn chặn hoặc hạn chế tiết lộ dữ liệu cá nhân của Chủ thể Dữ liệu, trừ trường hợp pháp luật có quy định khác. Bên Kiểm soát và Xử lý Dữ liệu sẽ cố gắng hết sức trong khả năng để áp dụng các biện pháp nhanh chóng và cần thiết để xử lý nhằm bảo đảm an toàn dữ liệu của Chủ thể Dữ liệu.</p>
+<div class="lc-gap"></div>
+<p class="b">ĐIỀU 10: HIỆU LỰC CỦA THỎA THUẬN</p>
+<p class="j ">Các bên đồng ý Thỏa thuận này sẽ có hiệu lực từ ngày Chủ thể Dữ liệu đồng ý nội dung của Thỏa thuận cho đến khi bị chấm dứt bởi hai bên bằng văn bản hoặc theo quy định của pháp luật.</p>
+<div class="lc-gap"></div>
+<p class="b">ĐIỀU 11: ĐIỀU KHOẢN CHUNG</p>
+<p class="j ">Thỏa thuận này có hiệu lực kể từ ngày ký và là một phần không thể tách rời của Hợp đồng thử việc. Thỏa thuận này được lập thành hai (02) bản chính với giá trị như nhau. Mỗi Bên giữ một bản để làm bằng chứng và thực hiện.</p>
+<p class="j ">Các bên thống nhất đã đọc, hiểu rõ và đồng ý với toàn bộ nội dung của Thỏa thuận.</p>
+<div class="lc-gap"></div>
+<table class="lc-full lc-sign lc-nobreak">
+	<tr><td class="b">{{ lines(employer.company_name_vi) }}</td><td class="b">NGƯỜI LAO ĐỘNG</td></tr>
+	<tr><td style="padding-top: 28mm">______________________</td><td style="padding-top: 28mm">______________________</td></tr>
+	<tr><td class="b">{{ employer.representative_name }}</td><td class="b">{{ (emp.employee_name or "") | upper }}</td></tr>
+	<tr><td>{{ employer.representative_title_vi }}</td><td></td></tr>
+</table>
+<div class="lc-gap"></div>
+<p class="b c" style="page-break-before: always">PHỤ LỤC 1 – DANH SÁCH DỮ LIỆU CÁ NHÂN CƠ BẢN</p>
+<div class="lc-gap-s"></div>
+<p class="j lc-ind lc-hang">1.&nbsp; Họ, chữ đệm và tên khai sinh, tên gọi khác (nếu có);</p>
+<p class="j lc-ind lc-hang">2.&nbsp; Ngày, tháng, năm sinh; ngày, tháng, năm chết hoặc mất tích;</p>
+<p class="j lc-ind lc-hang">3.&nbsp; Giới tính;</p>
+<p class="j lc-ind lc-hang">4.&nbsp; Nơi sinh, nơi đăng ký khai sinh, nơi thường trú, nơi tạm trú, nơi ở hiện tại, quê quán, địa chỉ liên hệ;</p>
+<p class="j lc-ind lc-hang">5.&nbsp; Quốc tịch;</p>
+<p class="j lc-ind lc-hang">6.&nbsp; Hình ảnh của cá nhân (bao gồm cả hình ảnh, thông tin có được từ các hệ thống camera an ninh, kể cả bản ghi lại hình ảnh của Người lao động trên hệ thống máy quay, camera giám sát tại trụ sở, văn phòng, địa điểm kinh doanh của Công ty);</p>
+<p class="j lc-ind lc-hang">7.&nbsp; Số điện thoại, số chứng minh nhân dân, số định danh cá nhân, số hộ chiếu, số giấy phép lái xe, số biển số xe, số mã số thuế cá nhân, số bảo hiểm xã hội, số thẻ bảo hiểm y tế;</p>
+<p class="j lc-ind lc-hang">8.&nbsp; Tình trạng hôn nhân, thông tin về mối quan hệ gia đình (cha mẹ, con cái);</p>
+<p class="j lc-ind lc-hang">9.&nbsp; Thông tin về tài khoản số của cá nhân; dữ liệu cá nhân phản ánh hoạt động, lịch sử hoạt động trên không gian mạng; và</p>
+<p class="j lc-ind lc-hang">10.&nbsp; Các thông tin khác gắn liền với Người lao động cụ thể hoặc giúp xác định một Người lao động cụ thể;</p>
+<p class="j lc-ind lc-hang">11.&nbsp; Thông tin được thu thập tự động khi Người lao động sử dụng website hoặc mạng nội bộ của Công ty như địa chỉ IP, cookie(s), mã thiết bị và các nguồn thông tin được truy cập;</p>
+<p class="j lc-ind lc-hang">12.&nbsp; Dữ liệu được tạo lập từ hành vi, hành động của Người lao động được thể hiện trên các nền tảng kỹ thuật số mà liên kết đến Công ty</p>
+<div class="lc-gap"></div>
+<p class="b c">PHỤ LỤC 2 – DANH SÁCH DỮ LIỆU CÁ NHÂN NHẠY CẢM</p>
+<div class="lc-gap-s"></div>
+<p class="j lc-ind lc-hang">1.&nbsp; Quan điểm chính trị, quan điểm tôn giáo;</p>
+<p class="j lc-ind lc-hang">2.&nbsp; Tình trạng sức khỏe và đời tư được ghi trong kết quả khám sức khỏe định kỳ hằng nằm do Công ty tổ chức hoặc do Người lao động cung cấp, không bao gồm thông tin về nhóm máu;</p>
+<p class="j lc-ind lc-hang">3.&nbsp; Thông tin giám định về suy giảm khả năng lao động đối với Người lao động bị tai nạn lao động, bệnh nghề nghiệp;</p>
+<p class="j lc-ind lc-hang">4.&nbsp; Thông tin liên quan đến nguồn gốc chủng tộc, nguồn gốc dân tộc;</p>
+<p class="j lc-ind lc-hang">5.&nbsp; Thông tin về đặc điểm di truyền được thừa hưởng hoặc có được của cá nhân;</p>
+<p class="j lc-ind lc-hang">6.&nbsp; Thông tin về thuộc tính vật lý, đặc điểm sinh học riêng của cá nhân;</p>
+<p class="j lc-ind lc-hang">7.&nbsp; Thông tin về đời sống tình dục, xu hướng tình dục của cá nhân;</p>
+<p class="j lc-ind lc-hang">8.&nbsp; Dữ liệu về tội phạm, hành vi phạm tội được thu thập, lưu trữ bởi các cơ quan thực thi pháp luật;</p>
+<p class="j lc-ind lc-hang">9.&nbsp; Thông tin về tài khoản nhận thanh toán lương, thưởng của Người lao động tại các tổ chức tín dụng tại Việt Nam;</p>
+<p class="j lc-ind lc-hang">10.&nbsp; Dữ liệu về vị trí của cá nhân được xác định qua dịch vụ định vị;</p>
+<p class="j lc-ind lc-hang">11.&nbsp; Các thông tin khác có liên quan đến mối quan hệ lao động giữa Công ty và Người lao động được pháp luật quy định là đặc thù và cần có biện pháp bảo mật cần thiết.</p>

@@ -175,6 +175,8 @@ fixtures = [
                 # Ẩn field/khối chỉ dùng cho phiếu lương — form SSA hiện chỉ phục vụ lương trên HĐLĐ
                 # (overrides/payroll/contract_salary.py)
                 "Salary Structure Assignment",
+                # Ẩn Current/Revised CTC: lương đổi = SSA mới (overrides/payroll/salary_change.py)
+                "Employee Promotion",
             ]],
             # Chỉ property LOGIC. Property hiển thị (in_list_view, columns, print_hide, report_hide,
             # collapsible, field_order, label, placeholder, description, in_standard_filter,
@@ -597,13 +599,27 @@ doc_events = {
         "validate": [
             "customize_erpnext.overrides.salary_structure_assignment.salary_structure_assignment.set_si_base",
             "customize_erpnext.overrides.payroll.contract_salary.validate_contract_salary",
+            # SSA trước + báo thay đổi khi lưu (overrides/payroll/salary_change.py, 11/12/2026)
+            "customize_erpnext.overrides.payroll.salary_change.on_assignment_validate",
         ],
+        # Lương khác SSA trước → bắt buộc lý do + người duyệt
+        "before_submit": "customize_erpnext.overrides.payroll.salary_change.on_assignment_before_submit",
+        # SSA tạo từ Promotion/Transfer nháp → phiếu nhận link
+        "on_update": "customize_erpnext.overrides.payroll.salary_change.on_assignment_update",
         "before_update_after_submit": "customize_erpnext.overrides.payroll.contract_salary.validate_contract_info",
         # HĐ/PL luôn gắn 1 SSA (28/11/2026): submit → SSA amend nhận HĐ chưa ký của bản cũ, HĐ chưa
         # có SSA được gắn SSA hiệu lực ngày bắt đầu, HĐ chưa ký làm mới bảng lương; huỷ SSA đang
         # gắn HĐ đã ký → chặn
-        "on_submit": "customize_erpnext.overrides.payroll.contract_salary.on_assignment_submit",
-        "before_cancel": "customize_erpnext.overrides.payroll.contract_salary.block_cancel_if_signed",
+        "on_submit": [
+            "customize_erpnext.overrides.payroll.contract_salary.on_assignment_submit",
+            # SSA amend thay bản cũ trên Promotion/Transfer nháp
+            "customize_erpnext.overrides.payroll.salary_change.on_assignment_submit",
+        ],
+        "before_cancel": [
+            "customize_erpnext.overrides.payroll.contract_salary.block_cancel_if_signed",
+            # SSA đang đổi lương cho Promotion/Transfer đã submit (hoặc nháp đã có phụ lục) → chặn
+            "customize_erpnext.overrides.payroll.salary_change.on_assignment_before_cancel",
+        ],
         # HĐ/PL chưa ký đang gắn SSA bị huỷ → chuyển sang SSA hiệu lực ngày bắt đầu (02/12/2026)
         "on_cancel": "customize_erpnext.overrides.payroll.contract_salary.on_assignment_cancel",
     },

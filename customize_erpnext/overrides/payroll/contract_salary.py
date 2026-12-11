@@ -737,6 +737,10 @@ def create_assignment(r, structure=CONTRACT_STRUCTURE, submit=True):
 	if r.si_override:
 		doc.custom_si_base_override = 1
 		doc.custom_si_base = r.insurance
+	# bulk: no "compared with the previous assignment" message per row; the file has its own
+	# reason / approver columns (overrides/payroll/salary_change.py)
+	doc.flags.ignore_salary_comparison = True
+	doc.flags.from_salary_import = submit
 	doc.insert()
 	if submit:
 		doc.submit()
@@ -1434,6 +1438,7 @@ def _propose(ssa):
 		_probation_skip_message,
 		classify_probation_days,
 		leaves_before,
+		renewal_window_reason,
 	)
 
 	p = frappe._dict(ssa=ssa, action=None, reason=None)
@@ -1508,6 +1513,8 @@ def _propose(ssa):
 		)
 	elif leaves_before(emp.relieving_date, latest.next_sign_date):
 		p.reason = _("Employee leaves on {0}: no next contract.").format(frappe.format(emp.relieving_date, "Date"))
+	elif renewal_window_reason(latest.name, latest.end_date):
+		p.reason = renewal_window_reason(latest.name, latest.end_date)
 	elif not in_force_is_this(latest.next_sign_date):
 		p.reason = _("Not the salary in force on {0}, when the next contract starts.").format(
 			frappe.format(latest.next_sign_date, "Date")

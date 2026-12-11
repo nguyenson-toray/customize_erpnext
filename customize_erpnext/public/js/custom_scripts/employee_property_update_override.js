@@ -86,12 +86,14 @@ frappe.ui.form.on(cur_frm.doctype, {
 });
 
 // Contract appendix (Labor Contract, document type Appendix). Ticking "Create Contract
-// Appendix" before submitting creates it on submit; this button covers a forgotten tick.
+// Appendix" before submitting creates it on submit; this button covers a forgotten tick,
+// and since 11/12/2026 also works on the saved DRAFT: the document itself can only be
+// submitted from its date, the appendix is printed and signed before (C1).
 // A separate frappe.ui.form.on block: refresh handlers are queued, so the HRMS one
 // still runs.
 frappe.ui.form.on(cur_frm.doctype, {
 	refresh: function (frm) {
-		if (frm.doc.docstatus !== 1) {
+		if (frm.is_new() || frm.doc.docstatus === 2) {
 			return;
 		}
 		frappe.call({
@@ -107,7 +109,10 @@ frappe.ui.form.on(cur_frm.doctype, {
 						frappe.set_route("Form", "Labor Contract", info.appendix)
 					, __("View"));
 				} else if (info.can_create) {
-					frm.add_custom_button(__("Create Contract Appendix"), () => {
+					frm.add_custom_button(__("Create Contract Appendix"), async () => {
+						if (frm.is_dirty()) {
+							await frm.save();
+						}
 						frappe.call({
 							method: "customize_erpnext.customize_erpnext.doctype.labor_contract.labor_contract.create_contract_appendix",
 							args: { doctype: frm.doctype, name: frm.doc.name },
@@ -122,5 +127,95 @@ frappe.ui.form.on(cur_frm.doctype, {
 				}
 			},
 		});
+	},
+});
+
+// ---------------------------------------------------------------------------
+// Change Salary (overrides/payroll/salary_change.py, user 11/12/2026). The salary
+// structure assignment (SSA) comes first: tick Change Salary, then "Create Salary
+// Assignment" (new SSA prefilled from the previous one, From Date = this date) or choose
+// the SSA of that day. Submitting needs it submitted; the appendix is then LC.
+// ---------------------------------------------------------------------------
+const TIQN_PROPERTY_DATE_FIELD = { "Employee Promotion": "promotion_date", "Employee Transfer": "transfer_date" };
+const TIQN_SALARY_CHANGE_API = "customize_erpnext.overrides.payroll.salary_change.";
+
+function tiqn_salary_summary(frm) {
+	const field = frm.fields_dict.custom_salary_summary;
+	if (field) field.$wrapper.html("");
+	if (frm.is_new() || !frm.doc.custom_change_salary) {
+		return;
+	}
+	frappe
+		.call({ method: `${TIQN_SALARY_CHANGE_API}salary_change_summary`, args: { doctype: frm.doctype, name: frm.doc.name } })
+		.then((r) => {
+			const s = r.message || {};
+			if (!s.allowed) return;
+			const ssa_ok = s.ssa && s.docstatus !== 2;
+			if (frm.doc.docstatus === 0 && !ssa_ok && s.can_create) {
+				frm.add_custom_button(__("Create Salary Assignment"), () => tiqn_new_salary_assignment(frm));
+			}
+			if (!field || !s.ssa) return;
+			const num = (v) => format_number(flt(v), null, 0);
+			const status = { 0: __("Draft"), 1: __("Submitted"), 2: __("Cancelled") }[s.docstatus];
+			const color = { 0: "orange", 1: "green", 2: "red" }[s.docstatus];
+			let change = "";
+			if (s.previous) {
+				const diff = flt(s.new_gross) - flt(s.old_gross);
+				const pct = flt(s.old_gross) ? ` (${diff >= 0 ? "+" : ""}${((diff / s.old_gross) * 100).toFixed(1)}%)` : "";
+				change = `${__("Contract Gross")}: ${num(s.old_gross)} → <b>${num(s.new_gross)}</b>${pct}`;
+				if (!s.changes) change += ` · <span class="text-warning">${__("same salary")}</span>`;
+				else if (diff < 0) change += ` · <span class="text-danger">${__("salary decrease")}</span>`;
+			} else {
+				change = `${__("Contract Gross")}: <b>${num(s.new_gross)}</b> (${__("first salary assignment")})`;
+			}
+			field.$wrapper.html(`<div class="small" style="padding-top: 22px">
+				<span class="indicator-pill ${color}">${frappe.utils.escape_html(status || "")}</span> ${change}</div>`);
+		});
+}
+
+async function tiqn_new_salary_assignment(frm) {
+	if (frm.is_dirty()) {
+		await frm.save();
+	}
+	const r = await frappe.call({
+		method: `${TIQN_SALARY_CHANGE_API}new_salary_assignment`,
+		args: { doctype: frm.doctype, name: frm.doc.name },
+		freeze: true,
+	});
+	const values = r.message;
+	if (!values) return;
+	frappe.model.with_doctype("Salary Structure Assignment", () => {
+		const doc = frappe.model.get_new_doc("Salary Structure Assignment");
+		Object.assign(doc, values);
+		frappe.set_route("Form", "Salary Structure Assignment", doc.name);
+	});
+}
+
+frappe.ui.form.on(cur_frm.doctype, {
+	setup: function (frm) {
+		frm.set_query("custom_salary_structure_assignment", () => ({
+			filters: {
+				employee: frm.doc.employee || "",
+				from_date: frm.doc[TIQN_PROPERTY_DATE_FIELD[frm.doctype]] || "",
+				docstatus: ["<", 2],
+			},
+		}));
+	},
+	refresh: function (frm) {
+		tiqn_salary_summary(frm);
+	},
+	custom_change_salary: function (frm) {
+		if (!frm.doc.custom_change_salary) {
+			frm.set_value("custom_salary_structure_assignment", null);
+		}
+	},
+	employee: function (frm) {
+		frm.set_value("custom_salary_structure_assignment", null);
+	},
+	promotion_date: function (frm) {
+		if (frm.doctype === "Employee Promotion") frm.set_value("custom_salary_structure_assignment", null);
+	},
+	transfer_date: function (frm) {
+		if (frm.doctype === "Employee Transfer") frm.set_value("custom_salary_structure_assignment", null);
 	},
 });

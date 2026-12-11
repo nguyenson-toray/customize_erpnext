@@ -12,6 +12,13 @@ from customize_erpnext.customize_erpnext.doctype.labor_contract.labor_contract i
 	remove_appendix_on_cancel,
 )
 
+from customize_erpnext.overrides.payroll.salary_change import (
+	before_submit_salary_change,
+	clear_source,
+	sync_source,
+	validate_salary_change,
+)
+
 from .work_history import (
 	ENFORCE_EFFECTIVE_DATE_NOT_FUTURE,
 	autofill_property_rows,
@@ -41,10 +48,22 @@ class CustomEmployeeTransfer(EmployeeTransfer):
 		autofill_property_rows(self)
 		validate_allowed_fields(self)
 		validate_link_values(self)
+		# Change Salary -> the SSA of that day (overrides/payroll/salary_change.py)
+		validate_salary_change(self)
+
+	def on_update(self):
+		sync_source(self)
+
+	def on_trash(self):
+		# a draft deleted: its unsigned appendix (made from the draft) goes with it
+		remove_appendix_on_cancel(self)
+		clear_source(self)
 
 	def before_submit(self):
 		if ENFORCE_EFFECTIVE_DATE_NOT_FUTURE:
 			super().before_submit()
+		# the SSA comes first: Change Salary needs it submitted
+		before_submit_salary_change(self)
 
 	def on_submit(self):
 		if self.is_inter_company:
@@ -61,6 +80,7 @@ class CustomEmployeeTransfer(EmployeeTransfer):
 			return
 
 		remove_appendix_on_cancel(self)
+		clear_source(self)
 
 		rebuild_work_history(
 			self.employee,

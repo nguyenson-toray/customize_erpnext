@@ -17,6 +17,14 @@ tables and formatting only - no script, image, link or url()), wraps it again wi
 server's CSS + page header and runs wkhtmltopdf -> one PDF, or a ZIP of one PDF per document.
 Nothing is stored as a File, nothing is emailed.
 
+Personal Data Agreement (user 10/12/2026): printed NEXT TO a probation contract, as a separate
+file - a template of document type "Personal Data Agreement" for the probation contract types. It
+is signed once, with the probation contract: the later contracts have none (no template).
+
+Employee Self Update Info (user 10/12/2026): the employee's "PHIẾU CẬP NHẬT THÔNG TIN NHÂN VIÊN", the very
+PDF of the "Generate PDF" button of that DocType (api/self_update_info/receipt.py), as a separate file.
+Any contract type; HR roles only. Shown in a frame in the tab (not editable), built again for the PDF.
+
 Salaries are printed: only users who can read salaries (`can_read_salary`: HR Manager, CnB,
 System Manager) can print, whatever their right on Labor Contract.
 """
@@ -42,6 +50,13 @@ LABOR_CONTRACT = "Labor Contract"
 TEMPLATE_DT = "Labor Contract Template"
 TEMPLATE_TYPE_DT = "Labor Contract Template Type"
 SETTINGS_DT = "Labor Contract Settings"
+# What is printed for a document: the contract / appendix itself, the Personal Data Agreement, or
+# the employee's "PHIẾU CẬP NHẬT THÔNG TIN NHÂN VIÊN" (Employee Self Update Info, user 10/12/2026)
+CONTRACT = "Contract"
+AGREEMENT = "Personal Data Agreement"
+SELF_UPDATE = "Employee Self Update Info"
+KINDS = (CONTRACT, AGREEMENT, SELF_UPDATE)
+HR_ROLES = ("HR Manager", "HR User", "System Manager")  # as the "Generate PDF" button of Self Update Info
 PRINT_LIMIT = 100  # documents per request (~1 s of wkhtmltopdf each)
 LOGO_PARTS = ("customize_erpnext", "employee_portal", "logo_blue.png")  # the TORAY logo of the paper contract
 MONTHS_EN = (
@@ -57,6 +72,7 @@ EMPLOYER_FIELDS = (
 	"company_name_vi", "company_name_en", "company_phone", "company_email",
 	"company_address_vi", "company_address_en", "workplace_vi", "workplace_en",
 	"sign_place_vi", "sign_place_en", "employee_nationality_vi", "employee_nationality_en",
+	"business_registration_vi",
 )
 EMPLOYEE_FIELDS = (
 	"name", "employee_name", "gender", "date_of_birth", "designation", "custom_designation_vietnamese",
@@ -65,6 +81,7 @@ EMPLOYEE_FIELDS = (
 	"date_of_joining", "cell_number", "personal_email",
 )
 GENDER_VI = {"Male": "Nam", "Female": "Nữ"}
+SALUTATION_VI = {"Male": "Ông", "Female": "Bà"}
 # (Employee field, label) that every template prints
 REQUIRED_EMPLOYEE = (
 	("date_of_birth", "Date of Birth"),
@@ -73,6 +90,12 @@ REQUIRED_EMPLOYEE = (
 	("custom_id_card_place_of_issue", "ID Card - Place of Issue"),
 	("custom_permanent_address_full", "Permanent Address (Vietnamese)"),
 	("permanent_address", "Permanent Address (English)"),
+)
+# The Personal Data Agreement is in Vietnamese only and prints no salary
+REQUIRED_EMPLOYEE_AGREEMENT = (
+	("custom_id_card_no", "ID Card No"),
+	("custom_id_card_date_of_issue", "ID Card - Date of Issue"),
+	("custom_permanent_address_full", "Permanent Address (Vietnamese)"),
 )
 
 # Edited HTML coming back from the browser: text, tables and formatting only.
@@ -95,6 +118,7 @@ ALLOWED_CSS = {
 MARGINS = {"top": "12mm", "right": "18mm", "bottom": "14mm", "left": "20mm"}
 CSS = """
 body { font-family: Arial, Helvetica, sans-serif; font-size: 11.5pt; line-height: 1.32; color: #000; }
+.lc-page-no { text-align: center; font-size: 9pt; margin-top: -9mm; }
 .lc-logo { height: 11mm; display: block; margin-bottom: 4mm; }
 .lc-ref { text-align: right; font-size: 9pt; }
 .lc-body p { margin: 0; }
@@ -130,10 +154,13 @@ def _logo_data_uri():
 		return ""
 
 
-def template_for(doc):
-	"""Name of the template a document prints with, or None."""
+def template_for(doc, kind=CONTRACT):
+	"""Name of the template a document prints with (kind: the contract itself or the Personal Data
+	Agreement printed with it), or None."""
 	on_date = getdate(doc.start_date or today())
-	if doc.document_type == APPENDIX:
+	if kind == AGREEMENT and doc.document_type == APPENDIX:
+		return None
+	if kind == CONTRACT and doc.document_type == APPENDIX:
 		rows = frappe.get_all(
 			TEMPLATE_DT,
 			filters={"enabled": 1, "document_type": APPENDIX, "change_type": doc.change_type or "", "valid_from": ("<=", on_date)},
@@ -146,11 +173,11 @@ def template_for(doc):
 		f"""
 		SELECT t.name FROM `tab{TEMPLATE_DT}` t
 		JOIN `tab{TEMPLATE_TYPE_DT}` c ON c.parent = t.name AND c.parenttype = %(dt)s
-		WHERE t.enabled = 1 AND t.document_type = 'Contract' AND c.contract_type = %(type)s
+		WHERE t.enabled = 1 AND t.document_type = %(kind)s AND c.contract_type = %(type)s
 			AND t.valid_from <= %(on)s
 		ORDER BY t.valid_from DESC, t.modified DESC LIMIT 1
 		""",
-		{"dt": TEMPLATE_DT, "type": doc.contract_type, "on": on_date},
+		{"dt": TEMPLATE_DT, "kind": AGREEMENT if kind == AGREEMENT else CONTRACT, "type": doc.contract_type, "on": on_date},
 	)
 	return rows[0][0] if rows else None
 
@@ -174,6 +201,7 @@ def _employee(employee):
 	emp.name_en = no_diacritics(emp.get("employee_name"))  # Tran Thi Hoai Tram
 	emp.gender_en = emp.get("gender") or ""
 	emp.gender_vi = GENDER_VI.get(emp.gender_en, emp.gender_en)
+	emp.salutation_vi = SALUTATION_VI.get(emp.gender_en, "Ông/Bà")
 	place = cstr(emp.get("custom_id_card_place_of_issue")).strip()
 	emp.id_place_vi = place
 	emp.id_place_en = PLACE_OF_ISSUE_EN.get(place.lower(), place)
@@ -280,10 +308,12 @@ def lines(text):
 # ---------------------------------------------------------------------------
 # Checks + render
 # ---------------------------------------------------------------------------
-def missing_data(doc, template=None, settings=None, emp=None):
+def missing_data(doc, template=None, settings=None, emp=None, kind=CONTRACT):
 	"""What stops a document from printing (list of messages, empty = can print)."""
 	reasons = []
-	template = template if template is not None else template_for(doc)
+	template = template if template is not None else template_for(doc, kind)
+	if kind == AGREEMENT:
+		return _missing_agreement(doc, template, settings, emp)
 	if not template:
 		kind = doc.contract_type if doc.document_type != APPENDIX else _("Appendix {0}").format(doc.change_type or "")
 		reasons.append(_("No enabled Labor Contract Template for {0} on {1}.").format(kind, fmt_date(doc.start_date)))
@@ -301,10 +331,29 @@ def missing_data(doc, template=None, settings=None, emp=None):
 	return reasons
 
 
-def render_body(doc, document_date=None, body=None):
+def _missing_agreement(doc, template, settings, emp):
+	reasons = []
+	if not template:
+		reasons.append(
+			_("No Personal Data Agreement for {0}: it is signed once, with the probation contract.").format(
+				doc.contract_type or _("Appendix")
+			)
+		)
+		return reasons
+	settings = settings or employer()
+	if not settings.representative_name or not settings.company_name_vi:
+		reasons.append(_("Labor Contract Settings > Printing: set the representative and the company."))
+	emp = emp or _employee(doc.employee)
+	empty = [_(label) for field, label in REQUIRED_EMPLOYEE_AGREEMENT if not emp.get(field)]
+	if empty:
+		reasons.append(_("Employee {0} has no {1}.").format(doc.employee, ", ".join(empty)))
+	return reasons
+
+
+def render_body(doc, document_date=None, body=None, kind=CONTRACT):
 	"""HTML of the document body (the template rendered with the document's data)."""
 	if body is None:
-		template = template_for(doc)
+		template = template_for(doc, kind)
 		if not template:
 			frappe.throw(_("No enabled Labor Contract Template for {0}.").format(doc.name))
 		body = frappe.db.get_value(TEMPLATE_DT, template, "body")
@@ -313,13 +362,19 @@ def render_body(doc, document_date=None, body=None):
 	return frappe.get_jenv().overlay(autoescape=True).from_string(body or "").render(build_context(doc, document_date))
 
 
-def header_text(doc):
-	"""Top of every page (user 02/12/2026): document number + employee name."""
-	return f"{doc.name} {doc.employee_name or ''}".strip()
+def _kind(value):
+	return value if value in KINDS else CONTRACT
 
 
-def file_name(doc):
-	parts = [doc.name, doc.employee_name]
+def header_text(doc, kind=CONTRACT):
+	"""Top of every page (user 02/12/2026): document number + employee name.
+	Personal Data Agreement (user 10/12/2026): employee code + employee name."""
+	first = doc.employee if kind == AGREEMENT else doc.name
+	return f"{first or ''} {doc.employee_name or ''}".strip()
+
+
+def file_name(doc, kind=CONTRACT):
+	parts = [doc.name, doc.employee_name] + ([kind] if kind != CONTRACT else [])
 	return "_".join(" ".join(FILENAME_BAD.sub(" ", cstr(p)).split()) for p in parts if p) + ".pdf"
 
 
@@ -343,6 +398,8 @@ SCREEN_CSS = """
 .lc-doc { page-break-after: always; }
 .lc-doc:last-child { page-break-after: auto; }
 [contenteditable]:focus { outline: 1px dashed #4a90e2; }
+.lc-frame iframe { display: block; width: 100%%; border: 0; }
+@media screen { .lc-doc.lc-frame { padding: 0; } }
 @media screen {
 	body { background: #e9ecef; margin: 0; padding: 56px 0 24px; }
 	.lc-doc { background: #fff; width: 210mm; box-sizing: border-box; margin: 0 auto 16px;
@@ -357,8 +414,11 @@ def browser_page(items, title):
 	logo = _logo_data_uri()
 	docs = []
 	for it in items:
+		if it.kind == SELF_UPDATE:
+			docs.append(_self_update_page(it))
+			continue
 		docs.append(
-			f'<div class="lc-doc" data-name="{escape_html(it.name)}" data-file="{escape_html(it.file)}">'
+			f'<div class="lc-doc" data-name="{escape_html(it.name)}" data-kind="{escape_html(it.kind)}" data-file="{escape_html(it.file)}">'
 			'<table class="lc-sheet"><thead><tr><td>'
 			f"{_head_html(it.header)}"
 			"</td></tr></thead><tbody><tr><td>"
@@ -372,24 +432,74 @@ def browser_page(items, title):
 	)
 
 
-def _items(names, document_date):
-	"""(rendered items, skipped) for the documents `names`."""
+def _self_update_page(it):
+	"""Self Update Info in the tab: the very form of its "Generate PDF" button, shown in a frame (its own
+	CSS), not editable - Download PDF builds it again on the server (fitted to 1 A4 page)."""
+	return (
+		f'<div class="lc-doc lc-frame" data-name="{escape_html(it.name)}" data-kind="{SELF_UPDATE}" data-file="{escape_html(it.file)}">'
+		f'<iframe sandbox="allow-same-origin" srcdoc="{escape_html(it.body)}" scrolling="no" '
+		"""onload="this.style.height=this.contentDocument.documentElement.scrollHeight+'px'"></iframe></div>"""
+	)
+
+
+def _self_update_info():
+	"""(Self Update Info DocType, its "Info for Sign" config) - imported here: the module is large."""
+	from customize_erpnext.api.self_update_info.config import _build_config, _info_for_sign_config
+	from customize_erpnext.api.self_update_info.rules import INFO_DT
+
+	return INFO_DT, _info_for_sign_config(_build_config())
+
+
+def _missing_self_update(doc, info_dt):
+	if not any(r in frappe.get_roles() for r in HR_ROLES):
+		return [_("Only HR can print the Employee Self Update Info.")]
+	if not frappe.db.exists(info_dt, doc.employee):
+		return [_("{0} has no Employee Self Update Info.").format(doc.employee)]
+	if not frappe.has_permission(info_dt, "read", doc.employee):
+		return [_("No permission to read the Employee Self Update Info of {0}.").format(doc.employee)]
+	return []
+
+
+def _kinds(kinds):
+	kinds = json.loads(kinds) if isinstance(kinds, str) else kinds
+	kinds = [k for k in KINDS if k in (kinds if kinds is not None else [CONTRACT])]
+	if not kinds:
+		frappe.throw(_("Choose at least one document to print."))
+	return kinds
+
+
+def _items(names, document_date, kinds=(CONTRACT,)):
+	"""(rendered items, skipped) for the documents `names`: per document, its contract and/or its
+	Personal Data Agreement - each one a separate item (= a separate PDF)."""
 	settings = employer()
+	info_dt, info_config = _self_update_info() if SELF_UPDATE in kinds else (None, None)
 	items, skipped = [], []
 	for name in names:
 		doc = frappe.get_doc(LABOR_CONTRACT, name)
 		doc.check_permission("read")
-		template = template_for(doc)
-		reasons = missing_data(doc, template=template, settings=settings)
-		if reasons:
-			skipped.append({"name": doc.name, "employee_name": doc.employee_name, "reasons": reasons})
-			continue
-		try:
-			body = render_body(doc, document_date, frappe.db.get_value(TEMPLATE_DT, template, "body"))
-		except Exception as e:
-			skipped.append({"name": doc.name, "employee_name": doc.employee_name, "reasons": [_("Template {0}: {1}").format(template, cstr(e))]})
-			continue
-		items.append(frappe._dict(name=doc.name, header=header_text(doc), body=body, file=file_name(doc)))
+		emp = _employee(doc.employee)
+		for kind in kinds:
+			template = None
+			if kind == SELF_UPDATE:
+				reasons = _missing_self_update(doc, info_dt)
+				if not reasons:
+					from customize_erpnext.api.self_update_info.receipt import _hr_receipt_html
+
+					body = _hr_receipt_html(frappe.get_doc(info_dt, doc.employee), info_config)
+			else:
+				template = template_for(doc, kind)
+				reasons = missing_data(doc, template=template, settings=settings, emp=emp, kind=kind)
+			if not reasons and kind != SELF_UPDATE:
+				try:
+					body = render_body(doc, document_date, frappe.db.get_value(TEMPLATE_DT, template, "body"), kind)
+				except Exception as e:
+					reasons = [_("Template {0}: {1}").format(template, cstr(e))]
+			if reasons:
+				skipped.append({
+					"name": doc.name, "employee_name": doc.employee_name, "kind": kind, "kind_label": _(kind), "reasons": reasons,
+				})
+				continue
+			items.append(frappe._dict(name=doc.name, kind=kind, header=header_text(doc, kind), body=body, file=file_name(doc, kind)))
 	return items, skipped
 
 
@@ -404,21 +514,44 @@ def _names(names):
 
 
 @frappe.whitelist()
-def prepare_print(names, document_date=None):
-	"""Editable page of the documents that can print + those that cannot (and why). Writes nothing."""
+def print_options(names):
+	"""Print Contract dialog: tick Personal Data Agreement and Employee Self Update Info by default when
+	one of the documents has an agreement (= a probation contract = a new employee)."""
 	_check_permission()
 	names = _names(names)
-	items, skipped = _items(names, document_date)
+	docs = frappe.get_all(LABOR_CONTRACT, filters={"name": ("in", names)}, fields=["name", "document_type", "contract_type", "start_date"])
+	probation = any(template_for(frappe._dict(d), AGREEMENT) for d in docs)
+	return {"agreement": probation, "self_update": probation and any(r in frappe.get_roles() for r in HR_ROLES)}
+
+
+@frappe.whitelist()
+def prepare_print(names, document_date=None, kinds=None):
+	"""Editable page of the documents that can print + those that cannot (and why). Writes nothing.
+	kinds: Contract / Personal Data Agreement / Employee Self Update Info (default: the contract)."""
+	_check_permission()
+	names = _names(names)
+	items, skipped = _items(names, document_date, _kinds(kinds))
 	title = items[0].header if len(items) == 1 else _("{0} labor contracts").format(len(items))
 	return {
 		"html": browser_page(items, title) if items else "",
 		"printed": [it.name for it in items],
+		"files": len(items),
 		"skipped": skipped,
 	}
 
 
 @frappe.whitelist()
-def preview_template(body, contract=None, document_date=None):
+def check_print(names, document_date=None, kinds=None):
+	"""Print Contract dialog > Check Data: the checks of prepare_print (data, template, rendering,
+	Self Update Info) without the page. Writes nothing."""
+	_check_permission()
+	names = _names(names)
+	items, skipped = _items(names, document_date, _kinds(kinds))
+	return {"ready": len(items), "skipped": skipped}
+
+
+@frappe.whitelist()
+def preview_template(body, contract=None, document_date=None, kind=None):
 	"""Template form > Preview: the body being edited (saved or not), rendered with one document."""
 	frappe.only_for("System Manager")
 	_check_permission()
@@ -426,8 +559,11 @@ def preview_template(body, contract=None, document_date=None):
 		frappe.throw(_("Set the Preview Contract first."))
 	doc = frappe.get_doc(LABOR_CONTRACT, contract)
 	doc.check_permission("read")
-	item = frappe._dict(name=doc.name, header=header_text(doc), body=render_body(doc, document_date, body), file=file_name(doc))
-	return {"html": browser_page([item], _("Preview {0}").format(doc.name)), "missing": missing_data(doc, template=True)}
+	kind = AGREEMENT if kind == AGREEMENT else CONTRACT
+	item = frappe._dict(
+		name=doc.name, kind=kind, header=header_text(doc, kind), body=render_body(doc, document_date, body, kind), file=file_name(doc, kind)
+	)
+	return {"html": browser_page([item], _("Preview {0}").format(doc.name)), "missing": missing_data(doc, template=True, kind=kind)}
 
 
 # ---- PDF from the edited page ----
@@ -454,12 +590,19 @@ PDF_MARGIN_TOP = "20mm"
 # wkhtmltopdf anchors the header to the BOTTOM of the top margin: frappe's header page
 # (pdf_header_footer.html, padding-bottom 5 mm) puts the number line ~14 mm from the top.
 PDF_CSS = "body { margin: 0; }"  # no browser default 8px around the body
+# Page number "Trang 1/8" (user 11/12/2026): wkhtmltopdf page footer, counted per PDF (= per document).
+# frappe fills the .page / .topage spans (pdf_header_footer.html, subst()).
+# The footer page starts at the top of the bottom margin with frappe's 15 mm padding-top (!important),
+# which would print the number below the paper: margin-top -9 mm pulls it back (~9 mm from the bottom).
+PDF_MARGIN_BOTTOM = "15mm"
+PDF_FOOTER = '<div class="lc-page-no">Trang <span class="page"></span>/<span class="topage"></span></div>'
 
 
 def pdf_options():
 	return {
 		"page-size": "A4",
 		"margin-top": PDF_MARGIN_TOP,
+		"margin-bottom": PDF_MARGIN_BOTTOM,
 		"margin-left": MARGINS["left"],
 		"margin-right": MARGINS["right"],
 		"encoding": "UTF-8",
@@ -475,6 +618,7 @@ def _pdf(header, body):
 		f'<div id="header-html">{_head_html(header)}</div>'
 		f"{_logo_html(_logo_data_uri())}"
 		f'<div class="lc-body">{body}</div>'
+		f'<div id="footer-html">{PDF_FOOTER}</div>'
 		"</body></html>"
 	)
 	return get_pdf(html, pdf_options())
@@ -490,13 +634,31 @@ def download_pdf(docs):
 	if len(docs) > PRINT_LIMIT:
 		frappe.throw(_("At most {0} documents at a time.").format(PRINT_LIMIT))
 	files = []
+	info_dt = info_config = None
 	for d in docs:
 		doc = frappe.get_doc(LABOR_CONTRACT, cstr(d.get("name")))
 		doc.check_permission("read")
-		header = " ".join(strip_html(cstr(d.get("header"))).split()) or header_text(doc)
-		files.append((doc, file_name(doc), _pdf(header, clean_body(d.get("body")))))
-	for doc, _f, _p in files:
-		doc.add_comment("Info", _("Printed to PDF"))
+		kind = _kind(d.get("kind"))
+		if kind == SELF_UPDATE:
+			# not edited in the tab: the same PDF as its "Generate PDF" button (fitted to 1 page)
+			from customize_erpnext.api.self_update_info.receipt import _hr_receipt_pdf
+
+			if not info_dt:
+				info_dt, info_config = _self_update_info()
+			reasons = _missing_self_update(doc, info_dt)
+			if reasons:
+				frappe.throw(f"{doc.name}: {reasons[0]}")
+			files.append((doc, kind, file_name(doc, kind), _hr_receipt_pdf(frappe.get_doc(info_dt, doc.employee), info_config)))
+			continue
+		header = " ".join(strip_html(cstr(d.get("header"))).split()) or header_text(doc, kind)
+		files.append((doc, kind, file_name(doc, kind), _pdf(header, clean_body(d.get("body")))))
+	printed = {
+		AGREEMENT: _("Personal Data Agreement printed to PDF"),
+		SELF_UPDATE: _("Employee Self Update Info printed to PDF"),
+	}
+	for doc, kind, _f, _p in files:
+		doc.add_comment("Info", printed.get(kind) or _("Printed to PDF"))
+	files = [(doc, name, content) for doc, _k, name, content in files]
 	if len(files) == 1:
 		_doc, filename, content = files[0]
 	else:

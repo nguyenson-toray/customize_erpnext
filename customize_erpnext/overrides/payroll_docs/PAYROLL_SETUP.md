@@ -94,6 +94,12 @@ Plan: `.claude/plans/contract_salary_ssa.md`. Code: `overrides/payroll/contract_
 - **Report** `Contract Salary Report` (sidebar Payroll): cột như file lương HR — Show = In Force (lương hiệu lực ngày As Of,
   1 dòng/NV) · History (mọi SSA submitted) · Drafts (nháp chờ duyệt); lọc trạng thái NV, Direct/Indirect, Section, Line,
   chức danh, bậc; nút Download HR Layout = file như Download Contract Salary. Quyền: System Manager, HR Manager, CnB.
+- **SSA trước + so sánh** (11/12/2026, `overrides/payroll/salary_change.py`): SSA mới chọn Employee/From Date → nạp
+  lương SSA đã submit hiệu lực ngày trước From Date (chỉ khi chưa nhập khoản nào; nút Reload Previous Salary nạp lại);
+  `custom_previous_assignment` lưu SSA trước; section *Compared with Previous Assignment* (Khoản | Trước | Mới | Chênh
+  lệch, Gross, lương BH, bậc). Save: tóm tắt thay đổi (không đổi = cam, giảm = đỏ, chỉ cảnh báo). Submit SSA lương khác
+  SSA trước → bắt buộc Reason + Approved By (trừ Import file HR). Promotion/Transfer có ô **Change Salary** → SSA mới
+  (labor_contract.md §4.4); `custom_source_doctype/name` = phiếu sinh ra SSA. Current/Revised CTC của Promotion: ẩn.
 - **Nhập liệu**: mục 5.1. **Xem**: form Labor Contract (khối Salary + nút Create Salary Assignment + Connections); Connections của SSA liệt kê mọi
   HĐ dùng SSA đó (1 SSA phủ nhiều HĐ khi lương không đổi — `get_ssa_dashboard`);
   Export Contract Data (32 cột lương; bộ TV = bộ chính thức vì lương thử việc = chính thức).

@@ -47,16 +47,16 @@
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Document Type",
-   "options": "Contract\nAppendix",
+   "options": "Contract\nAppendix\nPersonal Data Agreement",
    "reqd": 1
   },
   {
-   "depends_on": "eval:doc.document_type=='Contract'",
+   "depends_on": "eval:doc.document_type!='Appendix'",
    "description": "Contracts of these types print with this template.",
    "fieldname": "contract_types",
    "fieldtype": "Table MultiSelect",
    "label": "Contract Types",
-   "mandatory_depends_on": "eval:doc.document_type=='Contract'",
+   "mandatory_depends_on": "eval:doc.document_type!='Appendix'",
    "options": "Labor Contract Template Type"
   },
   {
@@ -113,7 +113,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-02 15:02:30.894668",
+ "modified": "2026-12-10 09:48:58.229194",
  "modified_by": "Administrator",
  "module": "Customize Erpnext",
  "name": "Labor Contract Template",

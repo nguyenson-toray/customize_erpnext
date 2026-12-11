@@ -133,6 +133,11 @@ next_sign_date   = end_date + 1                                 # khi có cả e
 > Huỷ SSA đang gắn HĐ đã ký → chặn; SSA amend → HĐ chưa ký tự chuyển sang bản mới. HĐ cũ chưa có SSA được gắn
 > SSA hiệu lực ngày bắt đầu khi SSA đó submit (chỉ khi đang trống, cả HĐ đã ký).
 
+> **Cửa sổ 30 ngày (user 11/12/2026, `RENEWAL_WINDOW_DAYS`)**: HĐ mới (giai đoạn kế tiếp / tái ký) chỉ **tạo được**
+> khi hôm nay ≥ ngày hết hạn HĐ liền trước − 30 ngày — kiểm khi insert (`validate_renewal_window`), áp cho mọi đường
+> (tay, Data Import, job, Review Expiring Contracts, Create Labor Contract trên SSA — 2 công cụ sau hiện lý do).
+> HĐ đầu tiên / tái tuyển sau khi HĐ cũ đã hết: không giới hạn. Phụ lục: không áp.
+
 ### 4.1. Trigger A — Nhân viên mới — **ĐÃ BỎ 28/11/2026**
 
 Hook `Employee.after_insert` → `create_initial_contract_on_employee_insert` không còn khai trong hooks.py: NV mới
@@ -153,7 +158,7 @@ chưa có HĐ cho tới khi HR tạo từ SSA. Nội dung dưới đây là hàn
 Chạy **đúng thứ tự** 2 bước (đảo thứ tự sẽ đánh Overdue oan record vừa tạo trong ngày):
 
 1. **Materialize** — với HĐ `Signed`, `next_stage_created = 0`, có `next_contract_type`,
-   NV còn `Active`, và `end_date - today <= custom_warning_before`:
+   NV còn `Active`, và `end_date - today <= min(custom_warning_before, 30)`:
    tạo HĐ giai đoạn kế tiếp (`start_date = end_date + 1`, `Upcoming`), rồi set cờ
    `next_stage_created = 1` trên HĐ cũ. Giới hạn 500 record/lượt.
    **Chỉ khi có SSA hiệu lực ngày bắt đầu** (gắn luôn SSA đó); không có → bỏ qua, mai thử lại
@@ -177,11 +182,29 @@ Công cụ Seed Contract History (go-live 21/10) đã bỏ ở v3.
 ### 4.4. Phụ lục (Appendix)
 
 - **Từ Employee Promotion / Employee Transfer**: tick **Create Contract Appendix** trước khi Submit
-  → Submit tạo PL `Upcoming`, `change_type = C`, link ngược về phiếu (sau khi dựng lại Internal Work
-  History). NV không có HĐ hiệu lực tại ngày đó, hoặc **chưa có SSA hiệu lực ngày đó** → **chặn Submit**.
-  PL gắn SSA đang hiệu lực. (Gộp với PL lương cùng ngày thành LC: để sau.)
-  Quên tick → phiếu đã Submit có nút **Create Contract Appendix** (có rồi thì nút *View → Contract Appendix*).
-- **Cancel phiếu**: PL chưa ký → xoá theo; PL đã ký → **chặn Cancel** (phải xoá PL trước).
+  → Submit tạo PL `Upcoming`, link ngược về phiếu (sau khi dựng lại Internal Work History). NV không có HĐ hiệu
+  lực tại ngày đó, hoặc **chưa có SSA hiệu lực ngày đó** → **chặn Submit**.
+  Quên tick → nút **Create Contract Appendix** (có rồi thì nút *View → Contract Appendix*).
+- **Đổi lương cùng phiếu (11/12/2026, `overrides/payroll/salary_change.py`)** — nguyên tắc: **SSA luôn có trước**
+  HĐ và trước phiếu Promotion/Transfer đổi lương:
+
+  | Create Contract Appendix | Change Salary | Kết quả |
+  |---|---|---|
+  | ✔ | ✔ | SSA mới + PL **LC** gắn SSA mới |
+  | ✔ | ✘ | PL **C** gắn SSA đang hiệu lực (lương giữ nguyên) |
+  | ✘ | ✔ | SSA mới; PL lương (L) tạo sau từ SSA nếu cần |
+  | ✘ | ✘ | Chỉ cập nhật Employee / work history |
+
+  Thứ tự thao tác: (1) tạo phiếu nháp, tick Appendix / **Change Salary**; (2) nút **Create Salary Assignment** →
+  SSA mới nạp lương SSA trước, From Date = ngày phiếu, lý do điền sẵn → sửa lương, xem bảng so sánh → Save → Submit
+  (lương khác SSA trước: bắt buộc Reason + Approved By) — hoặc chọn SSA có sẵn cùng NV, From Date = ngày phiếu;
+  (3) **Create Contract Appendix ngay trên phiếu nháp** (cần SSA đã submit) để in/ký trước ngày hiệu lực;
+  (4) từ ngày hiệu lực: Submit phiếu (cần SSA đã submit). Chặn: phiếu không tick mà có SSA đã submit bắt đầu đúng
+  ngày phiếu (có SSA trước) → phải tick; phiếu nháp đã có PL → không đổi NV / ngày / Change Salary / SSA (xoá PL
+  trước); huỷ SSA đang gắn phiếu đã submit (hoặc phiếu nháp đã có PL) → chặn; SSA amend → phiếu nháp nhận bản mới.
+  ⚠ PL tạo từ phiếu nháp: Labor Contract Report hiện chức danh mới chỉ sau khi phiếu được Submit (work history).
+- **Cancel phiếu**: PL chưa ký → xoá theo; PL đã ký → **chặn Cancel** (phải xoá PL trước). Xoá phiếu nháp → PL
+  chưa ký xoá theo.
 - **Phụ lục lương** (change_type L): từ SSA mới → Create Labor Contract (ngày hiệu lực = From Date của SSA).
 - **Tạo tay** trên form: chọn Document Type = Appendix, ngày hiệu lực **và SSA** (HR Manager / CnB).
 - PL **không** ảnh hưởng `employment_type`. Job 00:00 đánh `Overdue` cho cả PL quá ngày hiệu lực.

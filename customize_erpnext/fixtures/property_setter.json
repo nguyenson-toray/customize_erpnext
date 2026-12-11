@@ -2350,5 +2350,53 @@
   "property_type": "Check",
   "row_name": null,
   "value": "1"
+ },
+ {
+  "default_value": null,
+  "doc_type": "Employee Promotion",
+  "docstatus": 0,
+  "doctype": "Property Setter",
+  "doctype_or_field": "DocField",
+  "field_name": "salary_currency",
+  "is_system_generated": 1,
+  "modified": "2026-12-11 11:24:39.590969",
+  "module": null,
+  "name": "Employee Promotion-salary_currency-hidden",
+  "property": "hidden",
+  "property_type": "Check",
+  "row_name": null,
+  "value": "1"
+ },
+ {
+  "default_value": null,
+  "doc_type": "Employee Promotion",
+  "docstatus": 0,
+  "doctype": "Property Setter",
+  "doctype_or_field": "DocField",
+  "field_name": "current_ctc",
+  "is_system_generated": 1,
+  "modified": "2026-12-11 11:24:39.609438",
+  "module": null,
+  "name": "Employee Promotion-current_ctc-hidden",
+  "property": "hidden",
+  "property_type": "Check",
+  "row_name": null,
+  "value": "1"
+ },
+ {
+  "default_value": null,
+  "doc_type": "Employee Promotion",
+  "docstatus": 0,
+  "doctype": "Property Setter",
+  "doctype_or_field": "DocField",
+  "field_name": "revised_ctc",
+  "is_system_generated": 1,
+  "modified": "2026-12-11 11:24:39.618886",
+  "module": null,
+  "name": "Employee Promotion-revised_ctc-hidden",
+  "property": "hidden",
+  "property_type": "Check",
+  "row_name": null,
+  "value": "1"
  }
 ]

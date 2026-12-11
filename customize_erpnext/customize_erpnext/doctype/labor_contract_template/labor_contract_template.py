@@ -10,6 +10,9 @@ from frappe.model.document import Document
 from frappe.utils import cstr
 
 APPENDIX = "Appendix"
+# Printed next to a contract (same Contract Types mechanism), not a document of its own: the
+# Personal Data Agreement is signed once, with the probation contract (user 10/12/2026)
+AGREEMENT = "Personal Data Agreement"
 
 
 class LaborContractTemplate(Document):
@@ -25,6 +28,10 @@ class LaborContractTemplate(Document):
 		if self.enabled:
 			self.check_overlap()
 		self.check_render()
+
+	def print_kind(self):
+		"""Kind of print (labor_contract_print.CONTRACT / AGREEMENT): an appendix prints as a contract."""
+		return AGREEMENT if self.document_type == AGREEMENT else "Contract"
 
 	def kinds(self):
 		if self.document_type == APPENDIX:
@@ -51,11 +58,10 @@ class LaborContractTemplate(Document):
 	def preview_document(self):
 		if self.preview_contract:
 			return self.preview_contract
-		filters = {"document_type": self.document_type}
 		if self.document_type == APPENDIX:
-			filters["change_type"] = self.change_type
+			filters = {"document_type": APPENDIX, "change_type": self.change_type}
 		else:
-			filters["contract_type"] = ("in", list(self.kinds()))
+			filters = {"document_type": "Contract", "contract_type": ("in", list(self.kinds()))}
 		rows = frappe.get_all("Labor Contract", filters=filters, pluck="name", order_by="creation desc", limit=1)
 		return rows[0] if rows else None
 
@@ -67,6 +73,6 @@ class LaborContractTemplate(Document):
 		if not name:
 			return
 		try:
-			render_body(frappe.get_doc("Labor Contract", name), body=self.body)
+			render_body(frappe.get_doc("Labor Contract", name), body=self.body, kind=self.print_kind())
 		except Exception as e:
 			frappe.throw(_("The template does not render with {0}: {1}").format(name, cstr(e)))
