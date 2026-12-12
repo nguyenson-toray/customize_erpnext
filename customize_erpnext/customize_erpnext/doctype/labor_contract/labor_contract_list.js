@@ -42,11 +42,225 @@ frappe.listview_settings['Labor Contract'] = {
 		list_view.page.add_menu_item(__('2. Download Signed Scans'), function () {
 			download_signed_scans(list_view);
 		});
+
+		// One-off: the contract in force on the Tracking Start Date of every employee who joined
+		// before it (labor_contract/opening_contracts.py)
+		if (frappe.user.has_role('HR Manager') || frappe.user.has_role('System Manager')) {
+			list_view.page.add_menu_item(__('Create Opening Contracts'), function () {
+				show_opening_contracts(list_view);
+			});
+		}
 	},
 };
 
 // ---------------------------------------------------------------------------
-// Review Expiring Contracts — month-at-a-time renewal workflow
+// Create Opening Contracts — opening balance on the Tracking Start Date
+// ---------------------------------------------------------------------------
+const LC_OPENING = 'customize_erpnext.customize_erpnext.doctype.labor_contract.opening_contracts';
+const OPENING_STATUS_COLOR = { Ready: 'green', Check: 'orange', Error: 'red', Skip: 'gray' };
+
+function show_opening_contracts(list_view) {
+	const state = { rows: [], ticked: new Set(), start: null };
+	const dialog = new frappe.ui.Dialog({
+		title: __('Create Opening Contracts'),
+		size: 'extra-large',
+		fields: [
+			{
+				fieldtype: 'HTML',
+				fieldname: 'intro',
+				options: `<div class="text-muted small lc-opening-intro">${__('Loading...')}</div>`,
+			},
+			{
+				fieldtype: 'Select',
+				fieldname: 'show',
+				label: __('Show'),
+				options: [
+					{ value: 'All', label: __('All') },
+					{ value: 'Ready', label: __('Ready') },
+					{ value: 'Check', label: __('Check') },
+					{ value: 'Error', label: __('Error') },
+					{ value: 'Skip', label: __('Skip') },
+					{ value: 'Ends Soon', label: __('Ends within 30 days') },
+				],
+				default: 'All',
+				onchange: () => render_opening(dialog, state),
+			},
+			{ fieldtype: 'Column Break' },
+			{
+				fieldtype: 'Data',
+				fieldname: 'search',
+				label: __('Search'),
+				placeholder: __('Employee code or name'),
+				onchange: () => render_opening(dialog, state),
+			},
+			{ fieldtype: 'Section Break' },
+			{ fieldtype: 'HTML', fieldname: 'table', options: '<div class="lc-opening-table"></div>' },
+		],
+		primary_action_label: __('Create'),
+		primary_action: () => run_opening_contracts(dialog, state, list_view),
+		secondary_action_label: __('Download Excel'),
+		secondary_action: () => window.open(`/api/method/${LC_OPENING}.download_opening_preview`),
+	});
+	dialog.list_view = list_view;
+	dialog.show();
+	dialog.$wrapper.on('change', '.lc-opening-check', function () {
+		const employee = $(this).attr('data-employee');
+		this.checked ? state.ticked.add(employee) : state.ticked.delete(employee);
+		update_opening_action(dialog, state);
+	});
+	dialog.$wrapper.on('change', '.lc-opening-all', function () {
+		const checked = this.checked;
+		dialog.$wrapper.find('.lc-opening-check').each(function () {
+			this.checked = checked;
+			const employee = $(this).attr('data-employee');
+			checked ? state.ticked.add(employee) : state.ticked.delete(employee);
+		});
+		update_opening_action(dialog, state);
+	});
+	load_opening(dialog, state);
+}
+
+function load_opening(dialog, state) {
+	frappe.call({ method: `${LC_OPENING}.get_opening_preview` }).then((r) => {
+		const data = r.message || {};
+		state.rows = data.rows || [];
+		state.start = data.tracking_start_date;
+		state.ticked = new Set(state.rows.filter((row) => row.status === 'Ready').map((row) => row.employee));
+		const count = (status) => state.rows.filter((row) => row.status === status).length;
+		const soon = state.rows.filter((row) => row.ends_soon).length;
+		dialog.fields_dict.intro.$wrapper.html(`
+			<div class="small" style="margin-bottom: 6px;">
+				${__('Employees at work who joined before {0} and have no contract yet. Each gets the contract in force today, counted from the Date of Joining (probation, then 1 year, 3 years, indefinite), Signed on its start date and bound to the salary assignment in force on {0}.', [frappe.datetime.str_to_user(state.start)])}
+				${__('Rows that differ from the Employment Type are not ticked: check them, tick them, or create those contracts on the form with "Opening Contract" ticked.')}
+			</div>
+			<div>
+				<span class="indicator-pill green">${__('Ready')}: ${count('Ready')}</span>
+				<span class="indicator-pill orange">${__('Check')}: ${count('Check')}</span>
+				<span class="indicator-pill red">${__('Error')}: ${count('Error')}</span>
+				<span class="indicator-pill gray">${__('Skip')}: ${count('Skip')}</span>
+				<span class="indicator-pill blue">${__('Ends within 30 days')}: ${soon}</span>
+			</div>`);
+		render_opening(dialog, state);
+	});
+}
+
+function render_opening(dialog, state) {
+	const show = dialog.get_value('show') || 'All';
+	const search = (dialog.get_value('search') || '').trim().toLowerCase();
+	const rows = state.rows.filter((row) => {
+		if (show === 'Ends Soon' ? !row.ends_soon : show !== 'All' && row.status !== show) {
+			return false;
+		}
+		return !search || `${row.employee} ${row.employee_name || ''}`.toLowerCase().includes(search);
+	});
+	const esc = frappe.utils.escape_html;
+	const date = (value) => (value ? frappe.datetime.str_to_user(value) : '');
+	const body = rows
+		.slice(0, 2000)
+		.map((row) => {
+			const can = row.status === 'Ready' || row.status === 'Check';
+			const box = can
+				? `<input type="checkbox" class="lc-opening-check" data-employee="${esc(row.employee)}" ${state.ticked.has(row.employee) ? 'checked' : ''}>`
+				: '';
+			return `<tr>
+				<td>${box}</td>
+				<td>${esc(row.employee)}</td>
+				<td>${esc(row.employee_name || '')}</td>
+				<td>${date(row.date_of_joining)}</td>
+				<td>${row.contract_type ? esc(__(row.contract_type)) : ''}</td>
+				<td>${date(row.start_date)}</td>
+				<td>${row.end_date ? date(row.end_date) : row.contract_type ? __('Indefinite') : ''}</td>
+				<td>${esc(row.salary_structure_assignment || '')}</td>
+				<td><span class="indicator-pill ${OPENING_STATUS_COLOR[row.status] || 'gray'}">${esc(__(row.status))}</span></td>
+				<td class="small">${esc(row.note || '')}</td>
+			</tr>`;
+		})
+		.join('');
+	dialog.fields_dict.table.$wrapper.html(
+		rows.length
+			? `<div style="max-height: 420px; overflow-y: auto;">
+				<table class="table table-bordered table-sm" style="font-size: 12px;">
+					<thead><tr>
+						<th><input type="checkbox" class="lc-opening-all" title="${__('Tick / untick the rows shown')}"></th>
+						<th>${__('Employee')}</th><th>${__('Name')}</th><th>${__('Date of Joining')}</th>
+						<th>${__('Contract Type')}</th><th>${__('Start Date')}</th><th>${__('End Date')}</th>
+						<th>${__('Salary Assignment')}</th><th>${__('Status')}</th><th>${__('Note')}</th>
+					</tr></thead>
+					<tbody>${body}</tbody>
+				</table>
+			</div>`
+			: `<div class="text-muted">${__('No employees to show.')}</div>`
+	);
+	update_opening_action(dialog, state);
+}
+
+function update_opening_action(dialog, state) {
+	dialog.set_primary_action(__('Create {0} Opening Contracts', [state.ticked.size]), () =>
+		run_opening_contracts(dialog, state, dialog.list_view)
+	);
+	state.ticked.size ? dialog.enable_primary_action() : dialog.disable_primary_action();
+}
+
+function run_opening_contracts(dialog, state, list_view) {
+	const employees = Array.from(state.ticked);
+	if (!employees.length) {
+		frappe.msgprint(__('Tick at least one employee.'));
+		return;
+	}
+	frappe.confirm(
+		__('Create {0} opening contracts (Signed, in force today)?', [employees.length]),
+		() => {
+			frappe.realtime.off('labor_contract_opening_complete');
+			frappe.realtime.on('labor_contract_opening_complete', (result) => {
+				frappe.realtime.off('labor_contract_opening_complete');
+				show_opening_result(result, dialog, state, list_view);
+			});
+			frappe
+				.call({
+					method: `${LC_OPENING}.create_opening_contracts`,
+					args: { employees: JSON.stringify(employees) },
+					freeze: true,
+					freeze_message: __('Creating opening contracts...'),
+				})
+				.then((r) => {
+					const result = r.message || {};
+					if (result.queued) {
+						frappe.show_alert({ message: __('Creating {0} opening contracts in the background...', [result.total]), indicator: 'blue' }, 10);
+						return;
+					}
+					frappe.realtime.off('labor_contract_opening_complete');
+					show_opening_result(result, dialog, state, list_view);
+				});
+		}
+	);
+}
+
+function show_opening_result(result, dialog, state, list_view) {
+	const failed = result.failed || [];
+	const rows = failed
+		.map((f) => `<tr><td>${frappe.utils.escape_html(f.employee)}</td><td>${message_with_links(f.message)}</td></tr>`)
+		.join('');
+	frappe.msgprint({
+		title: __('Opening Contracts'),
+		indicator: failed.length ? 'orange' : 'green',
+		message: `<div>${__('Created')}: <strong>${result.created || 0}</strong> · ${__('Failed')}: <strong>${failed.length}</strong></div>
+			${result.log ? `<div class="text-muted small">${__('Log of the created contracts (to undo): {0}', [frappe.utils.escape_html(result.log)])}</div>` : ''}
+			${rows ? `<table class="table table-bordered table-sm" style="margin-top: 8px; font-size: 12px;"><tbody>${rows}</tbody></table>` : ''}`,
+	});
+	list_view && list_view.refresh();
+	load_opening(dialog, state);
+}
+
+// Server messages are plain text: escape them, then turn Salary Structure Assignment
+// names (HR-SSA-…) into links that open in a new tab, so the dialog stays open.
+function message_with_links(text) {
+	return frappe.utils.escape_html(text || '').replace(/\bHR-SSA-[A-Za-z0-9-]*[A-Za-z0-9]/g, (name) =>
+		`<a href="/app/salary-structure-assignment/${encodeURIComponent(name)}" target="_blank" rel="noopener">${name}</a>`
+	);
+}
+
+// ---------------------------------------------------------------------------
+// Review Expiring Contracts — renewal workflow (default range: the current week)
 // ---------------------------------------------------------------------------
 
 function show_review_expiring_contracts(list_view) {
@@ -64,7 +278,7 @@ function show_review_expiring_contracts(list_view) {
 				fieldname: 'from_date',
 				label: __('From Date'),
 				reqd: 1,
-				default: frappe.datetime.month_start(),
+				default: frappe.datetime.week_start(),
 				include_default: 1,
 				onchange: function () {
 					refresh_expiring(dialog);
@@ -78,7 +292,7 @@ function show_review_expiring_contracts(list_view) {
 				fieldname: 'to_date',
 				label: __('To Date'),
 				reqd: 1,
-				default: frappe.datetime.month_end(),
+				default: frappe.datetime.week_end(),
 				include_default: 1,
 				onchange: function () {
 					refresh_expiring(dialog);
@@ -145,7 +359,7 @@ function render_expiring($target, rows, dialog) {
 		.map((row) => {
 			const action = row.can_draft
 				? `<span style="color: var(--green-600, green);">${__('Will create')}: ${frappe.utils.escape_html(row.next_contract_type)}</span>`
-				: `<span class="text-muted">${frappe.utils.escape_html(row.reason || '')}</span>`;
+				: `<span class="text-muted">${message_with_links(row.reason)}</span>`;
 			return `<tr class="${row.can_draft ? '' : 'text-muted'}">
 				<td>${frappe.utils.escape_html(row.employee)}</td>
 				<td>${frappe.utils.escape_html(row.employee_name || '')}</td>
@@ -399,7 +613,7 @@ function run_mark_as_signed(names, signed_on, dialog, list_view) {
 				dialog.hide();
 			}
 			const skipped_rows = (r.message.errors || [])
-				.map((e) => `<tr><td>${frappe.utils.escape_html(e.contract)}</td><td>${frappe.utils.escape_html(e.error)}</td></tr>`)
+				.map((e) => `<tr><td>${frappe.utils.escape_html(e.contract)}</td><td>${message_with_links(e.error)}</td></tr>`)
 				.join('');
 			frappe.msgprint({
 				title: __('Done'),

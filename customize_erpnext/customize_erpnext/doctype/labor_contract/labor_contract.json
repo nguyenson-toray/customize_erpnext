@@ -24,6 +24,7 @@
   "column_break_status",
   "status",
   "signed_on",
+  "is_opening",
   "next_contract_type",
   "next_sign_date",
   "section_break_appendix",
@@ -153,6 +154,15 @@
    "fieldname": "signed_on",
    "fieldtype": "Date",
    "label": "Signed On"
+  },
+  {
+   "default": "0",
+   "depends_on": "eval:doc.document_type == 'Contract'",
+   "description": "The contract in force when salaries started being tracked (counted from the Date of Joining), signed on paper before the system. Its salary is the opening salary assignment (Labor Contract Settings > Tracking Start Date).",
+   "fieldname": "is_opening",
+   "fieldtype": "Check",
+   "label": "Opening Contract",
+   "set_only_once": 1
   },
   {
    "depends_on": "eval:doc.document_type == 'Contract'",
@@ -298,7 +308,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-02 14:37:54.687238",
+ "modified": "2026-12-12 13:28:58.250337",
  "modified_by": "Administrator",
  "module": "Customize Erpnext",
  "name": "Labor Contract",

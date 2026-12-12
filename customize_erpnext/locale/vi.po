@@ -92501,3 +92501,263 @@ msgstr "Đã xoá {0} khung giờ phía sau"
 #. source: tiqn
 msgid "Deleted {0} row(s): add them again, then save"
 msgstr "Đã xoá {0} dòng: hãy thêm lại rồi lưu"
+
+#. source: tiqn
+msgid "An Excel file in the layout of the HR salary file. To change a salary, edit the amounts AND the effective date, then import the file back: unchanged rows are skipped."
+msgstr "File Excel theo mẫu file lương của HR. Muốn đổi lương: sửa số tiền VÀ ngày hiệu lực, rồi nhập lại file: dòng không đổi sẽ được bỏ qua."
+
+#. source: tiqn
+msgid "An appendix cannot be an opening contract."
+msgstr "Phụ lục không thể là hợp đồng đầu kỳ."
+
+#. source: tiqn
+msgid "An opening contract is the one in force on {0}: this one runs from {1} to {2}."
+msgstr "Hợp đồng đầu kỳ phải là hợp đồng đang hiệu lực ngày {0}: hợp đồng này từ {1} đến {2}."
+
+#. source: tiqn
+msgid "An opening contract was signed on paper: its status stays Signed."
+msgstr "Hợp đồng đầu kỳ đã ký trên giấy: trạng thái luôn là Đã ký."
+
+#. source: tiqn
+msgid "Cannot derive the contract in force on {0}."
+msgstr "Không xác định được hợp đồng đang hiệu lực ngày {0}."
+
+#. source: tiqn
+msgid "Contracts ending within {0} days ({1} – {2})"
+msgstr "Hợp đồng hết hạn trong {0} ngày tới ({1} – {2})"
+
+#. source: tiqn
+msgid "Create Opening Contracts"
+msgstr "Tạo hợp đồng đầu kỳ"
+
+#. source: tiqn
+msgid "Create {0} Opening Contracts"
+msgstr "Tạo {0} hợp đồng đầu kỳ"
+
+#. source: tiqn
+msgid "Create {0} opening contracts (Signed, in force today)?"
+msgstr "Tạo {0} hợp đồng đầu kỳ (Đã ký, đang hiệu lực hôm nay)?"
+
+#. source: tiqn
+msgid "Creating opening contracts..."
+msgstr "Đang tạo hợp đồng đầu kỳ..."
+
+#. source: tiqn
+msgid "Creating {0} opening contracts in the background..."
+msgstr "Đang tạo {0} hợp đồng đầu kỳ ở chế độ nền..."
+
+#. source: tiqn
+msgid "Current salary (to edit and import back)"
+msgstr "Lương hiện tại (để sửa rồi nhập lại)"
+
+#. source: tiqn
+msgid "Effective date is required: fill in the date this salary applies from."
+msgstr "Thiếu ngày hiệu lực: điền ngày bắt đầu áp dụng mức lương này."
+
+#. source: tiqn
+msgid "Email addresses separated by commas."
+msgstr "Các địa chỉ email cách nhau bằng dấu phẩy."
+
+#. source: tiqn
+msgid "Employee code or name"
+msgstr "Mã hoặc tên nhân viên"
+
+#. source: tiqn
+msgid "Employee {0} already has a contract: an opening contract can only be the first one."
+msgstr "Nhân viên {0} đã có hợp đồng: hợp đồng đầu kỳ chỉ có thể là hợp đồng đầu tiên."
+
+#. source: tiqn
+msgid "Employee {0} has no Date of Joining."
+msgstr "Nhân viên {0} chưa có Ngày vào làm."
+
+#. source: tiqn
+msgid "Employees at work who joined before {0} and have no contract yet. Each gets the contract in force today, counted from the Date of Joining (probation, then 1 year, 3 years, indefinite), Signed on its start date and bound to the salary assignment in force on {0}."
+msgstr "Nhân viên đang làm, vào làm trước {0} và chưa có hợp đồng. Mỗi người nhận hợp đồng đang hiệu lực hôm nay, tính từ Ngày vào làm (thử việc, rồi 1 năm, 3 năm, vô thời hạn), Đã ký vào ngày bắt đầu và gắn với phiếu lương hợp đồng (SSA) đang hiệu lực ngày {0}."
+
+#. source: tiqn
+msgid "Empty: every level."
+msgstr "Để trống: mọi bậc."
+
+#. source: tiqn
+msgid "Ends on {0}: renew it right away."
+msgstr "Hết hạn ngày {0}: cần gia hạn ngay."
+
+#. source: tiqn
+msgid "Ends within 30 days"
+msgstr "Hết hạn trong 30 ngày"
+
+#. source: tiqn
+msgid "Every Monday at 08:00: contracts ending within the next Remind Days Before Expiry days and documents created but not signed yet."
+msgstr "08:00 thứ Hai hằng tuần: hợp đồng hết hạn trong Số ngày nhắc trước khi hết hạn tới và các văn bản đã tạo nhưng chưa ký."
+
+#. source: tiqn
+msgid "Every salary assignment (history, to look at only)"
+msgstr "Toàn bộ phiếu lương (lịch sử, chỉ để xem)"
+
+#. source: tiqn
+msgid "Filled from the previous contract {0}"
+msgstr "Đã điền theo hợp đồng trước {0}"
+
+#. source: tiqn
+msgid "First day of the payroll period (26th) from which the system tracks salaries and contracts."
+msgstr "Ngày đầu kỳ lương (ngày 26) từ đó hệ thống theo dõi lương và hợp đồng."
+
+#. source: tiqn
+msgid "Indefinite"
+msgstr "Vô thời hạn"
+
+#. source: tiqn
+msgid "Joined From cannot be after Joined To."
+msgstr "Vào làm từ không được sau Vào làm đến."
+
+#. source: tiqn
+msgid "Labor Contracts: {0} ending within {1} days, {2} not signed"
+msgstr "Hợp đồng lao động: {0} hết hạn trong {1} ngày, {2} chưa ký"
+
+#. source: tiqn
+msgid "Log of the created contracts (to undo): {0}"
+msgstr "Nhật ký các hợp đồng đã tạo (để hoàn tác): {0}"
+
+#. source: tiqn
+msgid "No employees to show."
+msgstr "Không có nhân viên nào."
+
+#. source: tiqn
+msgid "No salary assignment: import the salary first (Contract Salary Tool)."
+msgstr "Chưa có phiếu lương hợp đồng (SSA): nhập lương trước (Công cụ lương hợp đồng)."
+
+#. source: tiqn
+msgid "Not listed any more: has a contract, left, or joined on/after the Tracking Start Date."
+msgstr "Không còn trong danh sách: đã có hợp đồng, đã nghỉ, hoặc vào làm từ Ngày bắt đầu theo dõi trở đi."
+
+#. source: tiqn
+msgid "Only an HR Manager can create an opening contract."
+msgstr "Chỉ HR Manager mới được tạo hợp đồng đầu kỳ."
+
+#. source: tiqn
+msgid "Only an HR Manager can create opening contracts."
+msgstr "Chỉ HR Manager mới được tạo hợp đồng đầu kỳ."
+
+#. source: tiqn
+msgid "Opening Contract"
+msgstr "Hợp đồng đầu kỳ"
+
+#. source: tiqn
+msgid "Opening Contract Type"
+msgstr "Loại hợp đồng đầu kỳ"
+
+#. source: tiqn
+msgid "Opening Contracts"
+msgstr "Hợp đồng đầu kỳ"
+
+#. source: tiqn
+msgid "Opening contract {0} is bound to this assignment: From Date must be on or before {1}."
+msgstr "Hợp đồng đầu kỳ {0} đang gắn với phiếu lương này: Từ ngày phải từ {1} trở về trước."
+
+#. source: tiqn
+msgid "Opening contract {0} is bound to this assignment: the employee cannot change."
+msgstr "Hợp đồng đầu kỳ {0} đang gắn với phiếu lương này: không được đổi nhân viên."
+
+#. source: tiqn
+msgid "Opening contract: signed on paper before salaries were tracked in the system. The salary shown is the opening salary assignment (Labor Contract Settings > Tracking Start Date)."
+msgstr "Hợp đồng đầu kỳ: đã ký trên giấy trước khi hệ thống theo dõi lương. Lương hiển thị là phiếu lương đầu kỳ (Cài đặt hợp đồng lao động > Ngày bắt đầu theo dõi)."
+
+#. source: tiqn
+msgid "Opening contract: the contract in force today, counted from the Date of Joining"
+msgstr "Hợp đồng đầu kỳ: hợp đồng đang hiệu lực hôm nay, tính từ Ngày vào làm"
+
+#. source: tiqn
+msgid "Probation contract from the Date of Joining"
+msgstr "Hợp đồng thử việc từ Ngày vào làm"
+
+#. source: tiqn
+msgid "Remind Days Before Expiry"
+msgstr "Số ngày nhắc trước khi hết hạn"
+
+#. source: tiqn
+msgid "Remind Days Before Expiry must be at least 1."
+msgstr "Số ngày nhắc trước khi hết hạn phải từ 1 trở lên."
+
+#. source: tiqn
+msgid "Rows that differ from the Employment Type are not ticked: check them, tick them, or create those contracts on the form with \"Opening Contract\" ticked."
+msgstr "Các dòng khác Hình thức làm việc không được tick sẵn: kiểm tra rồi tick, hoặc tạo các hợp đồng đó trên form với ô \"Hợp đồng đầu kỳ\" được tick."
+
+#. source: tiqn
+msgid "Salaries and contracts are tracked from this date on: each employee already working gets one opening salary assignment and one opening contract (the contract in force on this date). No history before it."
+msgstr "Lương và hợp đồng được theo dõi từ ngày này: mỗi nhân viên đang làm có một phiếu lương đầu kỳ và một hợp đồng đầu kỳ (hợp đồng đang hiệu lực vào ngày này). Không có lịch sử trước đó."
+
+#. source: tiqn
+msgid "Salary Assignment"
+msgstr "Phiếu lương hợp đồng"
+
+#. source: tiqn
+msgid "Salary From"
+msgstr "Lương từ ngày"
+
+#. source: tiqn
+msgid "Salary Structure Assignment {0} starts on {1}, after the Tracking Start Date ({2})."
+msgstr "Phân bổ cấu trúc lương {0} bắt đầu ngày {1}, sau Ngày bắt đầu theo dõi ({2})."
+
+#. source: tiqn
+msgid "Salary assignment {0} starts on {1}, after {2}."
+msgstr "Phiếu lương {0} bắt đầu ngày {1}, sau ngày {2}."
+
+#. source: tiqn
+msgid "Set the Tracking Start Date in Labor Contract Settings first."
+msgstr "Hãy đặt Ngày bắt đầu theo dõi trong Cài đặt hợp đồng lao động trước."
+
+#. source: tiqn
+msgid "The Monday email lists contracts ending within this many days from that day."
+msgstr "Email thứ Hai liệt kê các hợp đồng hết hạn trong số ngày này, tính từ ngày gửi."
+
+#. source: tiqn
+msgid "The contract in force when salaries started being tracked (counted from the Date of Joining), signed on paper before the system. Its salary is the opening salary assignment (Labor Contract Settings > Tracking Start Date)."
+msgstr "Hợp đồng đang hiệu lực khi bắt đầu theo dõi lương (tính từ Ngày vào làm), đã ký trên giấy trước khi có hệ thống. Lương của hợp đồng là phiếu lương đầu kỳ (Cài đặt hợp đồng lao động > Ngày bắt đầu theo dõi)."
+
+#. source: tiqn
+msgid "The employee has no Employment Type."
+msgstr "Nhân viên chưa có Hình thức làm việc."
+
+#. source: tiqn
+msgid "The employee's Employment Type is {0}."
+msgstr "Hình thức làm việc của nhân viên là {0}."
+
+#. source: tiqn
+msgid "Tick / untick the rows shown"
+msgstr "Tick / bỏ tick các dòng đang hiện"
+
+#. source: tiqn
+msgid "Tick at least one employee."
+msgstr "Hãy tick ít nhất một nhân viên."
+
+#. source: tiqn
+msgid "Tracking Start Date"
+msgstr "Ngày bắt đầu theo dõi"
+
+#. source: tiqn
+msgid "Unchanged draft {0}: not submitted yet."
+msgstr "Bản nháp {0} không đổi: chưa Submit."
+
+#. source: tiqn
+msgid "indefinite"
+msgstr "vô thời hạn"
+
+#. source: tiqn
+msgid "{0} has no next contract type."
+msgstr "{0} không có loại hợp đồng kế tiếp."
+
+#. source: tiqn
+msgid "{0} is an indefinite-term contract: there is no next contract."
+msgstr "{0} là hợp đồng vô thời hạn: không có hợp đồng kế tiếp."
+
+#. source: tiqn
+msgid "{0} is still a draft (from {1}): set its From Date to {2} or earlier and submit it."
+msgstr "{0} vẫn là bản nháp (từ {1}): đổi Từ ngày thành {2} hoặc sớm hơn rồi Submit."
+
+#. source: tiqn
+msgid "{0} is still a draft: submit it."
+msgstr "{0} vẫn là bản nháp: hãy Submit."
+
+#. source: tiqn
+msgid "{0} joined before {1} and has no contract yet: tick \"Opening Contract\" (or use Labor Contract List > Create Opening Contracts)."
+msgstr "{0} vào làm trước {1} và chưa có hợp đồng: tick \"Hợp đồng đầu kỳ\" (hoặc dùng Danh sách hợp đồng lao động > Tạo hợp đồng đầu kỳ)."

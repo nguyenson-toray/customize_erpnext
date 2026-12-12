@@ -4,7 +4,8 @@
 """Labor Contract Settings — the Monday email (user request 22/10/2026).
 
 Every Monday 08:00 (hooks.py scheduler_events cron "0 8 * * 1"): contracts whose End Date
-falls in this week, and every contract / appendix created but not signed yet. Default
+falls within the next `expiry_reminder_days` days (default 7, user request 12/12/2026), and
+every contract / appendix created but not signed yet. Default
 recipient son.nt@tiqn.com.vn; HR Manager changes the list here.
 """
 
@@ -12,10 +13,10 @@ import frappe
 from frappe import _
 from frappe.model.document import Document
 from frappe.utils import (
+	add_days,
+	cint,
 	date_diff,
 	escape_html,
-	get_first_day_of_week,
-	get_last_day_of_week,
 	get_url_to_form,
 	getdate,
 	split_emails,
@@ -37,6 +38,8 @@ class LaborContractSettings(Document):
 	def validate(self):
 		for email in split_emails(self.weekly_email_recipients or ""):
 			validate_email_address(email, throw=True)
+		if self.weekly_email_enabled and cint(self.expiry_reminder_days) < 1:
+			frappe.throw(_("Remind Days Before Expiry must be at least 1."))
 
 
 def _recipients(settings):
@@ -65,22 +68,23 @@ def send_weekly_email_now():
 
 def _send(recipients):
 	today = getdate(business_today())
-	week_start, week_end = get_first_day_of_week(today), get_last_day_of_week(today)
-	expiring = _expiring(week_start, week_end)
+	days = cint(frappe.db.get_single_value("Labor Contract Settings", "expiry_reminder_days")) or 7
+	until = add_days(today, days)
+	expiring = _expiring(today, until)
 	unsigned = _unsigned()
 
 	frappe.sendmail(
 		recipients=recipients,
-		subject=_("Labor Contracts {0}–{1}: {2} expiring, {3} not signed").format(
-			_dmy(week_start), _dmy(week_end), len(expiring), len(unsigned)
+		subject=_("Labor Contracts: {0} ending within {1} days, {2} not signed").format(
+			len(expiring), days, len(unsigned)
 		),
-		message=_build_html(today, week_start, week_end, expiring, unsigned),
+		message=_build_html(today, until, days, expiring, unsigned),
 		now=False,
 	)
 
 
-def _expiring(week_start, week_end):
-	"""Contracts ending this week, for employees still working after it ends (someone
+def _expiring(date_from, date_to):
+	"""Contracts ending between the two dates, for employees still working after it ends (someone
 	leaving at the end of their contract needs no next one)."""
 	return frappe.db.sql(
 		"""
@@ -93,13 +97,13 @@ def _expiring(week_start, week_end):
 		FROM `tabLabor Contract` lc
 		INNER JOIN `tabEmployee` emp ON emp.name = lc.employee
 		WHERE lc.document_type = 'Contract'
-		  AND lc.end_date BETWEEN %(week_start)s AND %(week_end)s
+		  AND lc.end_date BETWEEN %(date_from)s AND %(date_to)s
 		  AND emp.status != 'Left'
 		  -- relieving_date = first day off
 		  AND (emp.relieving_date IS NULL OR emp.relieving_date > DATE_ADD(lc.end_date, INTERVAL 1 DAY))
 		ORDER BY lc.end_date, lc.employee
 		""",
-		{"week_start": week_start, "week_end": week_end},
+		{"date_from": date_from, "date_to": date_to},
 		as_dict=True,
 	)
 
@@ -163,7 +167,7 @@ def _table(headers, rows, total):
 	)
 
 
-def _build_html(today, week_start, week_end, expiring, unsigned):
+def _build_html(today, until, days, expiring, unsigned):
 	expiring_rows = []
 	for r in expiring:
 		if r.next_document:
@@ -189,13 +193,17 @@ def _build_html(today, week_start, week_end, expiring, unsigned):
 			_dmy(start), escape_html(_(r.status)), str(days_overdue) if days_overdue else "",
 		], (days_overdue or 0) > OVERDUE_LEGAL_DAYS))
 
+	red_note = (
+		f'<p style="color:#6b7280;margin:0 0 8px;">{_("Red rows: more than {0} days past the start date (Labor Code 2019, Article 20.2).").format(OVERDUE_LEGAL_DAYS)}</p>'
+		if unsigned_rows else ""
+	)
 	return f"""
 	<div style="font-family:Arial,sans-serif;font-size:14px;">
-		<h3 style="margin:0 0 8px;">{_("Contracts expiring this week ({0} – {1})").format(_dmy(week_start), _dmy(week_end))}: {len(expiring)}</h3>
+		<h3 style="margin:0 0 8px;">{_("Contracts ending within {0} days ({1} – {2})").format(days, _dmy(today), _dmy(until))}: {len(expiring)}</h3>
 		{_table([_("Document No"), _("Employee"), _("Employee Name"), _("Designation"), _("Contract Type"),
 			_("End Date"), _("Status"), _("Next Contract")], expiring_rows, len(expiring))}
 		<h3 style="margin:20px 0 8px;">{_("Created but not signed yet")}: {len(unsigned)}</h3>
-		<p style="color:#6b7280;margin:0 0 8px;">{_("Red rows: more than {0} days past the start date (Labor Code 2019, Article 20.2).").format(OVERDUE_LEGAL_DAYS)}</p>
+		{red_note}
 		{_table([_("Document No"), _("Employee"), _("Employee Name"), _("Type"), _("Start / Effective Date"),
 			_("Status"), _("Days Overdue")], unsigned_rows, len(unsigned))}
 	</div>

@@ -40,6 +40,7 @@ from customize_erpnext.customize_erpnext.doctype.labor_contract.labor_contract i
 	PROBATION_60,
 	business_today,
 	contract_in_force,
+	tracking_start_date,
 )
 from customize_erpnext.overrides.salary_structure_assignment.salary_structure_assignment import (
 	SI_BASE_FIELDS,
@@ -128,6 +129,7 @@ def validate_contract_salary(doc, method=None):
 			frappe.throw(_("{0} cannot be negative.").format(_(label)))
 	doc.custom_contract_gross = contract_gross(doc)
 	validate_contract_info(doc)
+	validate_opening_binding(doc)
 
 
 def validate_contract_info(doc, method=None):
@@ -534,7 +536,33 @@ def plan_rows(rows, as_of):
 	"""One result per row: action Create / Skip / Error + messages. Writes nothing."""
 	as_of = getdate(as_of or business_today())
 	seen = set()
-	return [_plan_row(raw, as_of, seen) for raw in rows]
+	planned = [_plan_row(raw, as_of, seen) for raw in rows]
+	# A draft is edited and submitted on its own form (opening drafts, 12/12/2026):
+	# creating another assignment next to it would leave two.
+	# A file downloaded while the salaries are drafts holds the drafts' amounts: an unchanged
+	# row is skipped, not an error.
+	drafts = {
+		d.employee: d
+		for d in frappe.get_all(
+			SSA,
+			filters={"employee": ("in", [r.employee for r in planned] or [""]), "docstatus": 0},
+			fields=["employee", "name", "from_date", "custom_si_base", *CONTRACT_FIELDS],
+			order_by="from_date asc",
+		)
+	}
+	for r in planned:
+		draft = drafts.get(r.employee) if r.action == CREATE else None
+		if not draft:
+			continue
+		if _same_salary(draft, r) and (not r.from_date or getdate(r.from_date) == getdate(draft.from_date)):
+			r.action = SKIP
+			r.messages.append(_("Unchanged draft {0}: not submitted yet.").format(draft.name))
+		else:
+			r.action = ERROR
+			r.messages.append(
+				_("Draft {0} already exists for this employee: submit or delete it first.").format(draft.name)
+			)
+	return planned
 
 
 def _plan_row(raw, as_of, seen):
@@ -581,9 +609,8 @@ def _plan_row(raw, as_of, seen):
 		r.from_date = _parse_date(raw.get("from_date"))
 	except ValueError:
 		return fail(_("Effective date \"{0}\" is not a date (dd/mm/yyyy).").format(raw.get("from_date")))
-	if not r.from_date and not has_assignment:
-		r.from_date, _document = salary_document_at(r.employee, as_of)
-		r.from_date = r.from_date or getdate(emp.date_of_joining)
+	# No guessing (user 12/12/2026): HR fills the effective date - a first assignment without
+	# one is an error below (was: the contract in force, else the joining date).
 
 	# Level: empty cells of the scale's components come from the scale in force on the
 	# effective date (the file's date when the row has none yet)
@@ -642,7 +669,9 @@ def _plan_row(raw, as_of, seen):
 
 	if not r.from_date:
 		# The employee already has a salary: re-importing a whole file, unchanged rows need
-		# no date; a change does.
+		# no date; a change does. A first salary always needs one.
+		if not has_assignment:
+			return fail(_("Effective date is required: fill in the date this salary applies from."))
 		current = assignment_at(r.employee, as_of)
 		if current and _same_salary(current, r):
 			return _skip_unchanged(r, current)
@@ -1047,6 +1076,27 @@ def build_workbook(as_of, filters=None):
 		as_dict=True,
 	):
 		assignments.setdefault(a.employee, []).append(a)
+	# Opening salary assignments are still drafts (12/12/2026): an employee without any
+	# submitted one shows the draft instead, so the file is not empty.
+	without = [e.name for e in employees if e.name not in assignments]
+	for a in frappe.db.sql(
+		f"""
+		SELECT s.name, s.employee, s.from_date, s.custom_si_base, s.custom_si_base_override,
+		       s.custom_salary_level,
+		       {", ".join("s." + f for f in CONTRACT_FIELDS)}
+		FROM `tabSalary Structure Assignment` s
+		WHERE s.docstatus = 0 AND s.employee IN %(employees)s
+		  AND (%(as_of)s IS NULL OR s.from_date <= %(as_of)s)
+		ORDER BY s.employee, s.from_date
+		""",
+		{"as_of": as_of, "employees": without or [""]},
+		as_dict=True,
+	) if without else []:
+		rows_of = assignments.setdefault(a.employee, [])
+		if as_of:
+			rows_of[:] = [a]  # in force on as_of: the latest draft
+		else:
+			rows_of.append(a)
 	salary_filter = filters.get("salary") or ""
 	if salary_filter == WITH_SALARY:
 		employees = [e for e in employees if e.name in assignments]
@@ -1211,9 +1261,17 @@ def check_binding(doc, ssa):
 		frappe.throw(_("Salary Structure Assignment {0} belongs to employee {1}, not {2}.").format(ssa, a.employee, doc.employee))
 	if a.docstatus == 2:
 		frappe.throw(_("Salary Structure Assignment {0} is cancelled: choose the submitted one.").format(ssa))
-	if doc.start_date and getdate(a.from_date) > getdate(doc.start_date):
+	# Opening contract: started before salaries were tracked - bound to the SSA in force on the
+	# Tracking Start Date instead of its own start date
+	opening = doc.get("is_opening") and doc.document_type == CONTRACT and tracking_start_date()
+	on_date = opening or doc.start_date
+	if on_date and getdate(a.from_date) > getdate(on_date):
 		frappe.throw(
-			_("Salary Structure Assignment {0} starts on {1}, after this document ({2}).").format(
+			_("Salary Structure Assignment {0} starts on {1}, after the Tracking Start Date ({2}).").format(
+				ssa, frappe.format(a.from_date, "Date"), frappe.format(on_date, "Date")
+			)
+			if opening
+			else _("Salary Structure Assignment {0} starts on {1}, after this document ({2}).").format(
 				ssa, frappe.format(a.from_date, "Date"), frappe.format(doc.start_date, "Date")
 			)
 		)
@@ -1223,12 +1281,12 @@ def check_binding(doc, ssa):
 				frappe.format(a.from_date, "Date")
 			)
 		)
-	if doc.start_date and a.docstatus == 1:
-		in_force = assignment_at(doc.employee, doc.start_date, ["name", "from_date"])
+	if on_date and a.docstatus == 1:
+		in_force = assignment_at(doc.employee, on_date, ["name", "from_date"])
 		if in_force and in_force.name != a.name:
 			_warn(
 				_("{0} is in force on {1} (newer than {2}).").format(
-					in_force.name, frappe.format(doc.start_date, "Date"), a.name
+					in_force.name, frappe.format(on_date, "Date"), a.name
 				)
 			)
 	return a
@@ -1243,7 +1301,10 @@ def apply_contract_snapshot(doc):
 	  the system) may get one once, never another."""
 	stored = None if doc.is_new() else doc.get_db_value("salary_structure_assignment")
 	signing = doc.status == "Signed" and not doc.is_new() and doc.has_value_changed("status")
-	if doc.status == "Signed" and not doc.is_new() and not signing and stored:
+	# Opening contract on a draft SSA (random data for now, HR fixes the salary - user 12/12/2026):
+	# follows the draft until it is submitted, then frozen like any signed document
+	opening_draft = bool(doc.get("is_opening") and stored and frappe.db.get_value(SSA, stored, "docstatus") == 0)
+	if doc.status == "Signed" and not doc.is_new() and not signing and stored and not opening_draft:
 		doc.salary_structure_assignment = stored  # frozen
 		return
 	ssa = doc.salary_structure_assignment
@@ -1255,7 +1316,7 @@ def apply_contract_snapshot(doc):
 		doc.flags.salary_snapshot = salary_snapshot(None)
 		return
 	a = check_binding(doc, ssa)
-	if (doc.is_new() or signing) and a.docstatus != 1:
+	if (doc.is_new() or signing) and a.docstatus != 1 and not (doc.get("is_opening") and a.docstatus == 0):
 		frappe.throw(_("Submit Salary Structure Assignment {0} first.").format(ssa))
 	snap = salary_snapshot(ssa)
 	doc.salary_gross = snap.gross
@@ -1364,6 +1425,38 @@ def on_assignment_cancel(doc, method=None):
 	rebind_unsigned(doc.employee)
 
 
+def opening_contracts_of(ssa):
+	return frappe.get_all(LABOR_CONTRACT, filters={"salary_structure_assignment": ssa, "is_opening": 1}, pluck="name")
+
+
+def validate_opening_binding(doc):
+	"""SSA validate: a draft bound to an opening contract must stay the employee's and be in force
+	on the Tracking Start Date."""
+	if doc.is_new() or doc.docstatus != 0:
+		return
+	contracts = frappe.get_all(
+		LABOR_CONTRACT, filters={"salary_structure_assignment": doc.name, "is_opening": 1}, fields=["name", "employee"]
+	)
+	if not contracts:
+		return
+	start = tracking_start_date()
+	if any(c.employee != doc.employee for c in contracts):
+		frappe.throw(_("Opening contract {0} is bound to this assignment: the employee cannot change.").format(contracts[0].name))
+	if start and doc.from_date and getdate(doc.from_date) > start:
+		frappe.throw(
+			_("Opening contract {0} is bound to this assignment: From Date must be on or before {1}.").format(
+				contracts[0].name, frappe.format(start, "Date")
+			)
+		)
+
+
+def on_assignment_update(doc, method=None):
+	"""SSA on_update (hooks.py): opening contracts bound to this draft follow its amounts."""
+	if doc.docstatus == 0:
+		for name in opening_contracts_of(doc.name):
+			write_snapshot(name, salary_snapshot(doc.name))
+
+
 def on_assignment_submit(doc, method=None):
 	"""SSA on_submit (hooks.py): an amended SSA takes over the unsigned documents of the one
 	it replaces; documents without an SSA get theirs; unsigned ones bound to it refresh;
@@ -1378,7 +1471,7 @@ def on_assignment_submit(doc, method=None):
 	bind_unbound_contracts(doc.employee)
 	for name in frappe.get_all(
 		LABOR_CONTRACT, filters={"salary_structure_assignment": doc.name, "status": ("!=", "Signed")}, pluck="name"
-	):
+	) + opening_contracts_of(doc.name):  # opening contract: last snapshot, frozen from now on
 		write_snapshot(name, salary_snapshot(doc.name))
 	rebind_unsigned(doc.employee)
 
@@ -1761,22 +1854,7 @@ def _bulk_plan(rows, common):
 		for field in CONTRACT_FIELDS:
 			raw[field] = row.get(field)
 		raw_rows.append(raw)
-	planned = plan_rows(raw_rows, business_today())
-	drafts = dict(
-		frappe.get_all(
-			SSA,
-			filters={"employee": ("in", [r.employee for r in planned]), "docstatus": 0},
-			fields=["employee", "name"],
-			as_list=True,
-		)
-	)
-	for r in planned:
-		if r.action == CREATE and r.employee in drafts:
-			r.action = ERROR
-			r.messages.append(
-				_("Draft {0} already exists for this employee: submit or delete it first.").format(drafts[r.employee])
-			)
-	return planned
+	return plan_rows(raw_rows, business_today())
 
 
 def _bulk_out(r):

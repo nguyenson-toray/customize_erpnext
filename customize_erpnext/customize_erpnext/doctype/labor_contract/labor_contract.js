@@ -7,11 +7,21 @@ const CONTRACT_SALARY_METHOD = 'customize_erpnext.overrides.payroll.contract_sal
 frappe.ui.form.on('Labor Contract', {
 	refresh(frm) {
 		set_start_date_label(frm);
+		if (frm.doc.is_opening) {
+			frm.set_intro(
+				__('Opening contract: signed on paper before salaries were tracked in the system. The salary shown is the opening salary assignment (Labor Contract Settings > Tracking Start Date).'),
+				'blue'
+			);
+		}
 		setup_scan_upload(frm);
 		if (frm.doc.scan) {
 			frm.add_custom_button(__('Download Signed Scan'), () => download_scan(frm));
 		}
 		show_contract_salary(frm);
+		// Opened with the employee already set (e.g. from the Employee's connections)
+		if (frm.is_new() && frm.doc.employee && !frm.doc.contract_type && !frm.doc.start_date) {
+			fill_contract_defaults(frm);
+		}
 		// Editable print page -> Print / Download PDF (public/js/custom_scripts/labor_contract_print.js)
 		if (!frm.is_new() && window.tiqn_lc_print && frappe.model.can_read('Salary Structure Assignment')) {
 			frm.add_custom_button(__('Print Contract'), () => tiqn_lc_print.start([frm.doc.name]));
@@ -20,8 +30,89 @@ frappe.ui.form.on('Labor Contract', {
 
 	document_type(frm) {
 		set_start_date_label(frm);
+		if (frm.is_new() && frm.doc.document_type !== 'Appendix' && !frm.doc.contract_type) {
+			fill_contract_defaults(frm);
+		}
+	},
+
+	// An opening contract was signed on paper (Create Opening Contracts does the same)
+	is_opening(frm) {
+		if (frm.is_new()) {
+			if (frm.doc.is_opening) {
+				frm.set_value('status', 'Signed');
+			}
+			fill_contract_defaults(frm);
+		}
+	},
+
+	employee(frm) {
+		if (frm.is_new()) {
+			fill_contract_defaults(frm);
+		}
+	},
+
+	contract_type(frm) {
+		preview_end_date(frm);
+	},
+
+	start_date(frm) {
+		preview_end_date(frm);
 	},
 });
+
+// New Contract: the employee's previous contract gives the next stage, starting the day
+// after it ends; no contract yet -> probation from the Date of Joining (server:
+// new_contract_defaults). HR can still change Contract Type / Start Date.
+function fill_contract_defaults(frm) {
+	if (!frm.doc.employee || frm.doc.document_type === 'Appendix') {
+		return;
+	}
+	frappe.call({
+		method: `${LC_METHOD}.new_contract_defaults`,
+		args: { employee: frm.doc.employee, is_opening: frm.doc.is_opening ? 1 : 0 },
+	}).then((r) => {
+		const d = r.message || {};
+		if (!d.contract_type) {
+			if (d.message) {
+				frappe.show_alert({ message: d.message, indicator: 'orange' }, 8);
+			}
+			return;
+		}
+		frm.tiqn_filling_defaults = true;
+		frm.set_value({ contract_type: d.contract_type, start_date: d.start_date }).then(() => {
+			frm.tiqn_filling_defaults = false;
+			frm.set_value('end_date', d.end_date || null);
+		});
+		frappe.show_alert(
+			{
+				message: d.opening
+					? __('Opening contract: the contract in force today, counted from the Date of Joining')
+					: d.based_on
+						? __('Filled from the previous contract {0}', [d.based_on])
+						: __('Probation contract from the Date of Joining'),
+				indicator: 'blue',
+			},
+			5
+		);
+	});
+}
+
+// End Date is read-only and recomputed on save; show it as soon as the inputs change.
+function preview_end_date(frm) {
+	if (frm.tiqn_filling_defaults || frm.doc.document_type === 'Appendix' || frm.doc.docstatus) {
+		return;
+	}
+	if (!(frm.doc.contract_type && frm.doc.start_date)) {
+		frm.set_value('end_date', null);
+		return;
+	}
+	frappe
+		.call({
+			method: `${LC_METHOD}.preview_end_date`,
+			args: { contract_type: frm.doc.contract_type, start_date: frm.doc.start_date },
+		})
+		.then((r) => frm.set_value('end_date', r.message || null));
+}
 
 // One DocType holds both kinds of document; for an appendix the start date is
 // its effective date.

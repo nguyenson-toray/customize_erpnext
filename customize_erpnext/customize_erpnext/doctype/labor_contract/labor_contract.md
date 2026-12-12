@@ -138,6 +138,22 @@ next_sign_date   = end_date + 1                                 # khi có cả e
 > (tay, Data Import, job, Review Expiring Contracts, Create Labor Contract trên SSA — 2 công cụ sau hiện lý do).
 > HĐ đầu tiên / tái tuyển sau khi HĐ cũ đã hết: không giới hạn. Phụ lục: không áp.
 
+> **Số dư đầu kỳ (user 12/12/2026, plan `.claude/plans/opening_balance_contract_salary.md`)**: HR chỉ có lương hiện tại,
+> không có lịch sử → theo dõi từ **Labor Contract Settings > Tracking Start Date = 26/12/2026** (đầu kỳ lương 26 → 25).
+> NV vào trước ngày đó có đúng **1 SSA đầu kỳ** (Contract Salary Tool, *ngày hiệu lực HR điền* — SSA đầu tiên thiếu ngày
+> → lỗi, không đoán) + **1 HĐ đầu kỳ** (`is_opening`, `opening_contracts.py`): HĐ đang hiệu lực **hôm nay** (ngày tạo;
+> NV chưa vào làm thì ngày nhận việc — user 12/12: "tính đúng đến hôm nay"), suy từ chuỗi
+> ngày nhận việc → thử việc (Probation Days) → 1 năm → 3 năm → vô thời hạn, **Signed**, `signed_on` = ngày bắt đầu, gắn
+> SSA hiệu lực ngày Tracking Start Date (`check_binding` dùng ngày đó thay ngày bắt đầu HĐ). Chặn: phụ lục, NV đã có HĐ,
+> HĐ không phủ hôm nay (kiểm khi tạo), đổi khỏi Signed; chỉ HR Manager / System Manager. In được như HĐ thường (user 12/12). Sau đó mọi thứ chạy như HĐ thường (job, email, phụ lục, form HĐ mới tự điền).
+> Form HĐ mới: NV chưa có HĐ mà vào trước ngày đó → không gợi ý thử việc, báo tick "Opening Contract"; tick ô đó → form tự điền HĐ đang hiệu lực hôm nay (như Create Opening Contracts).
+> Import lương: dòng của NV đang có SSA nháp → **Skip** nếu trùng bản nháp (file tải lúc lương còn nháp), **Error** nếu khác (sửa + Submit trên form).
+> **Ngày hiệu lực SSA đầu kỳ = ngày bắt đầu HĐ đầu kỳ** (user 12/12/2026). Thang lương **Salary Scale v1** hiệu lực từ 01/01/2022 (đổi tên từ "Salary Scale 2026") để phủ mọi HĐ hiện tại.
+> **SSA nháp (user 12/12/2026)**: hiện SSA đầu kỳ để **nháp** (dữ liệu ngẫu nhiên: Employee Grade = Worker theo bậc Salary Scale v1, grade khác không bậc, số tiền ngẫu nhiên theo grade, ghi chú
+> "Random test data", HR sửa sau). Chỉ HĐ đầu kỳ được gắn SSA nháp: lương trên HĐ đi theo bản nháp mỗi lần lưu SSA
+> (`contract_salary.on_assignment_update`), chốt khi submit SSA rồi đóng băng như HĐ đã ký. SSA nháp đang gắn HĐ đầu kỳ
+> không được đổi NV / dời From Date qua sau Tracking Start Date; xoá bị chặn bởi link. HĐ thường vẫn bắt buộc SSA đã submit.
+
 ### 4.1. Trigger A — Nhân viên mới — **ĐÃ BỎ 28/11/2026**
 
 Hook `Employee.after_insert` → `create_initial_contract_on_employee_insert` không còn khai trong hooks.py: NV mới
@@ -172,10 +188,11 @@ Chạy **đúng thứ tự** 2 bước (đảo thứ tự sẽ đánh Overdue oa
 | Nút | Ai dùng được | Tác dụng |
 |---|---|---|
 | **Create Probation Contracts** | có quyền create | Liệt kê NV Active chưa có HĐ nào (bỏ qua NV Probation Days trống) và tạo HĐ thử việc; hoặc chọn tay vài NV. **NV chưa có SSA hiệu lực ngày nhận việc → không tạo, ghi lý do** |
-| **Review Expiring Contracts** | có quyền create | Rà HĐ hết hạn trong khoảng ngày (mặc định ngày 1 → cuối tháng), bấm tạo hàng loạt HĐ kế tiếp `Upcoming`. Tối đa 500/lượt. **Chưa có SSA hiệu lực ngày bắt đầu → không tạo, ghi lý do** |
+| **Review Expiring Contracts** | có quyền create | Rà HĐ hết hạn trong khoảng ngày (mặc định tuần hiện tại, thứ Hai → Chủ nhật), bấm tạo hàng loạt HĐ kế tiếp `Upcoming`. Tối đa 500/lượt. **Chưa có SSA hiệu lực ngày bắt đầu → không tạo, ghi lý do** |
 | **Mark as Signed** | có quyền write | Đánh dấu đã ký hàng loạt **cả HĐ lẫn PL**, có ô **Signed On** (ngày ký thực tế, mặc định hôm nay). Có tick sẵn dòng thì hỏi ngày rồi chạy; không tick thì mở bảng chọn. Kết quả liệt kê dòng bị bỏ qua + lý do |
 | **Upload Signed Scans** (menu ⋯) | có quyền write | Chọn nhiều file scan → xem trước file nào vào văn bản nào → upload; tuỳ chọn đánh Signed luôn (mặc định bật, ô Signed On). Mục 4.5 |
 | **Download Signed Scans** (menu ⋯) | có quyền create (HR) | ZIP các scan của dòng đã tick, không tick = mọi văn bản theo bộ lọc hiện tại (tối đa 3.000). Tên trong ZIP = số văn bản; văn bản chưa có scan liệt kê trong `_missing_scans.txt` |
+| **Create Opening Contracts** (menu ⋯) | HR Manager / System Manager | Một lần khi bắt đầu theo dõi: NV Active vào trước Tracking Start Date, chưa có HĐ. Xem trước (Ready = khớp Employment Type, tick sẵn · Check = lệch/trống, HR tự tick · Error = thiếu SSA hiệu lực ngày đó / Probation Days 0 · Skip = Probation Days trống), lọc "hết hạn trong 30 ngày", tải Excel; tạo > 20 dòng chạy nền; log CSV `private/backups/opening_contracts_*.csv` |
 
 Công cụ Seed Contract History (go-live 21/10) đã bỏ ở v3.
 
@@ -233,9 +250,10 @@ User yêu cầu 22/10/2026: **tên file bắt đầu bằng số văn bản** (=
 
 `Labor Contract Settings` (Single): bật/tắt + danh sách người nhận (mặc định **son.nt@tiqn.com.vn**, user
 yêu cầu 22/10/2026). Cron `0 8 * * 1` → `labor_contract_settings.send_weekly_contract_email`:
-- **HĐ hết hạn trong tuần** (End Date thứ Hai → Chủ nhật, NV còn làm sau ngày hết hạn) + HĐ kế tiếp đã tạo chưa / trạng thái.
+- **HĐ hết hạn trong N ngày tới** (End Date từ hôm gửi đến hôm gửi + Remind Days Before Expiry, mặc định 7; NV còn làm sau ngày hết hạn) + HĐ kế tiếp đã tạo chưa / trạng thái.
 - **Đã tạo nhưng chưa ký** (Upcoming/Overdue, cả PL; bỏ văn bản bắt đầu từ ngày nghỉ việc trở đi); tô đỏ khi quá 30 ngày.
 - Nút **Send Weekly Email Now** trên Settings (gửi ngay tới người nhận đã lưu). Bảng HTML dùng `bgcolor` để forward Outlook không vỡ.
+- **Số ngày nhắc** (12/12/2026): mục "HĐ hết hạn" của email thứ Hai lấy các HĐ có End Date trong **Remind Days Before Expiry** ngày tới tính từ hôm gửi (mặc định 7), thay cho "trong tuần này". Chỉ gửi khi Send Weekly Email = 1; người nhận dùng chung ô Recipients (cách nhau dấu phẩy).
 - 🔴 Cron mới → phải `bench migrate` (restart không đủ).
 
 ---
@@ -261,6 +279,10 @@ Backfill 1 lần: `resync_all_employment_types()` (**Administrator-only**).
 cho tới khi HR bấm ký.
 
 ---
+
+> **Job 00:00 cũng đồng bộ** (12/12/2026, `_sync_started_contracts`): HĐ Signed ký trước ngày bắt đầu chỉ thành HĐ
+> hiện hành vào đúng ngày đó, lúc không có ai lưu HĐ → mỗi đêm NV nào có HĐ Signed mới nhất đã bắt đầu khác
+> `employment_type` thì cập nhật.
 
 ## 5b. Nhân viên nghỉ trước ngày ký hợp đồng kế tiếp
 

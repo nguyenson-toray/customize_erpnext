@@ -7,6 +7,9 @@
   "section_weekly_email",
   "weekly_email_enabled",
   "weekly_email_recipients",
+  "expiry_reminder_days",
+  "section_opening",
+  "tracking_start_date",
   "tab_printing",
   "section_representative",
   "representative_name",
@@ -37,7 +40,7 @@
  ],
  "fields": [
   {
-   "description": "Every Monday at 08:00: contracts expiring this week and documents created but not signed yet.",
+   "description": "Every Monday at 08:00: contracts ending within the next Remind Days Before Expiry days and documents created but not signed yet.",
    "fieldname": "section_weekly_email",
    "fieldtype": "Section Break",
    "label": "Weekly Email"
@@ -51,11 +54,33 @@
   {
    "default": "son.nt@tiqn.com.vn",
    "depends_on": "weekly_email_enabled",
-   "description": "One email address per line (or separated by commas).",
+   "description": "Email addresses separated by commas.",
    "fieldname": "weekly_email_recipients",
    "fieldtype": "Small Text",
    "label": "Recipients",
    "mandatory_depends_on": "weekly_email_enabled"
+  },
+  {
+   "default": "7",
+   "depends_on": "weekly_email_enabled",
+   "description": "The Monday email lists contracts ending within this many days from that day.",
+   "fieldname": "expiry_reminder_days",
+   "fieldtype": "Int",
+   "label": "Remind Days Before Expiry",
+   "non_negative": 1
+  },
+  {
+   "description": "Salaries and contracts are tracked from this date on: each employee already working gets one opening salary assignment and one opening contract (the contract in force on this date). No history before it.",
+   "fieldname": "section_opening",
+   "fieldtype": "Section Break",
+   "label": "Opening Balance"
+  },
+  {
+   "default": "2026-12-26",
+   "description": "First day of the payroll period (26th) from which the system tracks salaries and contracts.",
+   "fieldname": "tracking_start_date",
+   "fieldtype": "Date",
+   "label": "Tracking Start Date"
   },
   {
    "fieldname": "tab_printing",
@@ -211,7 +236,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-10 09:48:58.229194",
+ "modified": "2026-12-12 11:00:00.000000",
  "modified_by": "Administrator",
  "module": "Customize Erpnext",
  "name": "Labor Contract Settings",

@@ -308,7 +308,7 @@ scheduler_events = {
         "0 8 * * 1": [
             # Disable Daily Timesheet
             # "customize_erpnext.customize_erpnext.doctype.daily_timesheet.scheduler.send_sunday_overtime_alert_scheduled"
-            # Labor Contract weekly email — expiring this week + created but not signed.
+            # Labor Contract weekly email — ending within Remind Days Before Expiry (default 7) + created but not signed.
             # Recipients / on-off: Labor Contract Settings (default son.nt@tiqn.com.vn)
             "customize_erpnext.customize_erpnext.doctype.labor_contract_settings.labor_contract_settings.send_weekly_contract_email",
         ],
@@ -605,7 +605,11 @@ doc_events = {
         # Lương khác SSA trước → bắt buộc lý do + người duyệt
         "before_submit": "customize_erpnext.overrides.payroll.salary_change.on_assignment_before_submit",
         # SSA tạo từ Promotion/Transfer nháp → phiếu nhận link
-        "on_update": "customize_erpnext.overrides.payroll.salary_change.on_assignment_update",
+        # + HĐ đầu kỳ gắn SSA nháp đi theo số tiền của bản nháp (contract_salary, 12/12/2026)
+        "on_update": [
+            "customize_erpnext.overrides.payroll.salary_change.on_assignment_update",
+            "customize_erpnext.overrides.payroll.contract_salary.on_assignment_update",
+        ],
         "before_update_after_submit": "customize_erpnext.overrides.payroll.contract_salary.validate_contract_info",
         # HĐ/PL luôn gắn 1 SSA (28/11/2026): submit → SSA amend nhận HĐ chưa ký của bản cũ, HĐ chưa
         # có SSA được gắn SSA hiệu lực ngày bắt đầu, HĐ chưa ký làm mới bảng lương; huỷ SSA đang

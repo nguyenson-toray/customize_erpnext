@@ -95,6 +95,9 @@ SKIP_MISSING_PROBATION_DAYS = "missing_probation_days"
 # Employment Type.custom_warning_before (7 / 14 / 30) stays inside it.
 RENEWAL_WINDOW_DAYS = 30
 
+# Who may create an opening contract (Create Opening Contracts / the form)
+OPENING_ROLES = ("HR Manager", "System Manager")
+
 
 def get_next_contract_type(current_type):
 	return NEXT_CONTRACT_TYPE.get(current_type)
@@ -171,6 +174,8 @@ class LaborContract(Document):
 
 	def validate(self):
 		if self.document_type == APPENDIX:
+			if self.is_opening:
+				frappe.throw(_("An appendix cannot be an opening contract."))
 			self.validate_appendix()
 		else:
 			self.validate_contract()
@@ -192,8 +197,52 @@ class LaborContract(Document):
 		self.calculate_dates()
 		self.parent_contract = None
 		self.change_type = None
-		if self.is_new():
+		if self.is_opening:
+			self.validate_opening()
+		elif self.is_new():
 			self.validate_renewal_window()
+
+	def validate_opening(self):
+		"""Opening contract (plan opening_balance_contract_salary.md): the contract in force today
+		(checked on insert), signed on paper before the system - the employee's first contract here.
+		Bound to the salary assignment in force on that date (check_binding uses it), which may still
+		be a draft: its snapshot follows the draft until it is submitted (contract_salary)."""
+		start = tracking_start_date()
+		if not start:
+			frappe.throw(_("Set the Tracking Start Date in Labor Contract Settings first."))
+		if self.is_new():
+			if not set(frappe.get_roles()) & set(OPENING_ROLES):
+				frappe.throw(_("Only an HR Manager can create an opening contract."), frappe.PermissionError)
+			if frappe.db.exists(
+				"Labor Contract", {"employee": self.employee, "document_type": CONTRACT, "name": ("!=", self.name or "")}
+			):
+				frappe.throw(
+					_("Employee {0} already has a contract: an opening contract can only be the first one.").format(self.employee)
+				)
+		if self.is_new():
+			# the contract in force today (user 12/12/2026), or from the joining date for someone
+			# who has not started yet
+			doj = frappe.db.get_value("Employee", self.employee, "date_of_joining")
+			on_date = max(getdate(business_today()), getdate(doj)) if doj else getdate(business_today())
+			if getdate(self.start_date) > on_date or (self.end_date and getdate(self.end_date) < on_date):
+				frappe.throw(
+					_("An opening contract is the one in force on {0}: this one runs from {1} to {2}.").format(
+						formatdate(on_date), formatdate(self.start_date), formatdate(self.end_date) if self.end_date else _("indefinite")
+					)
+				)
+		if self.status != "Signed":
+			frappe.throw(_("An opening contract was signed on paper: its status stays Signed."))
+		self.signed_on = self.signed_on or self.start_date
+		if not self.salary_structure_assignment:
+			# draft or submitted: for now the opening salaries stay drafts (user 12/12/2026)
+			found = frappe.get_all(
+				"Salary Structure Assignment",
+				filters={"employee": self.employee, "docstatus": ("<", 2), "from_date": ("<=", start)},
+				order_by="from_date desc, docstatus desc, creation desc",
+				pluck="name",
+				limit=1,
+			)
+			self.salary_structure_assignment = found[0] if found else None
 
 	def validate_renewal_window(self):
 		"""Insert only: the contract before this one (latest earlier start) must end within
@@ -386,8 +435,118 @@ def contract_in_force(employee, on_date):
 
 
 # =============================================================================
+# New contract form — defaults (user 11/12/2026)
+# =============================================================================
+# Picking the employee on a new Contract fills Contract Type, Start Date and End Date:
+#   - previous contract -> its next stage, starting the day after it ends;
+#   - no contract yet (or the last one ended before the current joining date = rehire)
+#     -> probation by Probation Days, starting on the Date of Joining;
+#   - no contract yet but joined before the Tracking Start Date -> nothing: their first
+#     contract is the opening one (opening_contracts.py).
+# The server still recomputes End Date on save (calculate_dates); HR can change both.
+
+@frappe.whitelist()
+def new_contract_defaults(employee, is_opening=0):
+	"""{contract_type, start_date, end_date, based_on, message} for a new Contract.
+	`is_opening`: the contract in force today, derived from the Date of Joining (as Create
+	Opening Contracts does)."""
+	frappe.has_permission("Labor Contract", "create", throw=True)
+	emp = frappe.db.get_value(
+		"Employee", employee, ["custom_probation_days", "date_of_joining"], as_dict=True
+	)
+	if not emp:
+		return {}
+	if cint(is_opening):
+		return _opening_defaults(employee, emp)
+
+	previous = frappe.get_all(
+		"Labor Contract",
+		filters={"employee": employee, "document_type": CONTRACT},
+		fields=["name", "contract_type", "end_date", "next_contract_type"],
+		order_by="start_date desc, creation desc",
+		limit=1,
+	)
+	previous = previous[0] if previous else None
+	rehired = (
+		previous and previous.end_date and emp.date_of_joining
+		and getdate(previous.end_date) < getdate(emp.date_of_joining)
+	)
+
+	out = {}
+	if previous and not rehired:
+		out["based_on"] = previous.name
+		if not previous.end_date:
+			out["message"] = _("{0} is an indefinite-term contract: there is no next contract.").format(previous.name)
+			return out
+		next_type = previous.next_contract_type or get_next_contract_type(previous.contract_type)
+		if not next_type:
+			out["message"] = _("{0} has no next contract type.").format(previous.name)
+			return out
+		out["contract_type"] = next_type
+		out["start_date"] = add_days(previous.end_date, 1)
+	else:
+		start = tracking_start_date()
+		if not previous and start and emp.date_of_joining and getdate(emp.date_of_joining) < start:
+			# joined before tracking started: their first contract here is the opening one
+			out["message"] = _("{0} joined before {1} and has no contract yet: tick \"Opening Contract\" (or use Labor Contract List > Create Opening Contracts).").format(
+				employee, formatdate(start)
+			)
+			return out
+		contract_type, skip_reason = classify_probation_days(emp.custom_probation_days)
+		if skip_reason:
+			out["message"] = _probation_skip_message(skip_reason)
+			return out
+		if not emp.date_of_joining:
+			out["message"] = _("Employee {0} has no Date of Joining.").format(employee)
+			return out
+		out["contract_type"] = contract_type
+		out["start_date"] = emp.date_of_joining
+
+	out["end_date"] = compute_end_date(out["contract_type"], out["start_date"])
+	return out
+
+
+def _opening_defaults(employee, emp):
+	from customize_erpnext.customize_erpnext.doctype.labor_contract.opening_contracts import (
+		derive_contract,
+		opening_reference_date,
+	)
+
+	if frappe.db.exists("Labor Contract", {"employee": employee, "document_type": CONTRACT}):
+		return {"message": _("Employee {0} already has a contract: an opening contract can only be the first one.").format(employee)}
+	first_type, skip_reason = classify_probation_days(emp.custom_probation_days)
+	if skip_reason:
+		return {"message": _probation_skip_message(skip_reason)}
+	if not emp.date_of_joining:
+		return {"message": _("Employee {0} has no Date of Joining.").format(employee)}
+	on_date = opening_reference_date(emp.date_of_joining)
+	derived = derive_contract(first_type, emp.date_of_joining, on_date)
+	if not derived:
+		return {"message": _("Cannot derive the contract in force on {0}.").format(formatdate(on_date))}
+	contract_type, start_date, end_date = derived
+	return {"contract_type": contract_type, "start_date": start_date, "end_date": end_date, "opening": 1}
+
+
+@frappe.whitelist()
+def preview_end_date(contract_type, start_date):
+	"""End Date the server will save for this Contract Type + Start Date."""
+	return compute_end_date(contract_type, start_date) if contract_type in CONTRACT_SUFFIX else None
+
+
+# =============================================================================
 # "Today" — single source of truth
 # =============================================================================
+
+def tracking_start_date():
+	"""Labor Contract Settings > Tracking Start Date (26/12/2026): salaries and contracts are
+	tracked from this date on; the opening contract is the one in force on it."""
+	# raw value: get_single_value casts an empty Date to 0001-01-01
+	value = frappe.db.sql(
+		"SELECT value FROM `tabSingles` WHERE doctype = 'Labor Contract Settings' AND field = 'tracking_start_date'"
+	)
+	value = value[0][0] if value else None
+	return getdate(value) if value else None
+
 
 def renewal_opens_on(previous_end):
 	"""First day a contract following one that ends on `previous_end` can be created."""
@@ -432,10 +591,25 @@ def salary_assignment_at(employee, on_date):
 	return a.name if a else None
 
 
-def _no_salary_message(on_date):
-	return _("No Salary Structure Assignment in force on {0}: create and submit it first.").format(
+def _no_salary_message(on_date, employee=None):
+	message = _("No Salary Structure Assignment in force on {0}: create and submit it first.").format(
 		formatdate(on_date)
 	)
+	# The opening salary assignments are drafts (12/12/2026): say which one to fix.
+	draft = employee and frappe.db.get_value(
+		"Salary Structure Assignment",
+		{"employee": employee, "docstatus": 0},
+		["name", "from_date"],
+		order_by="from_date desc, creation desc",
+		as_dict=True,
+	)
+	if draft and getdate(draft.from_date) <= getdate(on_date):
+		message += " " + _("{0} is still a draft: submit it.").format(draft.name)
+	elif draft:
+		message += " " + _("{0} is still a draft (from {1}): set its From Date to {2} or earlier and submit it.").format(
+			draft.name, formatdate(draft.from_date), formatdate(on_date)
+		)
+	return message
 
 
 # =============================================================================
@@ -576,7 +750,7 @@ def _create_initial_labor_contract(employee, ssa=None):
 		raise ValueError(_probation_skip_message(skip_reason))
 	ssa = ssa or salary_assignment_at(employee, emp.date_of_joining)
 	if not ssa:
-		raise ValueError(_no_salary_message(emp.date_of_joining))
+		raise ValueError(_no_salary_message(emp.date_of_joining, employee))
 
 	doc = frappe.get_doc({
 		"doctype": "Labor Contract",
@@ -710,7 +884,7 @@ def get_probation_contract_candidates(
 			if skip_reason:
 				reason = _probation_skip_message(skip_reason)
 			elif not salary_assignment_at(row.employee, row.date_of_joining):
-				contract_type, reason = None, _no_salary_message(row.date_of_joining)
+				contract_type, reason = None, _no_salary_message(row.date_of_joining, row.employee)
 
 		out.append({
 			"employee": row.employee,
@@ -804,13 +978,40 @@ def process_labor_contracts_daily():
 	try:
 		created = _materialize_next_stage()
 		overdue = _mark_overdue()
+		synced = _sync_started_contracts()
 		frappe.db.commit()
 		frappe.logger().info(
-			f"[Labor Contract] Daily job done — materialized {created}, marked overdue {overdue}"
+			f"[Labor Contract] Daily job done — materialized {created}, marked overdue {overdue}, employment type {synced}"
 		)
 	except Exception:
 		frappe.log_error(frappe.get_traceback(), "Labor Contract Daily Job Failed")
 		frappe.db.rollback()
+
+
+def _sync_started_contracts():
+	"""Employment Type follows the contract in force (user 12/12/2026): a contract signed ahead of
+	its start date only becomes the current one on that date, when nothing saves it - catch every
+	employee whose latest started Signed contract differs from their Employment Type."""
+	rows = frappe.db.sql(
+		"""
+		SELECT e.name
+		FROM `tabEmployee` e
+		JOIN (
+			SELECT lc.employee, MAX(lc.start_date) AS start_date
+			FROM `tabLabor Contract` lc
+			WHERE lc.document_type = 'Contract' AND lc.status = 'Signed' AND lc.start_date <= %(today)s
+			GROUP BY lc.employee
+		) cur ON cur.employee = e.name
+		JOIN `tabLabor Contract` lc ON lc.employee = e.name AND lc.document_type = 'Contract'
+			AND lc.status = 'Signed' AND lc.start_date = cur.start_date
+		WHERE IFNULL(e.employment_type, '') != lc.contract_type
+		""",
+		{"today": business_today()},
+		pluck=True,
+	)
+	for employee in set(rows):
+		sync_employee_employment_type(employee)
+	return len(set(rows))
 
 
 def _draft_next_stage(contract_name, employee, next_contract_type, end_date, ssa=None):
@@ -821,7 +1022,7 @@ def _draft_next_stage(contract_name, employee, next_contract_type, end_date, ssa
 	start_date = add_days(end_date, 1)
 	ssa = ssa or salary_assignment_at(employee, start_date)
 	if not ssa:
-		raise ValueError(_no_salary_message(start_date))
+		raise ValueError(_no_salary_message(start_date, employee))
 	doc = frappe.get_doc({
 		"doctype": "Labor Contract",
 		"employee": employee,
@@ -929,7 +1130,7 @@ def _blocking_reason(row):
 	if too_early:
 		return too_early
 	if not salary_assignment_at(row.employee, row.next_sign_date):
-		return _no_salary_message(row.next_sign_date)
+		return _no_salary_message(row.next_sign_date, row.employee)
 	return None
 
 
@@ -1191,7 +1392,7 @@ def _make_appendix(doc):
 	ssa = doc.get("custom_salary_structure_assignment") if change_type == "LC" else salary_assignment_at(doc.employee, start_date)
 	if not ssa:
 		frappe.throw(
-			_("Contract appendix for {0}: {1}").format(doc.employee, _no_salary_message(start_date))
+			_("Contract appendix for {0}: {1}").format(doc.employee, _no_salary_message(start_date, doc.employee))
 		)
 	appendix = frappe.get_doc({
 		"doctype": "Labor Contract",

@@ -6,7 +6,7 @@
 The wording of each kind of document is a `Labor Contract Template` (HTML + Jinja, IT maintains
 it): the enabled template of the document's kind (contract types / appendix change type) with the
 latest Valid From on or before the document's start date - an older contract printed again keeps
-its wording. Data shared by every template (employer representative, company, signing place)
+its wording; a document older than every template prints with the earliest one. Data shared by every template (employer representative, company, signing place)
 is in Labor Contract Settings > Printing.
 
 Flow (as the employee cards, public/js/employee_cards_preview.js): Print Contract (form) /
@@ -160,25 +160,22 @@ def template_for(doc, kind=CONTRACT):
 	on_date = getdate(doc.start_date or today())
 	if kind == AGREEMENT and doc.document_type == APPENDIX:
 		return None
+	# A document older than every template (opening contracts started years ago, user 12/12/2026)
+	# prints with the oldest one: the latest valid on its start date, else the earliest.
 	if kind == CONTRACT and doc.document_type == APPENDIX:
+		filters = {"enabled": 1, "document_type": APPENDIX, "change_type": doc.change_type or ""}
 		rows = frappe.get_all(
-			TEMPLATE_DT,
-			filters={"enabled": 1, "document_type": APPENDIX, "change_type": doc.change_type or "", "valid_from": ("<=", on_date)},
-			pluck="name",
-			order_by="valid_from desc",
-			limit=1,
-		)
+			TEMPLATE_DT, filters={**filters, "valid_from": ("<=", on_date)}, pluck="name", order_by="valid_from desc", limit=1
+		) or frappe.get_all(TEMPLATE_DT, filters=filters, pluck="name", order_by="valid_from asc", limit=1)
 		return rows[0] if rows else None
-	rows = frappe.db.sql(
-		f"""
+	values = {"dt": TEMPLATE_DT, "kind": AGREEMENT if kind == AGREEMENT else CONTRACT, "type": doc.contract_type, "on": on_date}
+	base = f"""
 		SELECT t.name FROM `tab{TEMPLATE_DT}` t
 		JOIN `tab{TEMPLATE_TYPE_DT}` c ON c.parent = t.name AND c.parenttype = %(dt)s
-		WHERE t.enabled = 1 AND t.document_type = %(kind)s AND c.contract_type = %(type)s
-			AND t.valid_from <= %(on)s
-		ORDER BY t.valid_from DESC, t.modified DESC LIMIT 1
-		""",
-		{"dt": TEMPLATE_DT, "kind": AGREEMENT if kind == AGREEMENT else CONTRACT, "type": doc.contract_type, "on": on_date},
-	)
+		WHERE t.enabled = 1 AND t.document_type = %(kind)s AND c.contract_type = %(type)s"""
+	rows = frappe.db.sql(
+		base + " AND t.valid_from <= %(on)s ORDER BY t.valid_from DESC, t.modified DESC LIMIT 1", values
+	) or frappe.db.sql(base + " ORDER BY t.valid_from ASC, t.modified DESC LIMIT 1", values)
 	return rows[0][0] if rows else None
 
 

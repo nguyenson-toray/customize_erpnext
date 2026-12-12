@@ -40,14 +40,29 @@
 	function tiqn_contract_salary_download() {
 		const d = new frappe.ui.Dialog({
 			title: __('Download Contract Salary'),
+			size: 'large',
 			fields: [
 				{
-					fieldname: 'as_of',
-					fieldtype: 'Date',
-					label: __('Salary in force on'),
-					default: frappe.datetime.get_today(),
-					description: __('Empty: every salary assignment (history), one row each — to look at, not to import back.'),
+					fieldtype: 'HTML',
+					fieldname: 'intro',
+					options: `<p class="text-muted small" style="margin-bottom: var(--margin-sm);">${__(
+						'An Excel file in the layout of the HR salary file. To change a salary, edit the amounts AND the effective date, then import the file back: unchanged rows are skipped.'
+					)}</p>`,
 				},
+				// --- What to download -------------------------------------------------
+				{ fieldtype: 'Section Break', label: __('Salary') },
+				{
+					fieldname: 'mode',
+					fieldtype: 'Select',
+					label: __('Download'),
+					options: [
+						{ value: 'in_force', label: __('Current salary (to edit and import back)') },
+						{ value: 'history', label: __('Every salary assignment (history, to look at only)') },
+					],
+					default: 'in_force',
+					reqd: 1,
+				},
+				{ fieldtype: 'Column Break' },
 				{
 					fieldname: 'salary',
 					fieldtype: 'Select',
@@ -60,6 +75,9 @@
 					default: '',
 					description: __('Without Salary: the employees to fill in (e.g. new hires).'),
 				},
+				{ fieldname: 'salary_level', fieldtype: 'Int', label: __('Salary Level'), description: __('Empty: every level.') },
+				// --- Which employees -------------------------------------------------
+				{ fieldtype: 'Section Break', label: __('Filter Employees'), collapsible: 1 },
 				{
 					fieldname: 'employee_status',
 					fieldtype: 'Select',
@@ -71,9 +89,6 @@
 					],
 					default: 'Active',
 				},
-				{ fieldname: 'joined_from', fieldtype: 'Date', label: __('Joined From') },
-				{ fieldname: 'joined_to', fieldtype: 'Date', label: __('Joined To') },
-				{ fieldtype: 'Column Break' },
 				{ fieldname: 'employee', fieldtype: 'Link', options: 'Employee', label: __('Employee') },
 				{
 					fieldname: 'direct_indirect',
@@ -86,29 +101,32 @@
 						{ value: 'Management', label: __('Management') },
 					],
 				},
+				{ fieldtype: 'Column Break' },
 				{ fieldname: 'section', fieldtype: 'Link', options: 'Section', label: __('Section') },
 				{ fieldname: 'group', fieldtype: 'Link', options: 'Group', label: __('Group') },
 				{ fieldname: 'designation', fieldtype: 'Link', options: 'Designation', label: __('Designation') },
-				{ fieldname: 'salary_level', fieldtype: 'Int', label: __('Salary Level') },
-				{ fieldtype: 'Section Break' },
-				{
-					fieldtype: 'HTML',
-					options: `<p class="text-muted small">${__(
-						'One row per employee, in the layout of the HR salary file, with the effective date of the salary in force. To change a salary, edit the amounts AND the effective date, then import the file back: unchanged rows are skipped.'
-					)}</p>`,
-				},
+				{ fieldtype: 'Section Break', label: __('Date of Joining'), collapsible: 1 },
+				{ fieldname: 'joined_from', fieldtype: 'Date', label: __('Joined From') },
+				{ fieldtype: 'Column Break' },
+				{ fieldname: 'joined_to', fieldtype: 'Date', label: __('Joined To') },
 			],
 			primary_action_label: __('Download'),
 			primary_action(values) {
-				const { as_of, ...rest } = values;
+				const { mode, ...rest } = values;
+				if (values.joined_from && values.joined_to && values.joined_from > values.joined_to) {
+					frappe.msgprint(__('Joined From cannot be after Joined To.'));
+					return;
+				}
 				const filters = {};
 				Object.entries(rest).forEach(([k, v]) => {
-					if (v !== undefined && v !== null) filters[k] = v;
+					if (v !== undefined && v !== null && v !== '') filters[k] = v;
 				});
-				if (!('employee_status' in filters)) filters.employee_status = '';
+				// Select "Active and Inactive" is the empty value: send it explicitly
+				filters.employee_status = values.employee_status || '';
+				const date = mode === 'in_force' ? frappe.datetime.get_today() : null;
 				const url =
 					`/api/method/${API}download_contract_salary?filters=${encodeURIComponent(JSON.stringify(filters))}` +
-					(as_of ? `&as_of=${encodeURIComponent(as_of)}` : '');
+					(date ? `&as_of=${encodeURIComponent(date)}` : '');
 				window.open(url);
 				d.hide();
 			},

@@ -94,6 +94,9 @@ Plan: `.claude/plans/contract_salary_ssa.md`. Code: `overrides/payroll/contract_
 - **Report** `Contract Salary Report` (sidebar Payroll): cột như file lương HR — Show = In Force (lương hiệu lực ngày As Of,
   1 dòng/NV) · History (mọi SSA submitted) · Drafts (nháp chờ duyệt); lọc trạng thái NV, Direct/Indirect, Section, Line,
   chức danh, bậc; nút Download HR Layout = file như Download Contract Salary. Quyền: System Manager, HR Manager, CnB.
+- **Số dư đầu kỳ** (12/12/2026): theo dõi lương từ *Labor Contract Settings > Tracking Start Date* (26/12/2026),
+  không nhập lịch sử. Import file HR: SSA **đầu tiên** của NV bắt buộc có cột *Ngày hiệu lực* (trước đây tự lấy ngày HĐ /
+  ngày vào làm). HĐ đầu kỳ gắn SSA hiệu lực ngày đó — xem `labor_contract.md` §4.
 - **SSA trước + so sánh** (11/12/2026, `overrides/payroll/salary_change.py`): SSA mới chọn Employee/From Date → nạp
   lương SSA đã submit hiệu lực ngày trước From Date (chỉ khi chưa nhập khoản nào; nút Reload Previous Salary nạp lại);
   `custom_previous_assignment` lưu SSA trước; section *Compared with Previous Assignment* (Khoản | Trước | Mới | Chênh
