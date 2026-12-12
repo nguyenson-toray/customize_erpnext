@@ -1,0 +1,100 @@
+{#- Appendix of labour contract / Phụ lục hợp đồng lao động — one body for the 3 change types
+    (Labor Contract Template "Appendix L / C / LC"): from the samples PL-TIQN-0351-2611 (position, C)
+    and PL-TIQN-2139-2611 (salary, L), user 12/12/2026. LC = position (Article 1) + salary (Article 2).
+    English line, then the Vietnamese line in italics. Variables: labor_contract_print.py build_context()
+    (appendix: _appendix()). -#}
+{%- set company_en = employer.company_name_en | replace("\n", " ") -%}
+{%- set company_vi = employer.company_name_vi | replace("\n", " ") -%}
+{%- set a = appendix -%}
+{%- set n_salary = 2 if a.position else 1 -%}
+{%- set n_final = n_salary + 1 if a.salary else n_salary -%}
+<p class="c b" style="font-size: 14pt">APPENDIX OF LABOUR CONTRACT</p>
+<p class="c b i" style="font-size: 14pt">PHỤ LỤC HỢP ĐỒNG LAO ĐỘNG</p>
+<p class="c b i" style="font-size: 13pt">No./Số: {{ doc.name }}</p>
+<div class="lc-gap"></div>
+
+<p>We are, from one side, the Employer: <b>{{ company_en }}</b></p>
+<p class="i">Chúng tôi, một bên là Người sử dụng lao động: <b>{{ company_vi }}</b></p>
+<table class="lc-full">
+	<colgroup><col style="width: 38%"><col style="width: 62%"></colgroup>
+	<tr><td>Address:</td><td>{{ employer.company_address_en }}</td></tr>
+	<tr class="i"><td>Địa chỉ:</td><td>{{ employer.company_address_vi }}</td></tr>
+	<tr><td>Telephone / <i>Điện thoại</i>:</td><td>{{ employer.company_phone }}</td></tr>
+	<tr><td>Represented by / <i>Đại diện bởi</i>:</td><td>{{ employer.representative_salutation_en | title }}/ <i>{{ employer.representative_salutation_vi }}</i> {{ employer.representative_name }}</td></tr>
+	<tr><td>Title / <i>Chức vụ</i>:</td><td>{{ employer.representative_title_en }} / <i>{{ employer.representative_title_vi }}</i></td></tr>
+</table>
+<p>Hereinafter referred to as “<b>Company</b>” / <i>Sau đây gọi tắt là “<b>Công Ty</b>”</i></p>
+<div class="lc-gap"></div>
+
+<table class="lc-full">
+	<colgroup><col style="width: 38%"><col style="width: 62%"></colgroup>
+	<tr><td>And from other side / <i>Và bên kia là</i>:</td><td>{{ emp.employee_name }}</td></tr>
+	<tr><td>Employee code / <i>Mã số nhân viên</i>:</td><td>{{ emp.name }}</td></tr>
+	<tr><td>Position / <i>Chức vụ</i>:</td><td>{{ a.position_before.en }} / <i>{{ a.position_before.vi }}</i></td></tr>
+</table>
+<p>Date of birth / <i>Ngày sinh (dd/mm/yyyy)</i>: {{ d(emp.date_of_birth) }}&nbsp;&nbsp;&nbsp; Gender / <i>Giới tính</i>: {{ emp.gender_en }} / <i>{{ emp.gender_vi }}</i></p>
+<p>ID card / <i>Số CCCD</i>: {{ emp.custom_id_card_no }}&nbsp;&nbsp;&nbsp; Issued on / <i>Cấp ngày (dd/mm/yyyy)</i>: {{ d(emp.custom_id_card_date_of_issue) }}</p>
+<p>at {{ emp.id_place_en }} / <i>Tại {{ emp.id_place_vi }}</i></p>
+<p>Residential address: {{ emp.address_en }}</p>
+<p class="i">Địa chỉ cư trú: {{ emp.address_vi }}</p>
+<p>Hereinafter referred to as “<b>Employee</b>” / <i>Sau đây gọi tắt là “<b>Người Lao Động</b>”</i></p>
+<div class="lc-gap"></div>
+
+<p class="j">The Company and the Employee (collectively referred to as “<b>Parties</b>” and individually referred to as “<b>Party</b>”) agree to sign this appendix of labor contract (“<b>Appendix</b>”) and undertake to comply with the following provisions:</p>
+<p class="j i">Công Ty và Người Lao Động (gọi chung là “<b>Các Bên</b>” và gọi riêng là “<b>Bên</b>”) thỏa thuận ký phụ lục hợp đồng lao động này (“<b>Phụ Lục Hợp Đồng</b>”) và cam kết tuân thủ với những quy định sau:</p>
+<div class="lc-gap"></div>
+
+{%- if a.position %}
+<p class="j"><b>Article 1:</b> Appoint {{ a.salutation_en }} {{ emp.employee_name }} to hold the position of {{ a.position_after.en }} from {{ date_en(a.start) }}</p>
+<p class="j i"><b>Điều 1:</b> Bổ nhiệm {{ emp.salutation_vi }} {{ emp.employee_name }} giữ chức vụ {{ a.position_after.vi }} kể từ ngày {{ d(a.start) }}</p>
+<div class="lc-gap-s"></div>
+{%- endif %}
+
+{%- if a.salary %}
+{%- if a.contract_probation %}
+<p class="j"><b>Article {{ n_salary }}:</b> Adjust the salary of the Labor Contract No. {{ a.contract_number }} signed on {{ date_en(a.contract_signed) }}, effective from {{ date_en(a.start) }} as follows:</p>
+<p class="j i"><b>Điều {{ n_salary }}:</b> Điều chỉnh mức lương của Hợp đồng lao động số {{ a.contract_number }} ký ngày {{ d(a.contract_signed) }}, có hiệu lực kể từ ngày {{ d(a.start) }} như sau:</p>
+{%- else %}
+<p class="j"><b>Article {{ n_salary }}:</b> Adjust the salary of the labor contract specified in point a, Article 3 of the Labor Contract No. {{ a.contract_number }} signed on {{ date_en(a.contract_signed) }}, effective from {{ date_en(a.start) }} as follows:</p>
+<p class="j i"><b>Điều {{ n_salary }}:</b> Điều chỉnh mức lương của hợp đồng đã nêu tại khoản a Điều 3 của Hợp đồng lao động số {{ a.contract_number }} ký ngày {{ d(a.contract_signed) }}, có hiệu lực kể từ ngày {{ d(a.start) }} như sau:</p>
+{%- endif %}
+<div class="lc-gap-s"></div>
+{%- set rows = [
+	("Basic salary", "Lương cơ bản", salary.base),
+	("Technical allowance", "Phụ cấp Kỹ thuật", salary.custom_technical_allowance),
+	("Position Allowance", "Phụ cấp Chức vụ", salary.custom_position_allowance),
+	("Accommodation Allowance", "Phụ cấp nhà ở", salary.custom_accommodation_allowance),
+	("Commuting Allowance", "Phụ cấp xăng xe", salary.custom_commuting_allowance),
+	("Mobile Allowance", "Phụ cấp điện thoại", salary.custom_phone_allowance),
+	("Fire prevention and fighting allowance", "Phụ cấp phòng cháy và chữa cháy", salary.custom_pccc_allowance),
+	("Safety and Hygiene network allowance", "Phụ cấp an toàn vệ sinh viên", salary.custom_atvs_allowance),
+	("Supporting stages allowance", "Phụ cấp hỗ trợ công đoạn", salary.custom_supporting_stages_allowance),
+	("Attendance incentive", "Thưởng chuyên cần", salary.custom_attendance_incentive),
+	("Responsibility incentive", "Thưởng trách nhiệm", salary.custom_responsibility_incentive),
+	("Work efficiency incentive", "Thưởng hiệu suất", salary.custom_work_efficiency_incentive),
+] %}
+<table class="lc-full lc-pl-salary">
+	<colgroup><col style="width: 72%"><col style="width: 28%"></colgroup>
+	<tr><td class="b">Payment items / <i>Các khoản trả</i></td><td class="b amt">Amount / <i>Số tiền</i> VND (gross)</td></tr>
+	{%- for en, vi, amount in rows %}
+	<tr><td class="lc-ind">•&nbsp; {{ en }}/<i>{{ vi }}</i>:</td><td class="amt">{{ money(amount) }}</td></tr>
+	{%- endfor %}
+	<tr><td class="b lc-ind2">Total/ <i>Tổng cộng</i>:</td><td class="b amt">{{ money(salary.gross, "0") }}</td></tr>
+</table>
+<div class="lc-gap-s"></div>
+{%- endif %}
+
+<p class="j"><b>Article {{ n_final }}:</b> This Appendix is an integral part of Labor Contract No. {{ a.contract_number }} signed on {{ date_en(a.contract_signed) }}. Other articles of the signed Labor Contract remain unchanged. This appendix is made in 02 (two) copies with same validity; each party keeps 01 (one) copy and is the base for solving labor arguments if any.</p>
+<p class="j i"><b>Điều {{ n_final }}:</b> Phụ Lục Hợp Đồng này là một phần không tách rời của Hợp Đồng Lao Động đã ký số {{ a.contract_number }} ngày {{ d(a.contract_signed) }}. Các điều khoản khác của Hợp Đồng Lao Động đã ký không thay đổi. Phụ lục được lập thành 02 (hai) bản có giá trị như nhau, mỗi bên giữ 01 (một) bản và là cơ sở để giải quyết khi có tranh chấp lao động.</p>
+<p class="j">This Appendix is made at Toray International Vietnam - Quang Ngai Branch, effective from {{ date_en(a.start) }}. / <i>Phụ Lục Hợp Đồng này được lập tại Công ty TNHH Toray International Việt Nam - Chi Nhánh Quảng Ngãi, có hiệu lực từ ngày {{ d(a.start) }}.</i></p>
+<div style="padding-top: 10mm"></div>
+<table class="lc-full lc-sign lc-nobreak">
+	<tr>
+		<td style="vertical-align: top"><b>The Employee</b><br><b><i>Người Lao Động</i></b></td>
+		<td style="vertical-align: top"><b>On behalf of Toray International Vietnam Co., Ltd - Quang Ngai Branch</b><br><b><i>Thay mặt Công ty TNHH Toray International Việt Nam - Chi Nhánh Quảng Ngãi</i></b></td>
+	</tr>
+	<tr>
+		<td class="b" style="padding-top: 30mm">{{ emp.employee_name }}</td>
+		<td style="padding-top: 30mm"><b>{{ employer.representative_name }}</b><br><b>{{ employer.representative_title_en }}</b><br><b><i>{{ employer.representative_title_vi }}</i></b></td>
+	</tr>
+</table>

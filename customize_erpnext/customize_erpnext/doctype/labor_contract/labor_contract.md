@@ -133,8 +133,13 @@ next_sign_date   = end_date + 1                                 # khi có cả e
 > Huỷ SSA đang gắn HĐ đã ký → chặn; SSA amend → HĐ chưa ký tự chuyển sang bản mới. HĐ cũ chưa có SSA được gắn
 > SSA hiệu lực ngày bắt đầu khi SSA đó submit (chỉ khi đang trống, cả HĐ đã ký).
 
-> **Cửa sổ 30 ngày (user 11/12/2026, `RENEWAL_WINDOW_DAYS`)**: HĐ mới (giai đoạn kế tiếp / tái ký) chỉ **tạo được**
-> khi hôm nay ≥ ngày hết hạn HĐ liền trước − 30 ngày — kiểm khi insert (`validate_renewal_window`), áp cho mọi đường
+> **Khoá văn bản Signed (user 12/12/2026, `validate_signed_lock` + form `lock_signed`)**: đã lưu Signed → chỉ Status,
+> Signed On, Scan sửa được (server chặn cả Data Import / sửa hàng loạt). Mở khoá: Status → Upcoming, Save (Track Changes
+> ghi người + thời điểm), rồi mới sửa — đổi Status và field khác cùng 1 lần lưu cũng bị chặn. Field thông tin fetch
+> (section, group, date_of_joining) chỉ được điền khi đang trống. HĐ đầu kỳ: không mở khoá (luôn Signed) → xoá và tạo lại.
+
+> **Cửa sổ 7 ngày (user 11/12/2026 = 30 ngày, user 12/12/2026 chốt 7 ngày, `RENEWAL_WINDOW_DAYS`)**: HĐ mới (giai đoạn kế tiếp / tái ký) chỉ **tạo được**
+> khi hôm nay ≥ ngày hết hạn HĐ liền trước − 7 ngày (job đêm: custom_warning_before 7/14/30 bị chặn trên ở 7) — kiểm khi insert (`validate_renewal_window`), áp cho mọi đường
 > (tay, Data Import, job, Review Expiring Contracts, Create Labor Contract trên SSA — 2 công cụ sau hiện lý do).
 > HĐ đầu tiên / tái tuyển sau khi HĐ cũ đã hết: không giới hạn. Phụ lục: không áp.
 
@@ -216,7 +221,9 @@ Công cụ Seed Contract History (go-live 21/10) đã bỏ ở v3.
   SSA mới nạp lương SSA trước, From Date = ngày phiếu, lý do điền sẵn → sửa lương, xem bảng so sánh → Save → Submit
   (lương khác SSA trước: bắt buộc Reason + Approved By) — hoặc chọn SSA có sẵn cùng NV, From Date = ngày phiếu;
   (3) **Create Contract Appendix ngay trên phiếu nháp** (cần SSA đã submit) để in/ký trước ngày hiệu lực;
-  (4) từ ngày hiệu lực: Submit phiếu (cần SSA đã submit). Chặn: phiếu không tick mà có SSA đã submit bắt đầu đúng
+  (4) từ ngày hiệu lực: Submit phiếu (cần SSA đã submit) — hoặc tick `custom_auto_submit_on_effective_date`
+  (user 12/12/2026): job 00:20 `overrides/employee_property/auto_submit.py` submit phiếu nháp tới ngày (savepoint từng
+  phiếu; lỗi → comment "Auto submit failed: …" 1 lần/lý do, thử lại mỗi đêm, liệt kê trong email thứ Hai). Chặn: phiếu không tick mà có SSA đã submit bắt đầu đúng
   ngày phiếu (có SSA trước) → phải tick; phiếu nháp đã có PL → không đổi NV / ngày / Change Salary / SSA (xoá PL
   trước); huỷ SSA đang gắn phiếu đã submit (hoặc phiếu nháp đã có PL) → chặn; SSA amend → phiếu nháp nhận bản mới.
   ⚠ PL tạo từ phiếu nháp: Labor Contract Report hiện chức danh mới chỉ sau khi phiếu được Submit (work history).
@@ -225,6 +232,13 @@ Công cụ Seed Contract History (go-live 21/10) đã bỏ ở v3.
 - **Phụ lục lương** (change_type L): từ SSA mới → Create Labor Contract (ngày hiệu lực = From Date của SSA).
 - **Tạo tay** trên form: chọn Document Type = Appendix, ngày hiệu lực **và SSA** (HR Manager / CnB).
 - PL **không** ảnh hưởng `employment_type`. Job 00:00 đánh `Overdue` cho cả PL quá ngày hiệu lực.
+- **In PL** (user 12/12/2026, mẫu PL-TIQN-0351-2611 = C, PL-TIQN-2139-2611 = L): Print Contract như HĐ, template
+  "Appendix L / C / LC 2026" (cùng body `labor_contract_template/default_templates/appendix.html`, rẽ nhánh theo
+  `appendix.position` / `appendix.salary`). C: Điều 1 bổ nhiệm chức danh mới; L: Điều 1 bảng lương; LC: Điều 1 chức
+  danh + Điều 2 lương; điều cuối = PL là phần không tách rời của HĐ `parent_contract` (ngày ký = `signed_on`, trống →
+  ngày bắt đầu). Chức danh cũ → mới lấy từ bảng Promotion/Transfer (`reference_*`, dòng fieldname `designation`), không
+  có thì Internal Work History ngày trước / ngày hiệu lực (`labor_contract_print._appendix`). Check Data báo thiếu khi
+  PL không có HĐ gốc hoặc C/LC không tìm được chức danh mới. HĐ gốc là thử việc → câu điều chỉnh lương bỏ "khoản a Điều 3".
 - Code: `create_appendix_on_submit` / `remove_appendix_on_cancel` trong `labor_contract.py`, gọi từ
   `overrides/employee_property/employee_{promotion,transfer}.py`; nút ở
   `public/js/custom_scripts/employee_property_update_override.js`.

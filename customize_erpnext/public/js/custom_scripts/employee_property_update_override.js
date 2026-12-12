@@ -203,6 +203,10 @@ frappe.ui.form.on(cur_frm.doctype, {
 	},
 	refresh: function (frm) {
 		tiqn_salary_summary(frm);
+		tiqn_auto_submit_intro(frm);
+	},
+	custom_auto_submit_on_effective_date: function (frm) {
+		tiqn_auto_submit_intro(frm);
 	},
 	custom_change_salary: function (frm) {
 		if (!frm.doc.custom_change_salary) {
@@ -219,3 +223,18 @@ frappe.ui.form.on(cur_frm.doctype, {
 		if (frm.doctype === "Employee Transfer") frm.set_value("custom_salary_structure_assignment", null);
 	},
 });
+
+// Auto Submit on Effective Date (overrides/employee_property/auto_submit.py, job 00:20 daily)
+function tiqn_auto_submit_intro(frm) {
+	const date = frm.doc[TIQN_PROPERTY_DATE_FIELD[frm.doctype]];
+	if (frm.doc.docstatus !== 0 || !frm.doc.custom_auto_submit_on_effective_date || !date) {
+		if (frm._tiqn_auto_intro) frm.set_intro("");
+		frm._tiqn_auto_intro = false;
+		return;
+	}
+	frm._tiqn_auto_intro = true;
+	frm.set_intro(
+		__("Will be submitted automatically at 00:20 on {0}. Prepare everything before then (Salary Structure Assignment submitted, contract appendix).", [frappe.datetime.str_to_user(date)]),
+		"blue"
+	);
+}

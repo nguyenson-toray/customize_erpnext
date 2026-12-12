@@ -350,6 +350,11 @@ scheduler_events = {
         "10 0 * * *": [
             "customize_erpnext.customize_erpnext.doctype.employee_maternity.employee_maternity.scheduled_calculate_all_maternity_statuses",
         ],
+        # Employee Promotion / Transfer: submit the drafts ticked "Auto Submit on Effective Date"
+        # whose date has come (HRMS blocks submitting before it) - 00:20, after Left / maternity.
+        "20 0 * * *": [
+            "customize_erpnext.overrides.employee_property.auto_submit.submit_due_property_updates",
+        ],
         # Uniform Control - 00:30, after auto_mark_employees_as_left: create missing
         # profiles, refresh the Employee fields copied on them, re-sync Shirt/Cap with
         # the rules (no Manual Override) and the reissue due dates / status.

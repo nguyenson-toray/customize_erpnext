@@ -27,7 +27,7 @@ from datetime import date
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import add_days, add_years, cint, formatdate, get_link_to_form, getdate
+from frappe.utils import add_days, add_years, cint, cstr, formatdate, get_link_to_form, getdate
 
 
 # =============================================================================
@@ -90,13 +90,22 @@ SKIP_MISSING_PROBATION_DAYS = "missing_probation_days"
 
 # A new contract (next stage, re-sign) can only be created in the last RENEWAL_WINDOW_DAYS days
 # of the contract before it (user 11/12/2026: no contracts created long in advance, out of
-# control). Checked when the contract is inserted - by hand, Data Import, the daily job,
+# control; 7 days - user 12/12/2026). Checked when the contract is inserted - by hand, Data Import, the daily job,
 # Review Expiring Contracts or "Create Labor Contract" on the SSA. The daily job's
-# Employment Type.custom_warning_before (7 / 14 / 30) stays inside it.
-RENEWAL_WINDOW_DAYS = 30
+# Employment Type.custom_warning_before (7 / 14 / 30) is capped by it.
+RENEWAL_WINDOW_DAYS = 7
 
 # Who may create an opening contract (Create Opening Contracts / the form)
 OPENING_ROLES = ("HR Manager", "System Manager")
+
+# A Signed document is the signed paper (user 12/12/2026): only the signing date and the scan
+# change. To correct it, set Status back to Upcoming and save first (Track Changes keeps who
+# and when), then edit. Fetched info fields may still be filled in when empty.
+SIGNED_LOCKED_FIELDS = (
+	"employee", "document_type", "contract_type", "start_date", "change_type", "is_opening",
+	"salary_structure_assignment", "next_stage_created",
+)
+SIGNED_LOCKED_INFO_FIELDS = ("section", "group", "date_of_joining")
 
 
 def get_next_contract_type(current_type):
@@ -173,6 +182,7 @@ class LaborContract(Document):
 		self.name = name
 
 	def validate(self):
+		self.validate_signed_lock()
 		if self.document_type == APPENDIX:
 			if self.is_opening:
 				frappe.throw(_("An appendix cannot be an opening contract."))
@@ -201,6 +211,31 @@ class LaborContract(Document):
 			self.validate_opening()
 		elif self.is_new():
 			self.validate_renewal_window()
+
+	def validate_signed_lock(self):
+		"""Saved as Signed -> nothing but Status, Signed On and the scan may change in this save
+		(even when Status goes back to Upcoming in the same save: unlock first, then edit)."""
+		before = None if self.is_new() else self.get_doc_before_save()
+		if not before or before.status != "Signed":
+			return
+		def norm(value):
+			return "" if value in (None, "", 0, "0") else cstr(value)
+
+		changed = [f for f in SIGNED_LOCKED_FIELDS if norm(self.get(f)) != norm(before.get(f))] + [
+			f for f in SIGNED_LOCKED_INFO_FIELDS if norm(before.get(f)) and norm(self.get(f)) != norm(before.get(f))
+		]
+		if changed:
+			labels = ", ".join(_(self.meta.get_label(f)) for f in changed)
+			if before.get("is_opening"):
+				# an opening contract stays Signed: a wrong one is deleted and created again
+				message = _("{0} is an opening contract: {1} cannot be changed. Delete it and create it again.").format(
+					self.name, labels
+				)
+			else:
+				message = _("{0} is Signed: {1} cannot be changed. Set Status back to Upcoming and save first, then edit.").format(
+					self.name, labels
+				)
+			frappe.throw(message, title=_("Signed Document"))
 
 	def validate_opening(self):
 		"""Opening contract (plan opening_balance_contract_salary.md): the contract in force today

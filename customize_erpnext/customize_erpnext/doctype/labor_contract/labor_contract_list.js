@@ -252,9 +252,9 @@ function show_opening_result(result, dialog, state, list_view) {
 }
 
 // Server messages are plain text: escape them, then turn Salary Structure Assignment
-// names (HR-SSA-…) into links that open in a new tab, so the dialog stays open.
+// names (SSA-<employee>-01, older HR-SSA-…) into links that open in a new tab, so the dialog stays open.
 function message_with_links(text) {
-	return frappe.utils.escape_html(text || '').replace(/\bHR-SSA-[A-Za-z0-9-]*[A-Za-z0-9]/g, (name) =>
+	return frappe.utils.escape_html(text || '').replace(/\b(?:HR-)?SSA-[A-Za-z0-9-]*[A-Za-z0-9]/g, (name) =>
 		`<a href="/app/salary-structure-assignment/${encodeURIComponent(name)}" target="_blank" rel="noopener">${name}</a>`
 	);
 }

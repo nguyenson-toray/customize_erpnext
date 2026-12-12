@@ -72,13 +72,16 @@ def _send(recipients):
 	until = add_days(today, days)
 	expiring = _expiring(today, until)
 	unsigned = _unsigned()
+	from customize_erpnext.overrides.employee_property.auto_submit import due_drafts
+
+	not_submitted = due_drafts()  # Auto Submit on Effective Date failed (job 00:20)
 
 	frappe.sendmail(
 		recipients=recipients,
 		subject=_("Labor Contracts: {0} ending within {1} days, {2} not signed").format(
 			len(expiring), days, len(unsigned)
 		),
-		message=_build_html(today, until, days, expiring, unsigned),
+		message=_build_html(today, until, days, expiring, unsigned, not_submitted),
 		now=False,
 	)
 
@@ -167,7 +170,27 @@ def _table(headers, rows, total):
 	)
 
 
-def _build_html(today, until, days, expiring, unsigned):
+def _not_submitted_html(not_submitted):
+	"""Promotion / Transfer drafts the nightly Auto Submit could not submit (only when any)."""
+	if not not_submitted:
+		return ""
+	from customize_erpnext.overrides.employee_property.auto_submit import last_failure
+
+	rows = [
+		([
+			f'<a href="{get_url_to_form(doctype, r.name)}">{escape_html(r.name)}</a>',
+			escape_html(_(doctype)), escape_html(r.employee), escape_html(r.employee_name or ""),
+			_dmy(r.effective_date), escape_html(last_failure(doctype, r.name)),
+		], True)
+		for doctype, r in not_submitted
+	]
+	return f"""
+		<h3 style="margin:20px 0 8px;">{_("Promotion / Transfer not submitted automatically")}: {len(rows)}</h3>
+		{_table([_("Document"), _("Type"), _("Employee"), _("Employee Name"), _("Effective Date"), _("Reason")], rows, len(rows))}
+	"""
+
+
+def _build_html(today, until, days, expiring, unsigned, not_submitted=()):
 	expiring_rows = []
 	for r in expiring:
 		if r.next_document:
@@ -206,5 +229,6 @@ def _build_html(today, until, days, expiring, unsigned):
 		{red_note}
 		{_table([_("Document No"), _("Employee"), _("Employee Name"), _("Type"), _("Start / Effective Date"),
 			_("Status"), _("Days Overdue")], unsigned_rows, len(unsigned))}
+		{_not_submitted_html(not_submitted)}
 	</div>
 	"""

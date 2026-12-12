@@ -14,6 +14,7 @@ frappe.ui.form.on('Labor Contract', {
 			);
 		}
 		setup_scan_upload(frm);
+		lock_signed(frm);
 		if (frm.doc.scan) {
 			frm.add_custom_button(__('Download Signed Scan'), () => download_scan(frm));
 		}
@@ -59,6 +60,18 @@ frappe.ui.form.on('Labor Contract', {
 		preview_end_date(frm);
 	},
 });
+
+// A saved Signed document is the signed paper (user 12/12/2026): only Status, Signed On and
+// the scan stay editable. To correct it: Status -> Upcoming, save, then edit (server: validate_signed_lock).
+const SIGNED_LOCKED = ['start_date', 'change_type', 'section', 'group', 'date_of_joining', 'next_stage_created'];
+
+function lock_signed(frm) {
+	const locked = !frm.is_new() && frm.doc.status === 'Signed';
+	SIGNED_LOCKED.forEach((f) => frm.set_df_property(f, 'read_only', locked ? 1 : 0));
+	if (locked && !frm.doc.is_opening) {
+		frm.set_intro(__('Signed: only Signed On and the scan can be changed. To correct this document, set Status back to Upcoming and save first.'), 'blue');
+	}
+}
 
 // New Contract: the employee's previous contract gives the next stage, starting the day
 // after it ends; no contract yet -> probation from the Date of Joining (server:

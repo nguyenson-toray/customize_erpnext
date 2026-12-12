@@ -82,6 +82,9 @@ EMPLOYEE_FIELDS = (
 )
 GENDER_VI = {"Male": "Nam", "Female": "Nữ"}
 SALUTATION_VI = {"Male": "Ông", "Female": "Bà"}
+SALUTATION_EN = {"Male": "Mr", "Female": "Ms"}
+# Appendix (samples PL-TIQN-0351-2611 position, PL-TIQN-2139-2611 salary, user 12/12/2026)
+PROPERTY_DETAILS = {"Employee Promotion": "promotion_details", "Employee Transfer": "transfer_details"}
 # (Employee field, label) that every template prints
 REQUIRED_EMPLOYEE = (
 	("date_of_birth", "Date of Birth"),
@@ -134,6 +137,7 @@ body { font-family: Arial, Helvetica, sans-serif; font-size: 11.5pt; line-height
 .lc-body .lc-ind4 { padding-left: 72pt; } .lc-body .lc-ind5 { padding-left: 90pt; } .lc-body .lc-ind6 { padding-left: 108pt; }
 .lc-body .lc-hang { text-indent: -18pt; }
 .lc-sign td { text-align: center; width: 50%; }
+.lc-body .lc-pl-salary td { border-bottom: 1px dotted #7f9db9; padding: 2pt 0; }
 .lc-nobreak { page-break-inside: avoid; } .lc-body tr { page-break-inside: avoid; }
 """
 
@@ -222,6 +226,62 @@ def _salary(doc):
 	return s
 
 
+def _designation_names(designation):
+	vi = frappe.db.get_value("Designation", designation, "custom_designation_vn") if designation else None
+	return frappe._dict(en=designation or "", vi=vi or designation or "")
+
+
+def _position_change(doc):
+	"""(before, after) designation of an appendix: the Promotion / Transfer it was made from
+	(current -> new), else Internal Work History the day before / on its effective date."""
+	before = after = None
+	table = PROPERTY_DETAILS.get(doc.get("reference_doctype"))
+	if table and doc.get("reference_name"):
+		row = frappe.db.get_value(
+			"Employee Property History",
+			{"parenttype": doc.reference_doctype, "parent": doc.reference_name, "parentfield": table, "fieldname": "designation"},
+			["current", "new"],
+			as_dict=True,
+		)
+		if row:
+			before, after = row.current, row.new
+	if not after and doc.start_date:
+		from customize_erpnext.customize_erpnext.doctype.labor_contract.labor_contract import positions_at
+
+		old, new = positions_at([(doc.employee, add_days(doc.start_date, -1)), (doc.employee, doc.start_date)])
+		before, after = before or old.get("designation"), new.get("designation")
+	return _designation_names(before), _designation_names(after)
+
+
+def _appendix(doc, emp):
+	"""What an appendix prints besides the salary: the contract it belongs to, the position change."""
+	if doc.document_type != APPENDIX:
+		return None
+	parent = (
+		frappe.db.get_value(
+			LABOR_CONTRACT, doc.parent_contract, ["name", "contract_type", "start_date", "signed_on"], as_dict=True
+		)
+		if doc.parent_contract
+		else None
+	) or frappe._dict()
+	before, after = _position_change(doc)
+	change = doc.change_type or ""
+	return frappe._dict(
+		number=doc.name,
+		start=doc.start_date,
+		change_type=change,
+		salary=change in ("L", "LC"),
+		position=change in ("C", "LC"),
+		contract_number=parent.get("name") or "",
+		# "signed on" of the contract: its signing date, else its start
+		contract_signed=parent.get("signed_on") or parent.get("start_date"),
+		contract_probation="probation" in cstr(parent.get("contract_type")).lower(),
+		position_before=before,
+		position_after=after,
+		salutation_en=SALUTATION_EN.get(emp.get("gender"), "Mr/Ms"),
+	)
+
+
 def build_context(doc, document_date=None):
 	emp = _employee(doc.employee)
 	contract_days = cint(frappe.db.get_value("Employment Type", doc.contract_type, "custom_period")) if doc.contract_type else 0
@@ -230,6 +290,7 @@ def build_context(doc, document_date=None):
 		"emp": emp,
 		"employer": employer(),
 		"salary": _salary(doc),
+		"appendix": _appendix(doc, emp),
 		"contract": frappe._dict(
 			number=doc.name,
 			days=contract_days,
@@ -321,6 +382,11 @@ def missing_data(doc, template=None, settings=None, emp=None, kind=CONTRACT):
 		reasons.append(_("Not bound to a Salary Structure Assignment (no salary to print)."))
 	if not doc.start_date:
 		reasons.append(_("Start Date is empty."))
+	if doc.document_type == APPENDIX:
+		if not doc.parent_contract:
+			reasons.append(_("The appendix is not linked to a contract (Parent Contract is empty)."))
+		if doc.change_type in ("C", "LC") and not _position_change(doc)[1].en:
+			reasons.append(_("No new designation found for the appendix (Promotion / Transfer or Internal Work History)."))
 	emp = emp or _employee(doc.employee)
 	empty = [_(label) for field, label in REQUIRED_EMPLOYEE if not emp.get(field)]
 	if empty:
