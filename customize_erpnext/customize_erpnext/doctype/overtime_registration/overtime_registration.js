@@ -43,6 +43,7 @@ frappe.ui.form.on("Overtime Registration", {
             frm.$wrapper.on('dirty', () => {
                 render_ot_unsaved_banner(frm);
                 render_ot_hours_summary(frm);
+                update_ot_print_button(frm);
             });
         }
         if (!frm._ot_delete_warning) {
@@ -381,27 +382,20 @@ html[data-theme="dark"] .ot-help-banner {
 }
 .ot-help-banner .ot-help-btn:hover { background: #92400e; border-color: #92400e; color: #fff; }
 .ot-unsaved-banner {
-    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin: 0 0 12px;
-    padding: 10px 12px; border-radius: 10px; background: var(--bg-red); color: var(--text-on-red);
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0 0 10px;
+    padding: 4px 6px 4px 12px; border-radius: 8px; background: var(--bg-red); color: var(--text-on-red);
 }
-.ot-unsaved-banner .ot-unsaved-icon {
-    flex: none; width: 26px; height: 26px; border-radius: 50%;
-    display: inline-flex; align-items: center; justify-content: center;
-    background: var(--text-on-red); color: var(--bg-red); font-weight: 700;
-}
-.ot-unsaved-banner .ot-unsaved-text { flex: 1 1 280px; min-width: 0; font-size: 13px; }
-.ot-unsaved-banner .ot-unsaved-title { font-weight: 600; }
-.ot-unsaved-banner .ot-unsaved-help { font-size: 12px; margin-top: 2px; }
-.ot-unsaved-banner .ot-unsaved-actions { flex: none; display: flex; gap: 8px; }
+.ot-unsaved-banner .ot-unsaved-title { flex: 1 1 200px; min-width: 0; font-size: 13px; font-weight: 600; }
+.ot-unsaved-banner .ot-unsaved-actions { flex: none; display: flex; gap: 6px; }
 .ot-unsaved-banner .ot-unsaved-save,
 .ot-unsaved-banner .ot-unsaved-save:hover {
     background: var(--text-on-red); border: 1px solid var(--text-on-red); color: var(--bg-red);
-    font-weight: 600; min-height: 36px; padding: 4px 16px;
+    font-weight: 600; min-height: 28px; padding: 2px 14px;
 }
 .ot-unsaved-banner .ot-unsaved-discard,
 .ot-unsaved-banner .ot-unsaved-discard:hover {
     background: transparent; border: 1px solid var(--text-on-red); color: var(--text-on-red);
-    font-weight: 600; min-height: 36px; padding: 4px 14px;
+    font-weight: 600; min-height: 28px; padding: 2px 12px;
 }
 /* "Add Employees" + "View Summary Table" + "Print" on one row */
 .frappe-control[data-fieldname="get_employees_button"] .control-input {
@@ -663,8 +657,7 @@ html[data-theme="dark"] .ot-reg-modal .ot-tab-blocked { color: #1c1c1c; }
 
     .ot-pivot { max-height: calc(100dvh - 170px); -webkit-overflow-scrolling: touch; }
     .ot-help-banner .ot-help-btn { min-height: 44px; padding: 6px 20px; font-size: 14px; }
-    .ot-unsaved-banner .ot-unsaved-actions { flex: 1 1 100%; }
-    .ot-unsaved-banner .ot-unsaved-actions .btn { flex: 1 1 0; min-height: 44px; font-size: 14px; }
+    .ot-unsaved-banner .ot-unsaved-actions .btn { min-height: 40px; font-size: 14px; }
 
     .ot-reg-modal .ot-tab { min-height: 44px; padding: 10px 16px; font-size: 15px; }
     .ot-pivot .ot-slot-del, .ot-pivot .ot-emp-del { min-width: 28px; min-height: 28px; font-size: 18px; }
@@ -2312,6 +2305,11 @@ function check_all_before_save(frm, opts) {
     }
     // empty table: Frappe reports the missing mandatory table itself
     if (!(frm.doc.ot_employees || []).some(d => d.employee)) return save();
+    // Consecutive slots of one employee on one day (17:00–19:00 + 19:00–20:00): merge /
+    // keep the earliest / delete them all (user 11/12/2026). Asked before the rules check,
+    // so the server checks the rows as they will be saved.
+    const chains = ot_contiguous_chains(frm);
+    if (chains.length) return show_ot_contiguous_dialog(frm, chains, () => check_all_before_save(frm, opts));
     if (frm._ot_checking) return;   // Save pressed again while checking
     frm._ot_checking = true;
 
@@ -2327,6 +2325,106 @@ function check_all_before_save(frm, opts) {
         console.error('Pre-save check failed — saving without it (the server checks again)', e);
         save();
     });
+}
+
+// Consecutive slots: same employee + same date, a row beginning exactly when another ends
+// (17:00–19:00 + 19:00–20:00; a 1-minute gap is not consecutive). Returns chains of 2+
+// rows, each sorted by begin time, chains in form order. Overlaps are the server's R4.
+function ot_contiguous_chains(frm) {
+    const groups = new Map();
+    (frm.doc.ot_employees || []).forEach(row => {
+        const b = ot_time_to_minutes(row.begin_time);
+        const e = ot_time_to_minutes(row.end_time);
+        if (!row.employee || !row.date || b === null || e === null || e <= b) return;
+        const key = row.employee + '|' + row.date;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push({ row, b, e });
+    });
+    const chains = [];
+    groups.forEach(items => {
+        items.sort((x, y) => x.b - y.b || x.e - y.e);
+        let chain = [items[0]];
+        items.slice(1).forEach(it => {
+            if (it.b === chain[chain.length - 1].e) {
+                chain.push(it);
+            } else {
+                if (chain.length > 1) chains.push(chain);
+                chain = [it];
+            }
+        });
+        if (chain.length > 1) chains.push(chain);
+    });
+    return chains.sort((x, y) => Math.min(...x.map(c => c.row.idx)) - Math.min(...y.map(c => c.row.idx)));
+}
+
+// Merge: one row from the earliest begin to the latest end (the earliest row is kept, at its
+// place); reasons = the distinct non-empty ones, "; ". Keep the earliest: the later rows are
+// deleted. Delete all: every row of the chains, nothing saved (the user adds them again).
+// Closing the dialog: nothing changed, nothing saved.
+function show_ot_contiguous_dialog(frm, chains, go_on) {
+    const fmt = t => String(t || '').slice(0, 5);
+    const rows_html = chains.map(chain => {
+        const first = chain[0].row;
+        const last = chain[chain.length - 1].row;
+        return '<tr><td>' + ot_esc(first.employee) + ' · ' + ot_esc(first.employee_name || '') + '</td>'
+            + '<td>' + ot_esc(frappe.datetime.str_to_user(first.date)) + '</td>'
+            + '<td>' + chain.map(c => ot_esc(fmt(c.row.begin_time) + '–' + fmt(c.row.end_time))).join(' + ') + '</td>'
+            + '<td><b>' + ot_esc(fmt(first.begin_time) + '–' + fmt(last.end_time)) + '</b></td></tr>';
+    }).join('');
+    const row_count = chains.reduce((n, chain) => n + chain.length, 0);
+    const html = '<p>' + ot_esc(__('{0} employee-day(s) have consecutive time slots (one slot begins when the previous one ends). What do you want to do?', [chains.length])) + '</p>'
+        + '<div style="max-height: 50vh; overflow: auto;"><table class="table table-bordered table-sm" style="margin: 0;">'
+        + '<thead><tr><th>' + ot_esc(__('Employee')) + '</th><th>' + ot_esc(__('Date')) + '</th>'
+        + '<th>' + ot_esc(__('Time slots')) + '</th><th>' + ot_esc(__('After merging')) + '</th></tr></thead>'
+        + '<tbody>' + rows_html + '</tbody></table></div>'
+        + '<ul style="margin: 12px 0 0; padding-left: 18px;">'
+        + '<li><b>' + ot_esc(__('Merge')) + '</b>: ' + ot_esc(__('one row per employee-day, from the first begin time to the last end time, then save')) + '</li>'
+        + '<li><b>' + ot_esc(__('Keep the earliest slot')) + '</b>: ' + ot_esc(__('delete the later slots, then save')) + '</li>'
+        + '<li><b>' + ot_esc(__('Delete all to re-add')) + '</b>: ' + ot_esc(__('delete these {0} row(s) without saving, then add them again with the right time', [row_count])) + '</li>'
+        + '</ul>';
+
+    const apply = (mode) => {
+        dialog.hide();
+        const remove = [];
+        chains.forEach(chain => {
+            const first = chain[0].row;
+            if (mode === 'merge') {
+                first.end_time = chain[chain.length - 1].row.end_time;
+                const keys = new Set();
+                first.reason = chain.map(c => (c.row.reason || '').trim()).filter(text => {
+                    const key = ot_reason_key(text);
+                    if (!key || keys.has(key)) return false;
+                    keys.add(key);
+                    return true;
+                }).join('; ');
+            }
+            if (mode === 'delete') remove.push(first.name);
+            chain.slice(1).forEach(c => remove.push(c.row.name));
+        });
+        ot_delete_rows(frm, remove);   // marks dirty, refreshes the grid and the common reason
+        if (mode === 'merge') {
+            frappe.show_alert({ message: __('Merged {0} consecutive time slot(s)', [row_count]), indicator: 'blue' });
+        } else if (mode === 'keep') {
+            frappe.show_alert({ message: __('Deleted {0} later time slot(s)', [row_count - chains.length]), indicator: 'blue' });
+        } else {
+            frappe.show_alert({ message: __('Deleted {0} row(s): add them again, then save', [row_count]), indicator: 'orange' }, 8);
+            return;
+        }
+        go_on();
+    };
+
+    const dialog = new frappe.ui.Dialog({
+        title: __('Consecutive time slots'),
+        size: 'large',
+        fields: [{ fieldtype: 'HTML', fieldname: 'body_html' }],
+        primary_action_label: __('Merge'),
+        primary_action: () => apply('merge'),
+        secondary_action_label: __('Keep the earliest slot'),
+        secondary_action: () => apply('keep'),
+    });
+    dialog.add_custom_action(__('Delete all to re-add'), () => apply('delete'), 'btn-danger');
+    dialog.get_field('body_html').$wrapper.html(html);
+    dialog.show();
 }
 
 // More blocking issues than this → one summary instead of a card each (user chốt 13/11/2026)
@@ -3040,6 +3138,18 @@ function render_ot_inline_pivot_button(frm) {
             .insertAfter($w.find('.ot-inline-pivot'));
     }
     $w.find('.ot-inline-print').toggle(!frm.is_new());
+    update_ot_print_button(frm);
+}
+
+// Unsaved changes → "Print" greyed out and relabelled (user 11/12/2026): the printout
+// must match the saved registration. Called on refresh and on every 'dirty' event.
+function update_ot_print_button(frm) {
+    const field = frm.fields_dict.get_employees_button;
+    const $btn = field && field.$wrapper ? field.$wrapper.find('.ot-inline-print') : $();
+    if (!$btn.length) return;
+    const unsaved = frm.is_dirty();
+    $btn.prop('disabled', unsaved)
+        .text(unsaved ? __('Please save before printing') : __('Print', null, 'OT print form button'));
 }
 
 // Help banner at the top of the form — only while the requester is composing
@@ -3142,15 +3252,10 @@ function render_ot_unsaved_banner(frm) {
     }
     if ($banner.length) return;
     ensure_ot_dialog_styles();
-    const help = frm.is_new()
-        ? __('Save: keep this registration · Discard changes: start again with an empty form, nothing is saved')
-        : __('Save: keep the changes · Discard changes: go back to the last saved version, nothing is saved');
+    // Slim one-line bar (user 12/12/2026): title + Discard / Save, no explanation line
+    // (Discard explains itself in its confirm, ot_discard_changes)
     $banner = $(`<div class="ot-unsaved-banner" role="alert">
-        <span class="ot-unsaved-icon" aria-hidden="true">!</span>
-        <div class="ot-unsaved-text">
-            <div class="ot-unsaved-title">${ot_esc(__('This registration has unsaved changes.'))}</div>
-            <div class="ot-unsaved-help">${ot_esc(help)}</div>
-        </div>
+        <div class="ot-unsaved-title">${ot_esc(__('This registration has unsaved changes.'))}</div>
         <div class="ot-unsaved-actions">
             <button type="button" class="btn btn-sm ot-unsaved-discard">${ot_esc(__('Discard changes'))}</button>
             <button type="button" class="btn btn-sm ot-unsaved-save">${ot_esc(__('Save'))}</button>

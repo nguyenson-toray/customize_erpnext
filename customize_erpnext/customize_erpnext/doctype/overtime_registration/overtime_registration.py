@@ -198,6 +198,18 @@ class OvertimeRegistration(Document):
 
     def on_trash(self):
         self.check_synced_lock(_("deleted"))
+        # A deleted registration's number is never given out again (user 12/12/2026):
+        # Frappe lowers the series counter when the last number is deleted, so the next
+        # registration took the same number (OTR-261211-0007 = 4 different registrations,
+        # papers printed with the same number). delete_doc reverts the series only when
+        # doc.naming_series is set (update_naming_series, after on_trash) -> blank it here,
+        # put it back in after_delete (before the Deleted Document copy is written).
+        self.flags.ot_naming_series = self.naming_series
+        self.naming_series = None
+
+    def after_delete(self):
+        if self.flags.get("ot_naming_series"):
+            self.naming_series = self.flags.ot_naming_series
 
     def set_synced_to_mongodb(self):
         """Imported from MongoDB -> already there (ticked). A registration pushed

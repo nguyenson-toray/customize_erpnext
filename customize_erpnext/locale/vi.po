@@ -92449,3 +92449,55 @@ msgstr "Không gộp được"
 #. source: tiqn
 msgid "Merged from {0}: {1} row(s) added, {2} identical row(s) skipped"
 msgstr "Gộp từ {0}: thêm {1} dòng, bỏ qua {2} dòng trùng"
+
+#. source: tiqn
+msgid "Please save before printing"
+msgstr "Hãy lưu trước khi in"
+
+#. source: tiqn
+msgid "Consecutive time slots"
+msgstr "Khung giờ liên tiếp"
+
+#. source: tiqn
+msgid "{0} employee-day(s) have consecutive time slots (one slot begins when the previous one ends). What do you want to do?"
+msgstr "Có {0} trường hợp nhân viên có các khung giờ liên tiếp trong cùng ngày (khung sau bắt đầu đúng lúc khung trước kết thúc). Bạn muốn xử lý thế nào?"
+
+#. source: tiqn
+msgid "Time slots"
+msgstr "Các khung giờ"
+
+#. source: tiqn
+msgid "After merging"
+msgstr "Sau khi gộp"
+
+#. source: tiqn
+msgid "one row per employee-day, from the first begin time to the last end time, then save"
+msgstr "mỗi nhân viên mỗi ngày còn 1 dòng, từ giờ bắt đầu sớm nhất đến giờ kết thúc muộn nhất, rồi lưu"
+
+#. source: tiqn
+msgid "Keep the earliest slot"
+msgstr "Giữ khung giờ sớm nhất"
+
+#. source: tiqn
+msgid "delete the later slots, then save"
+msgstr "xoá các khung giờ phía sau, rồi lưu"
+
+#. source: tiqn
+msgid "Delete all to re-add"
+msgstr "Xoá hết để thêm lại"
+
+#. source: tiqn
+msgid "delete these {0} row(s) without saving, then add them again with the right time"
+msgstr "xoá {0} dòng này (chưa lưu), sau đó thêm lại với giờ cho đúng"
+
+#. source: tiqn
+msgid "Merged {0} consecutive time slot(s)"
+msgstr "Đã gộp {0} khung giờ liên tiếp"
+
+#. source: tiqn
+msgid "Deleted {0} later time slot(s)"
+msgstr "Đã xoá {0} khung giờ phía sau"
+
+#. source: tiqn
+msgid "Deleted {0} row(s): add them again, then save"
+msgstr "Đã xoá {0} dòng: hãy thêm lại rồi lưu"
