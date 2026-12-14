@@ -3,8 +3,8 @@
     and PL-TIQN-2139-2611 (salary, L), user 12/12/2026. LC = position (Article 1) + salary (Article 2).
     English line, then the Vietnamese line in italics. Variables: labor_contract_print.py build_context()
     (appendix: _appendix()). -#}
-{%- set company_en = employer.company_name_en | replace("\n", " ") -%}
-{%- set company_vi = employer.company_name_vi | replace("\n", " ") -%}
+{%- set company_en = employer.company_name_en_line -%}
+{%- set company_vi = employer.company_name_vi_line -%}
 {%- set a = appendix -%}
 {%- set n_salary = 2 if a.position else 1 -%}
 {%- set n_final = n_salary + 1 if a.salary else n_salary -%}

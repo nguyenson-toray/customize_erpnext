@@ -188,6 +188,10 @@ def employer():
 	e = frappe._dict({f: cstr(s.get(f)).strip() for f in EMPLOYER_FIELDS})
 	e.workplace_vi = e.workplace_vi or e.company_address_vi
 	e.workplace_en = e.workplace_en or e.company_address_en
+	# company name on one line: templates need no replace("\n", ...) (a backslash pasted
+	# through a rich-text editor breaks Jinja, user 14/12/2026)
+	e.company_name_en_line = " ".join(e.company_name_en.split())
+	e.company_name_vi_line = " ".join(e.company_name_vi.split())
 	return e
 
 
