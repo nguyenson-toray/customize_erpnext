@@ -302,7 +302,7 @@ function tiqn_render_comparison(frm) {
 				: '';
 		field.$wrapper.html(`
 			<div class="small text-muted" style="margin-bottom:6px">
-				${__('Previous assignment')}: <a href="/app/salary-structure-assignment/${encodeURIComponent(data.previous)}">${esc(data.previous)}</a>
+				${__('Previous assignment')}: <a href="/desk/salary-structure-assignment/${encodeURIComponent(data.previous)}">${esc(data.previous)}</a>
 				· ${__('From Date')} ${esc(frappe.datetime.str_to_user(data.from_date))}
 			</div>
 			<table class="table table-bordered table-sm small" style="max-width: 720px">

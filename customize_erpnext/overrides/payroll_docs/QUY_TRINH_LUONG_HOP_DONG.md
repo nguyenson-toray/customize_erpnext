@@ -156,7 +156,7 @@ Trên phiếu có ô **Change Salary** (đổi lương). Phụ lục cần tạo
 |---|---|---|
 | **Contract Compliance Check** | Danh sách vấn đề cần xử lý, mỗi dòng có "Cần làm gì": không có hợp đồng, hợp đồng đang hiệu lực chưa ký, chưa ký quá 30 ngày, **đổi lương không có phụ lục L**, **đổi chức danh không có phụ lục C**, Employment Type lệch hợp đồng, Signed thiếu scan, Auto Submit lỗi, văn bản gắn SSA nháp. Email thứ Hai có 1 dòng tóm tắt số vấn đề. | HR |
 | **Salary Change Report** | Mỗi lần đổi lương: lương cũ → mới, chênh lệch, %, khoản nào đổi, bậc, lý do, người duyệt, nguồn (Promotion / Transfer / tay hoặc Import), phụ lục kèm theo. | Chỉ người xem được lương |
-| **Dashboard Labor Contract** | Thẻ số: hợp đồng sắp hết hạn chưa có hợp đồng kế tiếp ký, văn bản chưa ký, quá 30 ngày, số vấn đề Compliance, SSA nháp còn lại. Biểu đồ: cơ cấu loại hợp đồng, số hợp đồng hết hạn theo tháng, số văn bản ký theo tháng. Không có số tiền. | HR |
+| **Dashboard Labor Contract** | Thẻ số: hợp đồng sắp hết hạn chưa có hợp đồng kế tiếp ký, văn bản chưa ký, văn bản quá hạn (Overdue: đã qua ngày bắt đầu mà chưa ký), SSA nháp còn lại. Số vấn đề tuân thủ xem ở Contract Compliance Check. Biểu đồ: cơ cấu loại hợp đồng, số hợp đồng hết hạn theo tháng, số văn bản ký theo tháng. Không có số tiền. | HR |
 
 > Nhân viên trong **Attendance Calculation Setting > Exclude Employees** (vd giám đốc nhà máy, chuyên gia) không được theo dõi hợp đồng: không tạo, không nhắc, không báo cáo.
 

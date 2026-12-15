@@ -7,10 +7,7 @@
    "card": "Labor Contract - Unsigned"
   },
   {
-   "card": "Labor Contract - Overdue 30 Days"
-  },
-  {
-   "card": "Labor Contract - Compliance High"
+   "card": "Labor Contract - Overdue"
   },
   {
    "card": "Labor Contract - Draft Salary"
@@ -37,7 +34,7 @@
  "idx": 0,
  "is_default": 0,
  "is_standard": 1,
- "modified": "2026-12-14 12:00:00.000000",
+ "modified": "2026-12-15 17:00:00.000000",
  "modified_by": "Administrator",
  "module": "Customize Erpnext",
  "name": "Labor Contract",

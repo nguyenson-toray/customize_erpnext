@@ -584,6 +584,8 @@ phụ cấp in lên hợp đồng · có in số tài khoản ngân hàng không
   đổi ngày/ghi chú. Nguồn từ `custom_source_doctype`.
 - **Dashboard "Labor Contract"**: `api/labor_contract_dashboard.py` (card `metric`, chart source "Labor Contract Stats"
   `filters_json.chart`), số liệu lấy từ cùng hàm của email thứ Hai / report. Gắn vào sidebar: làm tay ở DB.
+  15/12/2026: bỏ thẻ "Compliance Issues" (Compliance High); "Overdue > 30 Days" → **Overdue** = mọi văn bản
+  status Overdue (cùng điều kiện thẻ Not Signed Yet). Patch `labor_contract_dashboard_drop_old_cards` xoá 2 Number Card cũ.
 - **Salary Review**: đã làm rồi BỎ (user 14/12/2026: tăng lương hàng năm mỗi người một mức, không theo thang/% chung)
   → dùng Download/Import Contract Salary + SSA list "Create Labor Contract" + Print Contracts.
 

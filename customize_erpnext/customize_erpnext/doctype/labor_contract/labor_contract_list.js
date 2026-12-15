@@ -143,7 +143,7 @@ function show_initial_contract_ssa(list_view) {
 // names (SSA-<employee>-01, older HR-SSA-…) into links that open in a new tab, so the dialog stays open.
 function message_with_links(text) {
 	return frappe.utils.escape_html(text || '').replace(/\b(?:HR-)?SSA-[A-Za-z0-9-]*[A-Za-z0-9]/g, (name) =>
-		`<a href="/app/salary-structure-assignment/${encodeURIComponent(name)}" target="_blank" rel="noopener">${name}</a>`
+		`<a href="/desk/salary-structure-assignment/${encodeURIComponent(name)}" target="_blank" rel="noopener">${name}</a>`
 	);
 }
 
@@ -660,7 +660,7 @@ function render_scan_preview(dialog, matches) {
 			}
 			return `<tr>
 				<td>${esc(m.file_name)}</td>
-				<td>${m.contract ? `<a href="/app/labor-contract/${encodeURIComponent(m.contract)}" target="_blank">${esc(m.contract)}</a>` : ''}</td>
+				<td>${m.contract ? `<a href="/desk/labor-contract/${encodeURIComponent(m.contract)}" target="_blank">${esc(m.contract)}</a>` : ''}</td>
 				<td>${esc(m.employee_name || '')}</td>
 				<td>${esc(m.status ? __(m.status) : '')}</td>
 				<td>${result}</td>

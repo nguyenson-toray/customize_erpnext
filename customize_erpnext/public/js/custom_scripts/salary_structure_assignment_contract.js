@@ -22,13 +22,20 @@ window.tiqn_create_contracts = function (names, after) {
 		'Salary + Position Appendix': __('Salary + Position Appendix'),
 	};
 	const scan = !(names && names.length);
+	// /desk route: opens in the desk without reloading the page (and closes this dialog)
+	const link = (name) => frappe.utils.get_form_link('Labor Contract', name, true);
+	// after creating: the new documents, one click each (user 15/12/2026)
+	const created_banner = (names_created) =>
+		names_created.length
+			? `<div class="alert alert-success small" style="margin-bottom: 10px">
+				${__('Created (Upcoming) - click to open and check:')}
+				${names_created.map((n) => `<b>${link(n)}</b>`).join(' · ')}</div>`
+			: '';
 
 	const table = (rows, done) => {
 		const body = rows
 			.map((p) => {
-				const created = p.labor_contract
-					? `<a href="/app/labor-contract/${encodeURIComponent(p.labor_contract)}">${esc(p.labor_contract)}</a>`
-					: '';
+				const created = p.labor_contract ? `<b>${link(p.labor_contract)}</b>` : '';
 				const what = p.action
 					? `<span class="indicator-pill ${done && !p.labor_contract ? 'red' : 'green'}">${esc(ACTION[p.action] || p.action)}</span>
 					   <div class="small">${esc(p.contract_type ? __(p.contract_type) : '')} · ${date(p.start_date)}</div>`
@@ -104,9 +111,23 @@ window.tiqn_create_contracts = function (names, after) {
 						})
 						.then((res) => {
 							const result = res.message || [];
-							const created = result.filter((p) => p.labor_contract).length;
-							d.fields_dict.rows.$wrapper.html(table(result, true));
-							d.set_primary_action(__('Close'), () => d.hide());
+							const created_names = result.filter((p) => p.labor_contract).map((p) => p.labor_contract);
+							const created = created_names.length;
+							d.fields_dict.rows.$wrapper.html(created_banner(created_names) + table(result, true));
+							if (created === 1) {
+								d.set_primary_action(__('Open {0}', [created_names[0]]), () => {
+									d.hide();
+									frappe.set_route('Form', 'Labor Contract', created_names[0]);
+								});
+							} else if (created > 1) {
+								d.set_primary_action(__('Open in Labor Contract List'), () => {
+									d.hide();
+									frappe.route_options = { name: ['in', created_names] };
+									frappe.set_route('List', 'Labor Contract');
+								});
+							} else {
+								d.set_primary_action(__('Close'), () => d.hide());
+							}
 							frappe.show_alert({
 								message: __('{0} document(s) created', [created]),
 								indicator: created ? 'green' : 'orange',

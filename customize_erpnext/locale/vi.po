@@ -93397,3 +93397,11 @@ msgstr "Được tính vào lương đóng bảo hiểm (BHXH/BHYT/BHTN) của P
 #. source: tiqn
 msgid "Not used (15/12/2026): the appendix is created with the button Create Contract Appendix, or automatically on submit when needed."
 msgstr "Không dùng nữa (15/12/2026): phụ lục được tạo bằng nút Tạo phụ lục hợp đồng, hoặc tự tạo khi Submit nếu cần."
+
+#. source: tiqn
+msgid "Created (Upcoming) - click to open and check:"
+msgstr "Đã tạo (Sắp tới) - bấm để mở và kiểm tra:"
+
+#. source: tiqn
+msgid "Open in Labor Contract List"
+msgstr "Mở trong danh sách hợp đồng lao động"

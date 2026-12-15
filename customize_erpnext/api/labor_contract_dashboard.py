@@ -46,16 +46,12 @@ def unsigned_documents():
 	return len(_unsigned())
 
 
-def overdue_30():
-	from customize_erpnext.customize_erpnext.report.contract_compliance_check.contract_compliance_check import get_issues
+def overdue_documents():
+	"""Unsigned documents past their start date (status Overdue), however many days (user 15/12/2026:
+	was "Overdue > 30 Days"). Same rows as "Not Signed Yet", status Overdue only."""
+	from customize_erpnext.customize_erpnext.doctype.labor_contract_settings.labor_contract_settings import _unsigned
 
-	return len(get_issues(_today(), ["OVERDUE_30"]))
-
-
-def compliance_issues():
-	from customize_erpnext.customize_erpnext.report.contract_compliance_check.contract_compliance_check import count_issues
-
-	return count_issues(_today())
+	return sum(1 for r in _unsigned() if r.status == "Overdue")
 
 
 def draft_ssa():
@@ -72,8 +68,7 @@ def draft_ssa():
 CARD_METRICS = {
 	"expiring": expiring_without_next,
 	"unsigned": unsigned_documents,
-	"overdue_30": overdue_30,
-	"compliance_high": compliance_issues,
+	"overdue": overdue_documents,
 	"draft_ssa": draft_ssa,
 }
 
