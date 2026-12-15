@@ -17,7 +17,6 @@ from frappe.utils import (
 	cint,
 	date_diff,
 	escape_html,
-	get_url,
 	get_url_to_form,
 	getdate,
 	split_emails,
@@ -74,8 +73,8 @@ def _send(recipients):
 	until = add_days(today, days)
 	expiring = _expiring(today, until)
 	unsigned = _unsigned()
-	# Auto Submit failures are no longer listed here: they are one issue type of the Contract
-	# Compliance Check, counted in the summary line (user 14/12/2026).
+	# Auto Submit failures are not listed here (user 14/12/2026). The Contract Compliance Check
+	# summary line was removed when the report was disabled (user 15/12/2026).
 
 	frappe.sendmail(
 		recipients=recipients,
@@ -174,21 +173,6 @@ def _table(headers, rows, total):
 	)
 
 
-def _compliance_html():
-	"""One line: open problems of the Contract Compliance Check report (only when any)."""
-	from customize_erpnext.customize_erpnext.report.contract_compliance_check.contract_compliance_check import count_issues
-
-	count = count_issues()
-	if not count:
-		return ""
-	url = get_url("/app/query-report/Contract Compliance Check")
-	return (
-		f'<p style="margin:20px 0 0;"><b>{_("Contract Compliance Check")}</b>: '
-		f'<span style="color:#c2410c;">{_("{0} issue(s)").format(count)}</span> — '
-		f'<a href="{url}">{_("Open the report")}</a></p>'
-	)
-
-
 def _build_html(today, until, days, expiring, unsigned):
 	expiring_rows = []
 	for r in expiring:
@@ -228,6 +212,5 @@ def _build_html(today, until, days, expiring, unsigned):
 		{red_note}
 		{_table([_("Document No"), _("Employee"), _("Employee Name"), _("Type"), _("Start / Effective Date"),
 			_("Status"), _("Days Overdue")], unsigned_rows, len(unsigned))}
-		{_compliance_html()}
 	</div>
 	"""

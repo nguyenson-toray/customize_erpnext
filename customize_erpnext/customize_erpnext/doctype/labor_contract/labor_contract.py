@@ -1495,7 +1495,7 @@ def appendix_needed(doc):
 def create_appendix_on_submit(doc):
 	"""Employee Promotion / Transfer on_submit: the safety net for a forgotten appendix.
 	Never blocks the submit (Auto Submit on Effective Date included): when the appendix
-	cannot be made, the document is still submitted and Contract Compliance Check lists it."""
+	cannot be made, the document is still submitted and an Error Log is written."""
 	if _appendix_of(doc.doctype, doc.name) or not appendix_needed(doc):
 		return
 	start = tracking_start_date()
@@ -1510,7 +1510,7 @@ def create_appendix_on_submit(doc):
 		frappe.clear_messages()
 		frappe.log_error(title=f"Contract appendix not created on submit: {doc.doctype} {doc.name}")
 		frappe.msgprint(
-			_("Contract appendix not created: use Create Contract Appendix on this document (Contract Compliance Check lists it until then)."),
+			_("Contract appendix not created: use Create Contract Appendix on this document."),
 			indicator="orange",
 			alert=True,
 		)

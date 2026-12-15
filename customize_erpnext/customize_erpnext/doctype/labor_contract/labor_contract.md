@@ -575,6 +575,11 @@ phụ cấp in lên hợp đồng · có in số tài khoản ngân hàng không
 
 ## Báo cáo, Dashboard (user 14/12/2026, plan `.claude/plans/contract_salary_reports.md`)
 
+> **15/12/2026: user TẮT (Disabled) Contract Compliance Check (chỉ còn System Manager) và Labor Contract Timeline.**
+> Đã gỡ theo: dòng tóm tắt trong email thứ Hai (`_compliance_html` xoá), câu báo khi Submit không tạo được phụ lục,
+> QUY_TRINH / slide, link trong 2 Custom Sidebar (Payroll, HR Setup). Code report giữ nguyên (`get_issues` / `count_issues`
+> không còn ai gọi ngoài report). Các mô tả bên dưới nhắc tới report này là lịch sử.
+
 - **Contract Compliance Check** (`report/contract_compliance_check`): `get_issues(as_of, codes)` — 9 mã (ISSUES), mỗi mã 1
   hàm tìm (FINDERS), không số tiền. `DRAFT_SSA` ẩn mặc định. `POSITION_WITHOUT_APPENDIX` chỉ tính phiếu từ Tracking Start
   Date. `SALARY_WITHOUT_APPENDIX`: SSA submit đang hiệu lực không gắn văn bản nào + số tiền HĐ khác SSA của văn bản mới nhất
@@ -619,8 +624,9 @@ Print Contracts không tick dòng nào → dialog có ô **Documents** (MultiSel
 ## Sidebar (DB, Custom Sidebar — 14/12/2026)
 
 Payroll › TIQN: Labor Contract, Template, Settings, Salary Scale, Contract Salary Tool, Contract Salary Report, Salary
-Change Report, Contract Compliance Check, Labor Contract Report, Labor Contract Timeline, Labor Contract Dashboard.
-HR Setup: Labor Contract Dashboard (sau HR Overview), Contract Compliance Check (TIQN Reports). Lớp site, không có trong
+Change Report, Labor Contract Report, Labor Contract Dashboard.
+HR Setup: Labor Contract Dashboard (sau HR Overview), Labor Contract Report (TIQN Reports). 15/12/2026: gỡ Contract
+Compliance Check + Labor Contract Timeline (report đã tắt). Lớp site, không có trong
 fixture → site dev thêm tay. External Personnel chuyển sang sidebar Shoe Rack (file app + `build_navigation.py`).
 
 ### SSA nháp đầu kỳ cho văn bản giữ nguyên lương (15/12/2026)

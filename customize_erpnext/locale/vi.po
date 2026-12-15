@@ -93405,3 +93405,7 @@ msgstr "Đã tạo (Sắp tới) - bấm để mở và kiểm tra:"
 #. source: tiqn
 msgid "Open in Labor Contract List"
 msgstr "Mở trong danh sách hợp đồng lao động"
+
+#. source: tiqn
+msgid "Contract appendix not created: use Create Contract Appendix on this document."
+msgstr "Chưa tạo được phụ lục hợp đồng: bấm Tạo phụ lục hợp đồng trên phiếu này."

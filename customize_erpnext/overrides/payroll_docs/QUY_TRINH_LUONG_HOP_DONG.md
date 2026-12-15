@@ -45,8 +45,6 @@ Hai câu hỏi:
 | Chỉ đổi bộ phận | – | Không tạo |
 | Chỉ đổi lương đóng BH | ✔ | Không tạo |
 
-Thiếu Labor Contract cần tạo thì **Contract Compliance Check** báo (*Salary changed without appendix*, *Designation changed without appendix*).
-
 **Giai đoạn đầu — lương còn là SSA nháp mẫu:** Contract kế tiếp và Appendix C (giữ nguyên lương) **vẫn tạo được**, dùng chung SSA nháp của hợp đồng đầu kỳ; sửa SSA nháp thì lương trên các văn bản này cập nhật theo. Nhưng **chưa In và chưa Signed được** (*"SSA-… is still a draft: enter the real salary and submit it before printing."*) cho tới khi HR nhập lương thật và **Submit** SSA.
 
 ---
@@ -90,8 +88,8 @@ Trên phiếu có ô **Change Salary** (đổi lương). Phụ lục cần tạo
 1. Tạo phiếu **nháp**; đổi lương thì tick **Change Salary**.
 2. Nếu đổi lương: bấm **Create Salary Assignment**. SSA mới tự nạp lương cũ, From Date = ngày hiệu lực của phiếu, lý do điền sẵn (vd *"Designation: A → B"*). Sửa lương → xem bảng so sánh → **Save → Submit**.
 3. Bấm nút **Create Contract Appendix** trên phiếu nháp để in và ký phụ lục **trước** ngày hiệu lực.
-4. Đến ngày hiệu lực: **Submit phiếu** (hệ thống không cho Submit sớm hơn). Để khỏi phải nhớ ngày: tick **Auto Submit on Effective Date** trên phiếu nháp, hệ thống tự Submit lúc 00:20 đúng ngày. Phiếu không tự Submit được (vd SSA chưa Submit) vẫn là nháp, có ghi chú lý do trên phiếu và nằm trong **Contract Compliance Check** (email thứ Hai có dòng tóm tắt số vấn đề) cho tới khi HR xử lý.
-5. **Quên bấm Create Contract Appendix?** Khi phiếu được Submit (kể cả Auto Submit), phiếu đổi chức danh hoặc đổi lương mà chưa có phụ lục thì hệ thống **tự tạo** phụ lục (C hoặc LC, trạng thái Upcoming) → HR in và ký ngay. Không tạo được (vd SSA đang hiệu lực còn là nháp) thì phiếu vẫn Submit, phiếu nằm trong **Contract Compliance Check** cho tới khi HR bấm **Create Contract Appendix** trên phiếu.
+4. Đến ngày hiệu lực: **Submit phiếu** (hệ thống không cho Submit sớm hơn). Để khỏi phải nhớ ngày: tick **Auto Submit on Effective Date** trên phiếu nháp, hệ thống tự Submit lúc 00:20 đúng ngày. Phiếu không tự Submit được (vd SSA chưa Submit) vẫn là nháp, có ghi chú lý do trên phiếu; HR xử lý lý do rồi Submit tay.
+5. **Quên bấm Create Contract Appendix?** Khi phiếu được Submit (kể cả Auto Submit), phiếu đổi chức danh hoặc đổi lương mà chưa có phụ lục thì hệ thống **tự tạo** phụ lục (C hoặc LC, trạng thái Upcoming) → HR in và ký ngay. Không tạo được (vd SSA đang hiệu lực còn là nháp) thì phiếu vẫn Submit; HR bấm **Create Contract Appendix** trên phiếu.
 
 **Các chốt chặn:**
 - Đổi lương mà SSA chưa Submit → không Submit được phiếu.
@@ -148,15 +146,14 @@ Trên phiếu có ô **Change Salary** (đổi lương). Phụ lục cần tạo
    - Xong bấm **Open Imported Drafts** → kiểm tra → **Submit** (tick nhiều → Actions → Submit).
 4. **Danh sách SSA → Create Labor Contract** (không tick = mọi SSA còn thiếu văn bản): hệ thống đề xuất **phụ lục lương (L)** cho từng người → Create.
 5. **Danh sách Labor Contract → tick các phụ lục → Print Contracts** → in cả đợt → ký → Upload Signed Scans / Mark as Signed.
-6. Đối chiếu: **Salary Change Report** lọc theo khoảng ngày hiệu lực; **Contract Compliance Check** báo người nào đổi lương mà chưa có phụ lục.
+6. Đối chiếu: **Salary Change Report** lọc theo khoảng ngày hiệu lực; dòng không có Labor Contract = đổi lương chưa có phụ lục.
 
 ## 11. Báo cáo & Dashboard
 
 | Công cụ | Dùng để | Ai xem |
 |---|---|---|
-| **Contract Compliance Check** | Danh sách vấn đề cần xử lý, mỗi dòng có "Cần làm gì": không có hợp đồng, hợp đồng đang hiệu lực chưa ký, chưa ký quá 30 ngày, **đổi lương không có phụ lục L**, **đổi chức danh không có phụ lục C**, Employment Type lệch hợp đồng, Signed thiếu scan, Auto Submit lỗi, văn bản gắn SSA nháp. Email thứ Hai có 1 dòng tóm tắt số vấn đề. | HR |
 | **Salary Change Report** | Mỗi lần đổi lương: lương cũ → mới, chênh lệch, %, khoản nào đổi, bậc, lý do, người duyệt, nguồn (Promotion / Transfer / tay hoặc Import), phụ lục kèm theo. | Chỉ người xem được lương |
-| **Dashboard Labor Contract** | Thẻ số: hợp đồng sắp hết hạn chưa có hợp đồng kế tiếp ký, văn bản chưa ký, văn bản quá hạn (Overdue: đã qua ngày bắt đầu mà chưa ký), SSA nháp còn lại. Số vấn đề tuân thủ xem ở Contract Compliance Check. Biểu đồ: cơ cấu loại hợp đồng, số hợp đồng hết hạn theo tháng, số văn bản ký theo tháng. Không có số tiền. | HR |
+| **Dashboard Labor Contract** | Thẻ số: hợp đồng sắp hết hạn chưa có hợp đồng kế tiếp ký, văn bản chưa ký, văn bản quá hạn (Overdue: đã qua ngày bắt đầu mà chưa ký), SSA nháp còn lại. Biểu đồ: cơ cấu loại hợp đồng, số hợp đồng hết hạn theo tháng, số văn bản ký theo tháng. Không có số tiền. | HR |
 
 > Nhân viên trong **Attendance Calculation Setting > Exclude Employees** (vd giám đốc nhà máy, chuyên gia) không được theo dõi hợp đồng: không tạo, không nhắc, không báo cáo.
 
@@ -176,6 +173,6 @@ Dùng **một lần** ở giai đoạn đầu để có dữ liệu mẫu cho HR
 
 | Sidebar | Mục |
 |---|---|
-| **Payroll** › TIQN | Labor Contract · Labor Contract Template · Labor Contract Settings · Salary Scale · Contract Salary Tool · Contract Salary Report · Salary Change Report · Contract Compliance Check · Labor Contract Report · Labor Contract Timeline · Labor Contract Dashboard |
-| **HR Setup** | Labor Contract Dashboard (dưới HR Overview) · Labor Contract (TIQN Employee) · Labor Contract Report, Labor Contract Timeline, Contract Compliance Check (TIQN Reports) |
+| **Payroll** › TIQN | Labor Contract · Labor Contract Template · Labor Contract Settings · Salary Scale · Contract Salary Tool · Contract Salary Report · Salary Change Report · Labor Contract Report · Labor Contract Dashboard |
+| **HR Setup** | Labor Contract Dashboard (dưới HR Overview) · Labor Contract (TIQN Employee) · Labor Contract Report (TIQN Reports) |
 | **Payroll** | Salary Structure Assignment (danh sách SSA: Download / Import Contract Salary, Create Labor Contract) · Salary Component (ô In Insurance Salary) |

@@ -14,7 +14,7 @@ QUY TẮC BẮT BUỘC
 1. Chỉ dùng đúng chữ trong phần NỘI DUNG bên dưới. KHÔNG tự thêm, diễn giải, tóm tắt lại, dịch hay sửa chữ. Không thêm tiêu đề phụ, khẩu hiệu, số liệu, ví dụ hay chú thích ngoài nội dung.
 2. Nếu thiếu chỗ: giảm cỡ chữ hoặc giãn bố cục — KHÔNG cắt bớt nội dung.
 3. Mỗi đoạn chữ là MỘT text box riêng, sửa được (không gộp nhiều đoạn vào một box, không chuyển chữ thành ảnh). Tôi sẽ tự sửa chữ sau.
-4. Giữ nguyên tên tiếng Anh của nút/màn hình, in đậm: Salary Structure Assignment, Create Labor Contract, Review Expiring Contracts, Print Contract, Check Data, Create Salary Assignment, Create Contract Appendix, Auto Submit on Effective Date, Download Contract Salary, Import Contract Salary, Print Contracts, Contract Compliance Check, Salary Change Report, Labor Contract Dashboard, In Insurance Salary, Override Insurance Salary, Submit, Signed, Upcoming, Overdue, Contract, Appendix.
+4. Giữ nguyên tên tiếng Anh của nút/màn hình, in đậm: Salary Structure Assignment, Create Labor Contract, Review Expiring Contracts, Print Contract, Check Data, Create Salary Assignment, Create Contract Appendix, Auto Submit on Effective Date, Download Contract Salary, Import Contract Salary, Print Contracts, Salary Change Report, Labor Contract Dashboard, In Insurance Salary, Override Insurance Salary, Submit, Signed, Upcoming, Overdue, Contract, Appendix.
 5. Mỗi slide chia 2 khối (trái / phải hoặc trên / dưới) có tiêu đề khối riêng. Cỡ chữ tối thiểu 18 px cho nội dung, 36 px cho tiêu đề slide.
 6. Không dùng ảnh người thật, không logo thương hiệu khác, không ảnh chụp màn hình giả.
 
@@ -98,7 +98,6 @@ SLIDE 7 — THEO DÕI & GIAI ĐOẠN ĐẦU
 Tiêu đề: Theo dõi · Giai đoạn đầu
 Khối trái "Theo dõi":
 - Email thứ Hai: hợp đồng sắp hết hạn, văn bản chưa ký
-- Contract Compliance Check: việc cần xử lý
 - Salary Change Report: lịch sử tăng / giảm lương (chỉ người xem được lương)
 - Labor Contract Dashboard: số liệu tổng quan
 Khối phải "Giai đoạn đầu – từ 26/12/2026":
