@@ -1,15 +1,24 @@
 {
  "add_total_row": 0,
+ "add_translate_data": 0,
  "columns": [],
- "creation": "2026-10-22 16:00:00.000000",
+ "creation": "2026-10-22 11:29:15.222325",
+ "disable_prepared_report_automation": 0,
+ "disabled": 1,
+ "docstatus": 0,
  "doctype": "Report",
+ "doctype_to_sync": [],
+ "filters": [],
+ "idx": 0,
  "is_standard": "Yes",
  "json": "{}",
- "modified": "2026-10-22 16:00:00.000000",
+ "letter_head": null,
+ "modified": "2026-12-15 16:55:51.584779",
  "modified_by": "Administrator",
  "module": "Customize Erpnext",
  "name": "Labor Contract Timeline",
  "owner": "Administrator",
+ "prepared_report": 0,
  "query": "",
  "ref_doctype": "Labor Contract",
  "report_name": "Labor Contract Timeline",
@@ -22,13 +31,9 @@
    "role": "HR User"
   },
   {
-   "role": "Department Manager"
-  },
-  {
-   "role": "Factory Manager"
-  },
-  {
    "role": "System Manager"
   }
- ]
+ ],
+ "snapshot_report": 0,
+ "timeout": 0
 }
