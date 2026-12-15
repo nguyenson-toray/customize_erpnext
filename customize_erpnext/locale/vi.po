@@ -92761,3 +92761,639 @@ msgstr "{0} vẫn là bản nháp: hãy Submit."
 #. source: tiqn
 msgid "{0} joined before {1} and has no contract yet: tick \"Opening Contract\" (or use Labor Contract List > Create Opening Contracts)."
 msgstr "{0} vào làm trước {1} và chưa có hợp đồng: tick \"Hợp đồng đầu kỳ\" (hoặc dùng Danh sách hợp đồng lao động > Tạo hợp đồng đầu kỳ)."
+
+#. source: tiqn
+msgid "Unknown metric {0}"
+msgstr "Chỉ số không xác định {0}"
+
+#. source: tiqn
+msgid "No contract"
+msgstr "Chưa có hợp đồng"
+
+#. source: tiqn
+msgid "Contracts Ending"
+msgstr "Hợp đồng hết hạn"
+
+#. source: tiqn
+msgid "Unknown chart {0}"
+msgstr "Biểu đồ không xác định {0}"
+
+#. source: tiqn
+msgid "Labor Contract - Contract Types"
+msgstr "Hợp đồng lao động - Loại hợp đồng"
+
+#. source: tiqn
+msgid "Labor Contract - Ending by Month"
+msgstr "Hợp đồng lao động - Hết hạn theo tháng"
+
+#. source: tiqn
+msgid "Labor Contract - Signed by Month"
+msgstr "Hợp đồng lao động - Đã ký theo tháng"
+
+#. source: tiqn
+msgid "Labor Contract Stats"
+msgstr "Thống kê hợp đồng lao động"
+
+#. source: tiqn
+msgid "Not Signed Yet"
+msgstr "Chưa ký"
+
+#. source: tiqn
+msgid "Labor Contract - Unsigned"
+msgstr "Hợp đồng lao động - Chưa ký"
+
+#. source: tiqn
+msgid "Labor Contract - Overdue 30 Days"
+msgstr "Hợp đồng lao động - Quá hạn 30 ngày"
+
+#. source: tiqn
+msgid "Compliance Issues"
+msgstr "Lỗi tuân thủ"
+
+#. source: tiqn
+msgid "Labor Contract - Compliance High"
+msgstr "Hợp đồng lao động - Lỗi tuân thủ mức cao"
+
+#. source: tiqn
+msgid "Draft Salary Assignments"
+msgstr "Phân bổ lương nháp"
+
+#. source: tiqn
+msgid "Labor Contract - Draft Salary"
+msgstr "Hợp đồng lao động - Lương nháp"
+
+#. source: tiqn
+msgid "Ending Soon, Next Not Signed"
+msgstr "Sắp hết hạn, chưa ký hợp đồng kế tiếp"
+
+#. source: tiqn
+msgid "Labor Contract - Ending Without Next"
+msgstr "Hợp đồng lao động - Hết hạn chưa có HĐ kế tiếp"
+
+#. source: tiqn
+msgid "Contract in force not signed"
+msgstr "Hợp đồng đang hiệu lực chưa ký"
+
+#. source: tiqn
+msgid "Not signed more than 30 days"
+msgstr "Chưa ký quá 30 ngày"
+
+#. source: tiqn
+msgid "Salary changed without appendix"
+msgstr "Đổi lương không có phụ lục"
+
+#. source: tiqn
+msgid "Designation changed without appendix"
+msgstr "Đổi chức danh không có phụ lục"
+
+#. source: tiqn
+msgid "Employment Type differs from the contract"
+msgstr "Hình thức làm việc khác hợp đồng"
+
+#. source: tiqn
+msgid "Signed without scan"
+msgstr "Đã ký nhưng chưa có bản scan"
+
+#. source: tiqn
+msgid "Auto submit failed"
+msgstr "Tự Submit thất bại"
+
+#. source: tiqn
+msgid "Bound to a draft salary assignment"
+msgstr "Gắn với phân bổ lương nháp"
+
+#. source: tiqn
+msgid "Empty = every issue except \"Bound to a draft salary assignment\"."
+msgstr "Để trống = mọi lỗi trừ \"Gắn với phân bổ lương nháp\"."
+
+#. source: tiqn
+msgid "Contract Compliance Check"
+msgstr "Kiểm tra tuân thủ hợp đồng"
+
+#. source: tiqn
+msgid "Joined {0}."
+msgstr "Vào làm {0}."
+
+#. source: tiqn
+msgid "Probation Days is empty on the Employee."
+msgstr "Số ngày thử việc trên hồ sơ nhân viên đang trống."
+
+#. source: tiqn
+msgid "{0}, from {1}, status {2}."
+msgstr "{0}, từ {1}, trạng thái {2}."
+
+#. source: tiqn
+msgid "{0}, from {1}: {2} days not signed."
+msgstr "{0}, từ {1}: {2} ngày chưa ký."
+
+#. source: tiqn
+msgid "{0} from {1}; the last document {2} has {3}."
+msgstr "{0} từ {1}; văn bản gần nhất {2} ghi {3}."
+
+#. source: tiqn
+msgid "{0} → {1} from {2}."
+msgstr "{0} → {1} từ {2}."
+
+#. source: tiqn
+msgid "Employee: {0} · contract: {1}."
+msgstr "Nhân viên: {0} · hợp đồng: {1}."
+
+#. source: tiqn
+msgid "Signed on {0}."
+msgstr "Ký ngày {0}."
+
+#. source: tiqn
+msgid "What to Do"
+msgstr "Cần làm"
+
+#. source: tiqn
+msgid "Issue Code"
+msgstr "Mã lỗi"
+
+#. source: tiqn
+msgid "First assignment"
+msgstr "Phân bổ đầu tiên"
+
+#. source: tiqn
+msgid "Salary Changes"
+msgstr "Thay đổi lương"
+
+#. source: tiqn
+msgid "Total Difference / Month"
+msgstr "Tổng chênh lệch / tháng"
+
+#. source: tiqn
+msgid "Average Change %"
+msgstr "% thay đổi trung bình"
+
+#. source: tiqn
+msgid "Without Labor Contract Document"
+msgstr "Chưa có văn bản hợp đồng lao động"
+
+#. source: tiqn
+msgid "Difference / Month"
+msgstr "Chênh lệch / tháng"
+
+#. source: tiqn
+msgid "Increase"
+msgstr "Tăng"
+
+#. source: tiqn
+msgid "Decrease"
+msgstr "Giảm"
+
+#. source: tiqn
+msgid "Include First Assignments"
+msgstr "Gồm phân bổ đầu tiên"
+
+#. source: tiqn
+msgid "Also list the first (opening) salary of each employee, with nothing to compare."
+msgstr "Liệt kê cả lương đầu tiên (đầu kỳ) của mỗi nhân viên, không có gì để so sánh."
+
+#. source: tiqn
+msgid "No document"
+msgstr "Chưa có văn bản"
+
+#. source: tiqn
+msgid "Salary Change Report"
+msgstr "Báo cáo biến động lương"
+
+#. source: tiqn
+msgid "No salary assignment (draft accepted) in force on {0}, the contract start."
+msgstr "Không có phân bổ lương (kể cả nháp) hiệu lực vào {0}, ngày bắt đầu hợp đồng."
+
+#. source: tiqn
+msgid "Initial Contract & SSA is disabled in Labor Contract Settings."
+msgstr "Initial Contract & SSA đang tắt trong Cài đặt hợp đồng lao động."
+
+#. source: tiqn
+msgid "Unknown option {0}."
+msgstr "Tuỳ chọn không xác định {0}."
+
+#. source: tiqn
+msgid "Has a salary assignment that is not in force on {0}: no sample is created; fix its From Date."
+msgstr "Đã có phân bổ lương nhưng không hiệu lực vào {0}: không tạo lương mẫu; hãy sửa Từ ngày của nó."
+
+#. source: tiqn
+msgid "Not deleted {0}: {1}"
+msgstr "Không xoá được {0}: {1}"
+
+#. source: tiqn
+msgid "Sample salary not created: {0}"
+msgstr "Không tạo được lương mẫu: {0}"
+
+#. source: tiqn
+msgid "{0} is still a draft: enter the real salary and submit it before printing."
+msgstr "{0} vẫn là bản nháp: nhập lương thật và Submit trước khi in."
+
+#. source: tiqn
+msgid "The appendix is not linked to a contract (Parent Contract is empty)."
+msgstr "Phụ lục chưa gắn với hợp đồng (Hợp đồng gốc đang trống)."
+
+#. source: tiqn
+msgid "No new designation found for the appendix (Promotion / Transfer or Internal Work History)."
+msgstr "Không tìm thấy chức danh mới cho phụ lục (phiếu Promotion / Transfer hoặc quá trình công tác)."
+
+#. source: tiqn
+msgid "No Personal Data Agreement for {0}: it is signed once, with the probation contract."
+msgstr "Không có Thỏa thuận dữ liệu cá nhân cho {0}: chỉ ký một lần, cùng hợp đồng thử việc."
+
+#. source: tiqn
+msgid "Only HR can print the Employee Self Update Info."
+msgstr "Chỉ HR mới in được Phiếu nhân viên tự cập nhật thông tin."
+
+#. source: tiqn
+msgid "{0} has no Employee Self Update Info."
+msgstr "{0} chưa có Phiếu nhân viên tự cập nhật thông tin."
+
+#. source: tiqn
+msgid "No permission to read the Employee Self Update Info of {0}."
+msgstr "Không có quyền xem Phiếu nhân viên tự cập nhật thông tin của {0}."
+
+#. source: tiqn
+msgid "Choose at least one document to print."
+msgstr "Chọn ít nhất một văn bản để in."
+
+#. source: tiqn
+msgid "Personal Data Agreement printed to PDF"
+msgstr "Đã in Thỏa thuận dữ liệu cá nhân ra PDF"
+
+#. source: tiqn
+msgid "Employee Self Update Info printed to PDF"
+msgstr "Đã in Phiếu nhân viên tự cập nhật thông tin ra PDF"
+
+#. source: tiqn
+msgid "{0} is an opening contract: {1} cannot be changed. Delete it and create it again."
+msgstr "{0} là hợp đồng đầu kỳ: không sửa được {1}. Hãy xoá và tạo lại."
+
+#. source: tiqn
+msgid "{0} is Signed: {1} cannot be changed. Set Status back to Upcoming and save first, then edit."
+msgstr "{0} đã ký: không sửa được {1}. Đưa Trạng thái về Sắp tới và lưu trước, rồi mới sửa."
+
+#. source: tiqn
+msgid "Signed Document"
+msgstr "Văn bản đã ký"
+
+#. source: tiqn
+msgid "Opening contracts are created only by Labor Contract List > Initial Contract & SSA (Administrator)."
+msgstr "Hợp đồng đầu kỳ chỉ được tạo bằng Danh sách hợp đồng lao động > Initial Contract & SSA (Administrator)."
+
+#. source: tiqn
+msgid "Too early for a new contract"
+msgstr "Chưa tới lúc tạo hợp đồng mới"
+
+#. source: tiqn
+msgid "{0} joined before {1} and has no contract yet: ask the Administrator to run Labor Contract List > Initial Contract & SSA."
+msgstr "{0} vào làm trước {1} và chưa có hợp đồng: nhờ Administrator chạy Danh sách hợp đồng lao động > Initial Contract & SSA."
+
+#. source: tiqn
+msgid "A new contract can only be created within {0} days before the current contract ends: {1} ends on {2}, so from {3}."
+msgstr "Chỉ tạo được hợp đồng mới trong vòng {0} ngày trước khi hợp đồng hiện tại hết hạn: {1} hết hạn ngày {2}, nên từ ngày {3}."
+
+#. source: tiqn
+msgid "Contract appendix not created: use Create Contract Appendix on this document (Contract Compliance Check lists it until then)."
+msgstr "Chưa tạo được phụ lục hợp đồng: bấm Tạo phụ lục hợp đồng trên phiếu này (Kiểm tra tuân thủ hợp đồng sẽ liệt kê phiếu tới khi có phụ lục)."
+
+#. source: tiqn
+msgid "{0} {1} is cancelled."
+msgstr "{0} {1} đã bị huỷ."
+
+#. source: tiqn
+msgid "Initial Contract & SSA"
+msgstr "Initial Contract & SSA"
+
+#. source: tiqn
+msgid "Contracts in Force On"
+msgstr "Hợp đồng hiệu lực vào ngày"
+
+#. source: tiqn
+msgid "The opening contract of each employee is the one in force on this date."
+msgstr "Hợp đồng đầu kỳ của mỗi nhân viên là hợp đồng hiệu lực vào ngày này."
+
+#. source: tiqn
+msgid "Create sample draft salaries for employees without one, then their contracts"
+msgstr "Tạo lương nháp mẫu cho nhân viên chưa có, rồi tạo hợp đồng"
+
+#. source: tiqn
+msgid "Delete all and create the sample draft salaries and contracts again"
+msgstr "Xoá hết rồi tạo lại lương nháp mẫu và hợp đồng"
+
+#. source: tiqn
+msgid "Only create contracts for employees who already have a salary assignment"
+msgstr "Chỉ tạo hợp đồng cho nhân viên đã có phân bổ lương"
+
+#. source: tiqn
+msgid "Sample salaries are DRAFTS with sensible amounts by Employee Grade (Worker: a level of the Salary Scale), from the start of the contract. Salary assignments HR has saved or submitted are never deleted. Employees who have left, or already have other documents, are not touched."
+msgstr "Lương mẫu là bản NHÁP, số tiền hợp lý theo Cấp bậc nhân viên (Công nhân: một bậc của Thang lương), tính từ ngày bắt đầu hợp đồng. Phân bổ lương HR đã lưu hoặc Submit không bao giờ bị xoá. Nhân viên đã nghỉ, hoặc đã có văn bản khác, được giữ nguyên."
+
+#. source: tiqn
+msgid "Delete and create again the sample salaries and opening contracts as of {0}?"
+msgstr "Xoá và tạo lại lương mẫu cùng hợp đồng đầu kỳ tính đến {0}?"
+
+#. source: tiqn
+msgid "Create the opening contracts as of {0}?"
+msgstr "Tạo hợp đồng đầu kỳ tính đến {0}?"
+
+#. source: tiqn
+msgid "Deleted {0} contracts and {1} sample salaries. Created {2} sample salaries and {3} contracts."
+msgstr "Đã xoá {0} hợp đồng và {1} lương mẫu. Đã tạo {2} lương mẫu và {3} hợp đồng."
+
+#. source: tiqn
+msgid "Backup of what was deleted: {0}"
+msgstr "Bản sao lưu phần đã xoá: {0}"
+
+#. source: tiqn
+msgid "Not created"
+msgstr "Không tạo"
+
+#. source: tiqn
+msgid "Running in the background... this window updates when it is done."
+msgstr "Đang chạy nền... cửa sổ này sẽ cập nhật khi xong."
+
+#. source: tiqn
+msgid "contracts"
+msgstr "hợp đồng"
+
+#. source: tiqn
+msgid "sample salaries"
+msgstr "lương mẫu"
+
+#. source: tiqn
+msgid "Kept (other documents, or left)"
+msgstr "Giữ nguyên (có văn bản khác, hoặc đã nghỉ)"
+
+#. source: tiqn
+msgid "{0} of {1} contracts are ready to renew"
+msgstr "{0} / {1} hợp đồng sẵn sàng tái ký"
+
+#. source: tiqn
+msgid "{0} of {1} files ready to upload"
+msgstr "{0} / {1} file sẵn sàng tải lên"
+
+#. source: tiqn
+msgid "Signed: only Signed On and the scan can be changed. To correct this document, set Status back to Upcoming and save first."
+msgstr "Đã ký: chỉ sửa được Ngày ký và bản scan. Muốn sửa văn bản này, đưa Trạng thái về Sắp tới và lưu trước."
+
+#. source: tiqn
+msgid "The contract in force when salaries started being tracked (counted from the Date of Joining), signed on paper before the system. Set only by Labor Contract List > Initial Contract & SSA (Administrator)."
+msgstr "Hợp đồng đang hiệu lực khi bắt đầu theo dõi lương (tính từ Ngày vào làm), đã ký giấy trước khi có hệ thống. Chỉ được đặt bởi Danh sách hợp đồng lao động > Initial Contract & SSA (Administrator)."
+
+#. source: tiqn
+msgid "Enable Initial Contract & SSA"
+msgstr "Bật Initial Contract & SSA"
+
+#. source: tiqn
+msgid "Administrator only: Labor Contract List > Initial Contract & SSA (sample draft salaries + opening contracts for HR to follow). Untick when HR has entered the real data."
+msgstr "Chỉ Administrator: Danh sách hợp đồng lao động > Initial Contract & SSA (lương nháp mẫu + hợp đồng đầu kỳ để HR theo dõi). Bỏ tick khi HR đã nhập dữ liệu thật."
+
+#. source: tiqn
+msgid "Business Registration (Vietnamese)"
+msgstr "Đăng ký kinh doanh (tiếng Việt)"
+
+#. source: tiqn
+msgid "Printed on the Personal Data Agreement, e.g. \"Số 0314435026-002 do Sở kế hoạch và đầu tư tỉnh Quảng Ngãi cấp ngày 19/03/2021, Điều chỉnh lần 2 ngày 27/11/2025.\""
+msgstr "In trên Thỏa thuận dữ liệu cá nhân, ví dụ \"Số 0314435026-002 do Sở kế hoạch và đầu tư tỉnh Quảng Ngãi cấp ngày 19/03/2021, Điều chỉnh lần 2 ngày 27/11/2025.\""
+
+#. source: tiqn
+msgid "{0} issue(s)"
+msgstr "{0} lỗi"
+
+#. source: tiqn
+msgid "Open the report"
+msgstr "Mở báo cáo"
+
+#. source: tiqn
+msgid "Draft {0} belongs to {1} {2}: edit it on its form."
+msgstr "Bản nháp {0} thuộc {1} {2}: hãy sửa trên phiếu đó."
+
+#. source: tiqn
+msgid "Effective date {0} is after the end of the contract bound to {1} ({2})."
+msgstr "Ngày hiệu lực {0} sau ngày hết hạn của hợp đồng gắn với {1} ({2})."
+
+#. source: tiqn
+msgid "Effective date {0} is after the Tracking Start Date {1} of the opening contract bound to {2}."
+msgstr "Ngày hiệu lực {0} sau Ngày bắt đầu theo dõi {1} của hợp đồng đầu kỳ gắn với {2}."
+
+#. source: tiqn
+msgid "Overwrites draft {0} (stays a draft: submit it after checking)."
+msgstr "Ghi đè bản nháp {0} (vẫn là nháp: kiểm tra xong thì Submit)."
+
+#. source: tiqn
+msgid "{0} ({1}): {2:,.0f} → 0 (empty cell = 0)."
+msgstr "{0} ({1}): {2:,.0f} → 0 (ô trống = 0)."
+
+#. source: tiqn
+msgid "IS_Override = 1 needs the insurance salary in IS."
+msgstr "IS_Override = 1 thì phải nhập lương đóng bảo hiểm ở cột IS."
+
+#. source: tiqn
+msgid "Insurance salary overridden: {0:,.0f} (rule {1:,.0f})."
+msgstr "Lương đóng bảo hiểm nhập tay: {0:,.0f} (theo công thức {1:,.0f})."
+
+#. source: tiqn
+msgid "IS_Override: \"{0}\" - write 1, or 0 / leave it blank."
+msgstr "IS_Override: \"{0}\" - ghi 1, hoặc 0 / để trống."
+
+#. source: tiqn
+msgid "Insurance salary in IS {0:,.0f} differs from the rule {1:,.0f}: set IS_Override = 1 to keep it, or clear IS."
+msgstr "Lương đóng bảo hiểm ở cột IS {0:,.0f} khác công thức {1:,.0f}: đặt IS_Override = 1 để giữ, hoặc xoá cột IS."
+
+#. source: tiqn
+msgid "Reason for Salary Change is required: the salary changes."
+msgstr "Bắt buộc nhập Lý do thay đổi lương: lương có thay đổi."
+
+#. source: tiqn
+msgid "{0} is no longer a draft."
+msgstr "{0} không còn là bản nháp."
+
+#. source: tiqn
+msgid "Same salary as the previous assignment {0}."
+msgstr "Lương giống phân bổ trước {0}."
+
+#. source: tiqn
+msgid "No salary change"
+msgstr "Không đổi lương"
+
+#. source: tiqn
+msgid "Compared with {0}: contract gross {1} → {2}{3}, {4} item(s) changed:"
+msgstr "So với {0}: tổng lương HĐ {1} → {2}{3}, {4} khoản thay đổi:"
+
+#. source: tiqn
+msgid "Salary decrease"
+msgstr "Giảm lương"
+
+#. source: tiqn
+msgid "Salary change"
+msgstr "Thay đổi lương"
+
+#. source: tiqn
+msgid "The salary changes compared with {0}: fill in {1} before submitting."
+msgstr "Lương thay đổi so với {0}: nhập {1} trước khi Submit."
+
+#. source: tiqn
+msgid "{0} cannot be cancelled: {1} {2} changes the salary with it. Cancel {2} first (or delete its contract appendix)."
+msgstr "Không huỷ được {0}: {1} {2} dùng nó để đổi lương. Huỷ {2} trước (hoặc xoá phụ lục hợp đồng của nó)."
+
+#. source: tiqn
+msgid "Salary Structure Assignment {0} is cancelled: choose the amended one."
+msgstr "Phân bổ cấu trúc lương {0} đã bị huỷ: hãy chọn bản sửa đổi."
+
+#. source: tiqn
+msgid "Salary Structure Assignment {0} starts on {1}: the salary change starts on {2}, the date of this document."
+msgstr "Phân bổ cấu trúc lương {0} bắt đầu ngày {1}: thay đổi lương bắt đầu ngày {2}, ngày của phiếu này."
+
+#. source: tiqn
+msgid "Salary Structure Assignment {0} is already used by {1} {2}."
+msgstr "Phân bổ cấu trúc lương {0} đã được dùng bởi {1} {2}."
+
+#. source: tiqn
+msgid "Contract Appendix {0} was made from this document: delete it first to change {1}."
+msgstr "Phụ lục hợp đồng {0} được tạo từ phiếu này: xoá nó trước khi đổi {1}."
+
+#. source: tiqn
+msgid "Change Salary: create or choose the Salary Structure Assignment starting on {0} first."
+msgstr "Đổi lương: hãy tạo hoặc chọn Phân bổ cấu trúc lương bắt đầu ngày {0} trước."
+
+#. source: tiqn
+msgid "The salary changes on {0} ({1}): tick Change Salary so the appendix records it."
+msgstr "Lương thay đổi ngày {0} ({1}): tick Đổi lương để phụ lục ghi nhận."
+
+#. source: tiqn
+msgid "The salary assignment is made while the {0} is a draft."
+msgstr "Phân bổ lương được tạo khi {0} còn là bản nháp."
+
+#. source: tiqn
+msgid "Set the employee and the date first."
+msgstr "Chọn nhân viên và ngày trước."
+
+#. source: tiqn
+msgid "Salary Structure Assignment {0} is already linked."
+msgstr "Phân bổ cấu trúc lương {0} đã được liên kết."
+
+#. source: tiqn
+msgid "Only an HR Manager can change \"In Insurance Salary\"."
+msgstr "Chỉ HR Manager mới đổi được \"Tính vào lương đóng BH\"."
+
+#. source: tiqn
+msgid "The basic salary is always in the insurance salary."
+msgstr "Lương cơ bản luôn được tính vào lương đóng bảo hiểm."
+
+#. source: tiqn
+msgid "Choose the documents to print."
+msgstr "Chọn các văn bản cần in."
+
+#. source: tiqn
+msgid "Personal Data Agreement"
+msgstr "Thỏa thuận dữ liệu cá nhân"
+
+#. source: tiqn
+msgid "Signed once, with the probation contract. Printed as a separate file."
+msgstr "Ký một lần, cùng hợp đồng thử việc. In thành file riêng."
+
+#. source: tiqn
+msgid "Employee Self Update Info"
+msgstr "Phiếu nhân viên tự cập nhật thông tin"
+
+#. source: tiqn
+msgid "The employee information form, as the \"Generate PDF\" button of Employee Self Update Info. Printed as a separate file; not editable on the page."
+msgstr "Phiếu thông tin nhân viên, giống nút \"Generate PDF\" của Phiếu nhân viên tự cập nhật thông tin. In thành file riêng; không sửa trên trang."
+
+#. source: tiqn
+msgid "Check Data"
+msgstr "Kiểm tra dữ liệu"
+
+#. source: tiqn
+msgid "Checking the data…"
+msgstr "Đang kiểm tra dữ liệu…"
+
+#. source: tiqn
+msgid "Data complete"
+msgstr "Đủ dữ liệu"
+
+#. source: tiqn
+msgid "All {0} file(s) are ready to print."
+msgstr "Cả {0} file đã sẵn sàng để in."
+
+#. source: tiqn
+msgid "{0} ready · {1} missing data"
+msgstr "{0} sẵn sàng · {1} thiếu dữ liệu"
+
+#. source: tiqn
+msgid "Salary of {0} loaded: change what changes."
+msgstr "Đã nạp lương của {0}: chỉ sửa khoản thay đổi."
+
+#. source: tiqn
+msgid "not on scale"
+msgstr "ngoài thang lương"
+
+#. source: tiqn
+msgid "Previous assignment"
+msgstr "Phân bổ trước"
+
+#. source: tiqn
+msgid "Contract Gross"
+msgstr "Tổng lương HĐ"
+
+#. source: tiqn
+msgid "Same contract gross as the previous assignment."
+msgstr "Tổng lương HĐ giống phân bổ trước."
+
+#. source: tiqn
+msgid "Reload Previous Salary"
+msgstr "Nạp lại lương trước"
+
+#. source: tiqn
+msgid "No submitted assignment before {0} for this employee."
+msgstr "Nhân viên này chưa có phân bổ đã Submit trước {0}."
+
+#. source: tiqn
+msgid "Replace the amounts on this form with the salary of {0}?"
+msgstr "Thay các số tiền trên phiếu này bằng lương của {0}?"
+
+#. source: tiqn
+msgid "Update Draft"
+msgstr "Cập nhật bản nháp"
+
+#. source: tiqn
+msgid "Nothing is written until you click Import. Import creates DRAFT salary assignments (or overwrites the drafts): check and submit them by hand. Rows with errors are not imported; fix the file and import it again (unchanged rows are skipped)."
+msgstr "Chưa ghi gì cho tới khi bấm Import. Import tạo phân bổ lương NHÁP (hoặc ghi đè bản nháp): kiểm tra rồi tự Submit. Dòng lỗi không được import; sửa file rồi import lại (dòng không đổi sẽ bỏ qua)."
+
+#. source: tiqn
+msgid "Old Gross"
+msgstr "Tổng cũ"
+
+#. source: tiqn
+msgid "New Gross"
+msgstr "Tổng mới"
+
+#. source: tiqn
+msgid "Changed Amounts"
+msgstr "Khoản thay đổi"
+
+#. source: tiqn
+msgid "Created {0} draft salary structure assignments."
+msgstr "Đã tạo {0} phân bổ cấu trúc lương nháp."
+
+#. source: tiqn
+msgid "Overwrote {0} drafts."
+msgstr "Đã ghi đè {0} bản nháp."
+
+#. source: tiqn
+msgid "They are drafts: open them, check and submit (list: tick, Actions > Submit). Then Create Labor Contract for the appendices."
+msgstr "Đây là bản nháp: mở ra, kiểm tra rồi Submit (danh sách: tick, Thao tác > Submit). Sau đó Tạo hợp đồng lao động cho các phụ lục."
+
+#. source: tiqn
+msgid "Open Imported Drafts"
+msgstr "Mở các bản nháp vừa import"
+
+#. source: tiqn
+msgid "In Insurance Salary"
+msgstr "Tính vào lương đóng BH"
+
+#. source: tiqn
+msgid "Counted in the insurance salary (BHXH/BHYT/BHTN) of the Salary Structure Assignment. Only an HR Manager / System Manager can change it; it applies to the salaries saved from then on."
+msgstr "Được tính vào lương đóng bảo hiểm (BHXH/BHYT/BHTN) của Phân bổ cấu trúc lương. Chỉ HR Manager / System Manager đổi được; áp dụng cho các phân bổ lương lưu từ lúc đó."
+
+#. source: tiqn
+msgid "Not used (15/12/2026): the appendix is created with the button Create Contract Appendix, or automatically on submit when needed."
+msgstr "Không dùng nữa (15/12/2026): phụ lục được tạo bằng nút Tạo phụ lục hợp đồng, hoặc tự tạo khi Submit nếu cần."

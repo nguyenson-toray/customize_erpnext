@@ -10,6 +10,7 @@
   "expiry_reminder_days",
   "section_opening",
   "tracking_start_date",
+  "initial_data_enabled",
   "tab_printing",
   "section_representative",
   "representative_name",
@@ -81,6 +82,14 @@
    "fieldname": "tracking_start_date",
    "fieldtype": "Date",
    "label": "Tracking Start Date"
+  },
+  {
+   "default": "1",
+   "description": "Administrator only: Labor Contract List > Initial Contract & SSA (sample draft salaries + opening contracts for HR to follow). Untick when HR has entered the real data.",
+   "fieldname": "initial_data_enabled",
+   "fieldtype": "Check",
+   "label": "Enable Initial Contract & SSA",
+   "permlevel": 0
   },
   {
    "fieldname": "tab_printing",
@@ -236,7 +245,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-12 11:00:00.000000",
+ "modified": "2026-12-14 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "Customize Erpnext",
  "name": "Labor Contract Settings",

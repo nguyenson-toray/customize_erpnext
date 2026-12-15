@@ -15,7 +15,7 @@ frappe.listview_settings['Labor Contract'] = {
 	onload: function (list_view) {
 		// Ticked documents -> editable print page (public/js/custom_scripts/labor_contract_print.js);
 		// salaries are printed, so only for users who can see them. On the toolbar, not in Actions
-		// (user 10/12/2026): nothing ticked -> "Select the documents to print."
+		// (user 10/12/2026); nothing ticked -> choose the documents in the dialog (14/12/2026).
 		if (window.tiqn_lc_print && frappe.model.can_read('Salary Structure Assignment')) {
 			list_view.page.add_inner_button(__('Print Contracts'), function () {
 				tiqn_lc_print.start(list_view.get_checked_items(true));
@@ -43,212 +43,100 @@ frappe.listview_settings['Labor Contract'] = {
 			download_signed_scans(list_view);
 		});
 
-		// One-off: the contract in force on the Tracking Start Date of every employee who joined
-		// before it (labor_contract/opening_contracts.py)
-		if (frappe.user.has_role('HR Manager') || frappe.user.has_role('System Manager')) {
-			list_view.page.add_menu_item(__('Create Opening Contracts'), function () {
-				show_opening_contracts(list_view);
+		// Sample draft salaries + opening contracts for HR to follow (opening_contracts.py);
+		// Administrator only, switched off in Labor Contract Settings once HR has the real data
+		if (frappe.session.user === 'Administrator') {
+			frappe.db.get_single_value('Labor Contract Settings', 'initial_data_enabled').then((on) => {
+				if (!on) return;
+				list_view.page.add_menu_item(__('Initial Contract & SSA'), function () {
+					show_initial_contract_ssa(list_view);
+				});
 			});
 		}
 	},
 };
 
 // ---------------------------------------------------------------------------
-// Create Opening Contracts — opening balance on the Tracking Start Date
+// Initial Contract & SSA — Administrator only (user 14/12/2026)
 // ---------------------------------------------------------------------------
-const LC_OPENING = 'customize_erpnext.customize_erpnext.doctype.labor_contract.opening_contracts';
-const OPENING_STATUS_COLOR = { Ready: 'green', Check: 'orange', Error: 'red', Skip: 'gray' };
-
-function show_opening_contracts(list_view) {
-	const state = { rows: [], ticked: new Set(), start: null };
-	const dialog = new frappe.ui.Dialog({
-		title: __('Create Opening Contracts'),
-		size: 'extra-large',
+function show_initial_contract_ssa(list_view) {
+	const API = 'customize_erpnext.customize_erpnext.doctype.labor_contract.opening_contracts.';
+	const esc = frappe.utils.escape_html;
+	const d = new frappe.ui.Dialog({
+		title: __('Initial Contract & SSA'),
+		size: 'large',
 		fields: [
 			{
-				fieldtype: 'HTML',
-				fieldname: 'intro',
-				options: `<div class="text-muted small lc-opening-intro">${__('Loading...')}</div>`,
+				fieldname: 'as_of',
+				fieldtype: 'Date',
+				label: __('Contracts in Force On'),
+				default: frappe.datetime.get_today(),
+				reqd: 1,
+				description: __('The opening contract of each employee is the one in force on this date.'),
+				change: () => preview(),
 			},
 			{
+				fieldname: 'mode',
 				fieldtype: 'Select',
-				fieldname: 'show',
-				label: __('Show'),
+				label: __('Option'),
+				reqd: 1,
+				default: 'missing',
 				options: [
-					{ value: 'All', label: __('All') },
-					{ value: 'Ready', label: __('Ready') },
-					{ value: 'Check', label: __('Check') },
-					{ value: 'Error', label: __('Error') },
-					{ value: 'Skip', label: __('Skip') },
-					{ value: 'Ends Soon', label: __('Ends within 30 days') },
+					{ value: 'missing', label: __('Create sample draft salaries for employees without one, then their contracts') },
+					{ value: 'rebuild', label: __('Delete all and create the sample draft salaries and contracts again') },
+					{ value: 'contracts_only', label: __('Only create contracts for employees who already have a salary assignment') },
 				],
-				default: 'All',
-				onchange: () => render_opening(dialog, state),
+				description: __('Sample salaries are DRAFTS with sensible amounts by Employee Grade (Worker: a level of the Salary Scale), from the start of the contract. Salary assignments HR has saved or submitted are never deleted. Employees who have left, or already have other documents, are not touched.'),
+				change: () => preview(),
 			},
-			{ fieldtype: 'Column Break' },
-			{
-				fieldtype: 'Data',
-				fieldname: 'search',
-				label: __('Search'),
-				placeholder: __('Employee code or name'),
-				onchange: () => render_opening(dialog, state),
-			},
-			{ fieldtype: 'Section Break' },
-			{ fieldtype: 'HTML', fieldname: 'table', options: '<div class="lc-opening-table"></div>' },
+			{ fieldname: 'summary', fieldtype: 'HTML' },
 		],
-		primary_action_label: __('Create'),
-		primary_action: () => run_opening_contracts(dialog, state, list_view),
-		secondary_action_label: __('Download Excel'),
-		secondary_action: () => window.open(`/api/method/${LC_OPENING}.download_opening_preview`),
+		primary_action_label: __('Run'),
+		primary_action(values) {
+			frappe.confirm(
+				values.mode === 'rebuild'
+					? __('Delete and create again the sample salaries and opening contracts as of {0}?', [frappe.datetime.str_to_user(values.as_of)])
+					: __('Create the opening contracts as of {0}?', [frappe.datetime.str_to_user(values.as_of)]),
+				() => {
+					d.get_primary_btn().prop('disabled', true);
+					frappe.realtime.off('labor_contract_initial_done');
+					frappe.realtime.on('labor_contract_initial_done', (res) => {
+						frappe.realtime.off('labor_contract_initial_done');
+						const failed = (res.failed || []).map((f) => `<li>${esc(f.employee)}: ${esc(f.message || '')}</li>`).join('');
+						d.fields_dict.summary.$wrapper.html(
+							`<p><b>${__('Deleted {0} contracts and {1} sample salaries. Created {2} sample salaries and {3} contracts.', [res.deleted_contracts, res.deleted_salaries, res.salaries, res.created])}</b></p>
+							${res.backup ? `<p class="text-muted small">${__('Backup of what was deleted: {0}', [esc(res.backup)])}</p>` : ''}
+							${failed ? `<p class="text-danger">${__('Not created')}:</p><ul style="max-height:40vh;overflow:auto">${failed}</ul>` : ''}`
+						);
+						d.set_primary_action(__('Close'), () => d.hide());
+						d.get_primary_btn().prop('disabled', false);
+						list_view.refresh();
+					});
+					frappe.call({ method: API + 'run_initial', args: { as_of: values.as_of, mode: values.mode } }).then(() => {
+						d.fields_dict.summary.$wrapper.html(`<p>${__('Running in the background... this window updates when it is done.')}</p>`);
+					});
+				}
+			);
+		},
 	});
-	dialog.list_view = list_view;
-	dialog.show();
-	dialog.$wrapper.on('change', '.lc-opening-check', function () {
-		const employee = $(this).attr('data-employee');
-		this.checked ? state.ticked.add(employee) : state.ticked.delete(employee);
-		update_opening_action(dialog, state);
-	});
-	dialog.$wrapper.on('change', '.lc-opening-all', function () {
-		const checked = this.checked;
-		dialog.$wrapper.find('.lc-opening-check').each(function () {
-			this.checked = checked;
-			const employee = $(this).attr('data-employee');
-			checked ? state.ticked.add(employee) : state.ticked.delete(employee);
+	function preview() {
+		const as_of = d.get_value('as_of');
+		const mode = d.get_value('mode');
+		if (!as_of || !mode) return;
+		d.fields_dict.summary.$wrapper.html(`<p class="text-muted">${__('Loading...')}</p>`);
+		frappe.call({ method: API + 'initial_preview', args: { as_of, mode } }).then((r) => {
+			const p = r.message || {};
+			const problems = (p.problems || []).map((e) => `<li>${esc(e.employee)} ${esc(e.employee_name || '')}: ${message_with_links(e.note || '')}</li>`).join('');
+			d.fields_dict.summary.$wrapper.html(
+				`${p.mode === 'rebuild' ? `<p>${__('Delete')}: <b>${p.delete_contracts || 0}</b> ${__('contracts')} · <b>${p.delete_salaries || 0}</b> ${__('sample salaries')}</p>` : ''}
+				<p>${__('Create')}: <b>${p.new_salaries || 0}</b> ${__('sample salaries')} · <b>${p.contracts || 0}</b> ${__('contracts')}</p>
+				${(p.kept || []).length ? `<p class="text-muted small">${__('Kept (other documents, or left)')}: ${esc(p.kept.join(', '))}</p>` : ''}
+				${problems ? `<p class="text-danger">${__('No contract')}:</p><ul style="max-height:40vh;overflow:auto">${problems}</ul>` : ''}`
+			);
 		});
-		update_opening_action(dialog, state);
-	});
-	load_opening(dialog, state);
-}
-
-function load_opening(dialog, state) {
-	frappe.call({ method: `${LC_OPENING}.get_opening_preview` }).then((r) => {
-		const data = r.message || {};
-		state.rows = data.rows || [];
-		state.start = data.tracking_start_date;
-		state.ticked = new Set(state.rows.filter((row) => row.status === 'Ready').map((row) => row.employee));
-		const count = (status) => state.rows.filter((row) => row.status === status).length;
-		const soon = state.rows.filter((row) => row.ends_soon).length;
-		dialog.fields_dict.intro.$wrapper.html(`
-			<div class="small" style="margin-bottom: 6px;">
-				${__('Employees at work who joined before {0} and have no contract yet. Each gets the contract in force today, counted from the Date of Joining (probation, then 1 year, 3 years, indefinite), Signed on its start date and bound to the salary assignment in force on {0}.', [frappe.datetime.str_to_user(state.start)])}
-				${__('Rows that differ from the Employment Type are not ticked: check them, tick them, or create those contracts on the form with "Opening Contract" ticked.')}
-			</div>
-			<div>
-				<span class="indicator-pill green">${__('Ready')}: ${count('Ready')}</span>
-				<span class="indicator-pill orange">${__('Check')}: ${count('Check')}</span>
-				<span class="indicator-pill red">${__('Error')}: ${count('Error')}</span>
-				<span class="indicator-pill gray">${__('Skip')}: ${count('Skip')}</span>
-				<span class="indicator-pill blue">${__('Ends within 30 days')}: ${soon}</span>
-			</div>`);
-		render_opening(dialog, state);
-	});
-}
-
-function render_opening(dialog, state) {
-	const show = dialog.get_value('show') || 'All';
-	const search = (dialog.get_value('search') || '').trim().toLowerCase();
-	const rows = state.rows.filter((row) => {
-		if (show === 'Ends Soon' ? !row.ends_soon : show !== 'All' && row.status !== show) {
-			return false;
-		}
-		return !search || `${row.employee} ${row.employee_name || ''}`.toLowerCase().includes(search);
-	});
-	const esc = frappe.utils.escape_html;
-	const date = (value) => (value ? frappe.datetime.str_to_user(value) : '');
-	const body = rows
-		.slice(0, 2000)
-		.map((row) => {
-			const can = row.status === 'Ready' || row.status === 'Check';
-			const box = can
-				? `<input type="checkbox" class="lc-opening-check" data-employee="${esc(row.employee)}" ${state.ticked.has(row.employee) ? 'checked' : ''}>`
-				: '';
-			return `<tr>
-				<td>${box}</td>
-				<td>${esc(row.employee)}</td>
-				<td>${esc(row.employee_name || '')}</td>
-				<td>${date(row.date_of_joining)}</td>
-				<td>${row.contract_type ? esc(__(row.contract_type)) : ''}</td>
-				<td>${date(row.start_date)}</td>
-				<td>${row.end_date ? date(row.end_date) : row.contract_type ? __('Indefinite') : ''}</td>
-				<td>${esc(row.salary_structure_assignment || '')}</td>
-				<td><span class="indicator-pill ${OPENING_STATUS_COLOR[row.status] || 'gray'}">${esc(__(row.status))}</span></td>
-				<td class="small">${esc(row.note || '')}</td>
-			</tr>`;
-		})
-		.join('');
-	dialog.fields_dict.table.$wrapper.html(
-		rows.length
-			? `<div style="max-height: 420px; overflow-y: auto;">
-				<table class="table table-bordered table-sm" style="font-size: 12px;">
-					<thead><tr>
-						<th><input type="checkbox" class="lc-opening-all" title="${__('Tick / untick the rows shown')}"></th>
-						<th>${__('Employee')}</th><th>${__('Name')}</th><th>${__('Date of Joining')}</th>
-						<th>${__('Contract Type')}</th><th>${__('Start Date')}</th><th>${__('End Date')}</th>
-						<th>${__('Salary Assignment')}</th><th>${__('Status')}</th><th>${__('Note')}</th>
-					</tr></thead>
-					<tbody>${body}</tbody>
-				</table>
-			</div>`
-			: `<div class="text-muted">${__('No employees to show.')}</div>`
-	);
-	update_opening_action(dialog, state);
-}
-
-function update_opening_action(dialog, state) {
-	dialog.set_primary_action(__('Create {0} Opening Contracts', [state.ticked.size]), () =>
-		run_opening_contracts(dialog, state, dialog.list_view)
-	);
-	state.ticked.size ? dialog.enable_primary_action() : dialog.disable_primary_action();
-}
-
-function run_opening_contracts(dialog, state, list_view) {
-	const employees = Array.from(state.ticked);
-	if (!employees.length) {
-		frappe.msgprint(__('Tick at least one employee.'));
-		return;
 	}
-	frappe.confirm(
-		__('Create {0} opening contracts (Signed, in force today)?', [employees.length]),
-		() => {
-			frappe.realtime.off('labor_contract_opening_complete');
-			frappe.realtime.on('labor_contract_opening_complete', (result) => {
-				frappe.realtime.off('labor_contract_opening_complete');
-				show_opening_result(result, dialog, state, list_view);
-			});
-			frappe
-				.call({
-					method: `${LC_OPENING}.create_opening_contracts`,
-					args: { employees: JSON.stringify(employees) },
-					freeze: true,
-					freeze_message: __('Creating opening contracts...'),
-				})
-				.then((r) => {
-					const result = r.message || {};
-					if (result.queued) {
-						frappe.show_alert({ message: __('Creating {0} opening contracts in the background...', [result.total]), indicator: 'blue' }, 10);
-						return;
-					}
-					frappe.realtime.off('labor_contract_opening_complete');
-					show_opening_result(result, dialog, state, list_view);
-				});
-		}
-	);
-}
-
-function show_opening_result(result, dialog, state, list_view) {
-	const failed = result.failed || [];
-	const rows = failed
-		.map((f) => `<tr><td>${frappe.utils.escape_html(f.employee)}</td><td>${message_with_links(f.message)}</td></tr>`)
-		.join('');
-	frappe.msgprint({
-		title: __('Opening Contracts'),
-		indicator: failed.length ? 'orange' : 'green',
-		message: `<div>${__('Created')}: <strong>${result.created || 0}</strong> · ${__('Failed')}: <strong>${failed.length}</strong></div>
-			${result.log ? `<div class="text-muted small">${__('Log of the created contracts (to undo): {0}', [frappe.utils.escape_html(result.log)])}</div>` : ''}
-			${rows ? `<table class="table table-bordered table-sm" style="margin-top: 8px; font-size: 12px;"><tbody>${rows}</tbody></table>` : ''}`,
-	});
-	list_view && list_view.refresh();
-	load_opening(dialog, state);
+	d.show();
+	preview();
 }
 
 // Server messages are plain text: escape them, then turn Salary Structure Assignment

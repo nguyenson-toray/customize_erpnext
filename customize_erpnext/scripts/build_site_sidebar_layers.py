@@ -73,6 +73,11 @@ LAYERS = {
 		_section("TIQN", "users"),
 		_link("Employee Dependent", "DocType", "Employee Dependent"),
 		_link("External Personnel", "DocType", "External Personnel"),
+		# Lương trên HĐLĐ + bậc lương (27/11/2026; thêm vào DB bằng add_site_sidebar_item)
+		_link("Labor Contract", "DocType", "Labor Contract"),
+		_link("Salary Scale", "DocType", "Salary Scale"),
+		_link("Contract Salary Tool", "DocType", "Contract Salary Tool"),  # 28/11/2026
+		_link("Contract Salary Report", "Report", "Contract Salary Report"),  # 28/11/2026
 	],
 	"Stock": [
 		_section("TIQN", "package"),

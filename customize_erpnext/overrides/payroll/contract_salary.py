@@ -43,15 +43,14 @@ from customize_erpnext.customize_erpnext.doctype.labor_contract.labor_contract i
 	tracking_start_date,
 )
 from customize_erpnext.overrides.salary_structure_assignment.salary_structure_assignment import (
-	SI_BASE_FIELDS,
+	si_base_fields,
 )
 
 SSA = "Salary Structure Assignment"
 LABOR_CONTRACT = "Labor Contract"
 CONTRACT_STRUCTURE = "TIQN - Contract Salary"
 INSURANCE_COMPONENT = "IS"  # statistical: formula custom_si_base
-# Proposer / approver must hold one of these (user 27/11/2026: "chọn từ role HR")
-HR_ROLES = ("HR User", "HR Manager", "CnB")
+# Proposer / approver: any user (user 14/12/2026; was: an HR role since 27/11/2026)
 
 # (Salary Component, code in HR's file, SSA field, label) - order of the file's columns.
 # `Basic` is the HRMS default component (kept as it is, abbr B); the others are named
@@ -103,20 +102,12 @@ def contract_gross(values):
 
 
 def insurance_salary(values):
-	"""Insurance salary by the rule (`SI_BASE_FIELDS`, shared with the SSA hook)."""
-	return flt(sum(flt(values.get(f)) for f in SI_BASE_FIELDS))
+	"""Insurance salary by the rule (si_base_fields(): Salary Component "In Insurance Salary")."""
+	return flt(sum(flt(values.get(f)) for f in si_base_fields()))
 
 
 def can_read_salary():
 	return bool(frappe.has_permission(SSA, "read"))
-
-
-def is_hr_user(user):
-	if not user or not frappe.db.get_value("User", user, "enabled"):
-		return False
-	return bool(
-		frappe.db.exists("Has Role", {"parent": user, "parenttype": "User", "role": ("in", HR_ROLES)})
-	)
 
 
 # ---------------------------------------------------------------------------
@@ -169,12 +160,6 @@ def validate_contract_info(doc, method=None):
 						frappe.format(from_date, "Date"), doc.custom_labor_contract
 					)
 				)
-	for field, label in (("custom_proposed_by", _("Proposed By")), ("custom_approved_by", _("Approved By"))):
-		user = doc.get(field)
-		if user and not is_hr_user(user):
-			frappe.throw(
-				_("{0}: {1} must be an enabled user with role HR User, HR Manager or CnB.").format(label, user)
-			)
 
 
 def _warn(message):
@@ -297,20 +282,19 @@ def get_scale_levels(on_date=None):
 @frappe.whitelist()
 @frappe.validate_and_sanitize_search_inputs
 def hr_user_query(doctype, txt, searchfield, start, page_len, filters):
-	"""Link search for Proposed By / Approved By: enabled users holding an HR role."""
+	"""Link search for Proposed By / Approved By: any enabled user (user 14/12/2026)."""
 	if not can_read_salary():
 		return []
 	return frappe.db.sql(
 		"""
-		SELECT DISTINCT u.name, u.full_name
+		SELECT u.name, u.full_name
 		FROM `tabUser` u
-		JOIN `tabHas Role` r ON r.parent = u.name AND r.parenttype = 'User'
-		WHERE u.enabled = 1 AND r.role IN %(roles)s
+		WHERE u.enabled = 1 AND u.name NOT IN ('Guest')
 		  AND (u.name LIKE %(txt)s OR u.full_name LIKE %(txt)s)
 		ORDER BY u.full_name
 		LIMIT %(start)s, %(page_len)s
 		""",
-		{"roles": HR_ROLES, "txt": f"%{txt}%", "start": cint(start), "page_len": cint(page_len)},
+		{"txt": f"%{txt}%", "start": cint(start), "page_len": cint(page_len)},
 	)
 
 
@@ -382,7 +366,10 @@ def salary_document_at(employee, as_of):
 # ---------------------------------------------------------------------------
 CODE_ALIASES = {"Code": "employee", "Name": "employee_name", "Con": "labor_contract", "Salary": "gross",
                 "IS": "insurance", "Eff": "from_date", "Reason": "reason", "PropBy": "proposed_by",
-                "ApprBy": "approved_by", "Note": "note", "Lvl": "level"}
+                "ApprBy": "approved_by", "Note": "note", "Lvl": "level",
+                # 1 = keep the IS amount of the file (Override Insurance Salary); 0 / blank = the rule.
+                # A file without this column: IS different from the rule = override (user 14/12/2026)
+                "IS_Override": "si_override"}
 AMOUNT_CODES = {code: field for _c, code, field, _l in CONTRACT_COMPONENTS}
 # Columns added after HR's file layout (02/12/2026): a file without them still imports;
 # the amount then stays as it is (the SSA in force), 0 for a new employee.
@@ -521,8 +508,6 @@ def _resolve_hr_user(value):
 			user = frappe.db.get_value("Employee", text.upper(), "user_id")
 	if not user:
 		return None, _("\"{0}\": no matching user - left empty").format(text)
-	if not is_hr_user(user):
-		return None, _("\"{0}\" has no HR role - left empty").format(text)
 	return user, None
 
 
@@ -530,10 +515,13 @@ def _resolve_hr_user(value):
 # Planning one row
 # ---------------------------------------------------------------------------
 CREATE, SKIP, ERROR = "Create", "Skip", "Error"
+UPDATE_DRAFT = "Update Draft"
 
 
-def plan_rows(rows, as_of):
-	"""One result per row: action Create / Skip / Error + messages. Writes nothing."""
+def plan_rows(rows, as_of, overwrite_drafts=False):
+	"""One result per row: action Create / Update Draft / Skip / Error + messages. Writes nothing.
+	`overwrite_drafts` (Import Contract Salary, user 14/12/2026): a row for an employee with a
+	draft SSA writes into that draft (it stays a draft) instead of being an error."""
 	as_of = getdate(as_of or business_today())
 	seen = set()
 	planned = [_plan_row(raw, as_of, seen) for raw in rows]
@@ -546,7 +534,7 @@ def plan_rows(rows, as_of):
 		for d in frappe.get_all(
 			SSA,
 			filters={"employee": ("in", [r.employee for r in planned] or [""]), "docstatus": 0},
-			fields=["employee", "name", "from_date", "custom_si_base", *CONTRACT_FIELDS],
+			fields=["employee", "name", "from_date", "custom_si_base", "custom_si_base_override", "custom_source_doctype", "custom_source_name", *CONTRACT_FIELDS],
 			order_by="from_date asc",
 		)
 	}
@@ -557,12 +545,87 @@ def plan_rows(rows, as_of):
 		if _same_salary(draft, r) and (not r.from_date or getdate(r.from_date) == getdate(draft.from_date)):
 			r.action = SKIP
 			r.messages.append(_("Unchanged draft {0}: not submitted yet.").format(draft.name))
-		else:
+		elif not overwrite_drafts:
 			r.action = ERROR
 			r.messages.append(
 				_("Draft {0} already exists for this employee: submit or delete it first.").format(draft.name)
 			)
+		elif draft.custom_source_doctype:
+			# made by a Promotion / Transfer: its date and amounts belong to that document
+			r.action = ERROR
+			r.messages.append(
+				_("Draft {0} belongs to {1} {2}: edit it on its form.").format(
+					draft.name, _(draft.custom_source_doctype), draft.custom_source_name
+				)
+			)
+		else:
+			r.from_date = r.from_date or getdate(draft.from_date)
+			bound_end = _bound_contract_end(draft.name)
+			if bound_end and r.from_date > getdate(bound_end):
+				r.action = ERROR
+				r.messages.append(
+					_("Effective date {0} is after the end of the contract bound to {1} ({2}).").format(
+						frappe.format(r.from_date, "Date"), draft.name, frappe.format(bound_end, "Date")
+					)
+				)
+				continue
+			tracking = _opening_tracking_limit(draft.name)
+			if tracking and r.from_date > tracking:
+				# an opening contract accepts only a salary in force by the Tracking Start Date
+				r.action = ERROR
+				r.messages.append(
+					_("Effective date {0} is after the Tracking Start Date {1} of the opening contract bound to {2}.").format(
+						frappe.format(r.from_date, "Date"), frappe.format(tracking, "Date"), draft.name
+					)
+				)
+				continue
+			r.action, r.draft = UPDATE_DRAFT, draft.name
+			r.messages.append(_("Overwrites draft {0} (stays a draft: submit it after checking).").format(draft.name))
+	for r in planned:
+		if r.action == CREATE:
+			_compare(r, assignment_at(r.employee, r.from_date))
+		elif r.action == UPDATE_DRAFT:
+			_compare(r, drafts[r.employee])
 	return planned
+
+
+def _compare(r, base):
+	"""Old -> new for the preview (user 14/12/2026): old gross, difference, the amounts that
+	change, and a warning for every amount that drops to 0 (an emptied cell = 0)."""
+	if not base:
+		r.old_gross, r.difference, r.changes = None, None, ""
+		return
+	r.old_gross = contract_gross(base)
+	r.difference = flt(r.gross) - flt(r.old_gross)
+	parts = []
+	for _component, code, field, label in CONTRACT_COMPONENTS:
+		old, new = flt(base.get(field)), flt(r.amounts.get(field))
+		if old == new:
+			continue
+		parts.append(f"{code} {old:,.0f} → {new:,.0f}")
+		if old and not new:
+			r.messages.append(_("{0} ({1}): {2:,.0f} → 0 (empty cell = 0).").format(_(label), code, old))
+	r.changes = "; ".join(parts)
+
+
+def _opening_tracking_limit(ssa):
+	"""Tracking Start Date when an opening contract is bound to this SSA, else None."""
+	if not frappe.db.exists("Labor Contract", {"salary_structure_assignment": ssa, "is_opening": 1}):
+		return None
+	from customize_erpnext.customize_erpnext.doctype.labor_contract.labor_contract import tracking_start_date
+
+	limit = tracking_start_date()
+	return getdate(limit) if limit else None
+
+
+def _bound_contract_end(ssa):
+	"""Latest end date of the Contracts using this SSA (None: none, or one without end)."""
+	rows = frappe.get_all(
+		"Labor Contract", filters={"salary_structure_assignment": ssa, "document_type": "Contract"}, pluck="end_date"
+	)
+	if not rows or any(not d for d in rows):
+		return None
+	return max(getdate(d) for d in rows)
 
 
 def _plan_row(raw, as_of, seen):
@@ -659,7 +722,26 @@ def _plan_row(raw, as_of, seen):
 		r.messages.append(_("Gross in file {0:,.0f} differs from the total {1:,.0f}.").format(file_gross, r.gross))
 	r.insurance = insurance_salary(r.amounts)
 	r.si_override = 0
-	if file_is is not None and file_is != r.insurance:
+	if "si_override" in raw:
+		# IS_Override column (user 14/12/2026): explicit, as the checkbox on the form
+		flag = cstr(raw.get("si_override")).strip()
+		if flag in ("1", "1.0"):
+			if file_is is None:
+				return fail(_("IS_Override = 1 needs the insurance salary in IS."))
+			r.insurance, r.si_override = file_is, 1
+			if file_is != insurance_salary(r.amounts):
+				r.messages.append(
+					_("Insurance salary overridden: {0:,.0f} (rule {1:,.0f}).").format(file_is, insurance_salary(r.amounts))
+				)
+		elif flag not in ("", "0", "0.0", "None"):
+			return fail(_("IS_Override: \"{0}\" - write 1, or 0 / leave it blank.").format(flag))
+		elif file_is is not None and file_is != r.insurance:
+			return fail(
+				_("Insurance salary in IS {0:,.0f} differs from the rule {1:,.0f}: set IS_Override = 1 to keep it, or clear IS.").format(
+					file_is, r.insurance
+				)
+			)
+	elif file_is is not None and file_is != r.insurance:
 		r.messages.append(
 			_("Insurance salary in file {0:,.0f} differs from the rule {1:,.0f}: file value kept (manual override).").format(
 				file_is, r.insurance
@@ -706,13 +788,20 @@ def _plan_row(raw, as_of, seen):
 				current.name, frappe.format(r.from_date, "Date")
 			)
 		)
+	# User 14/12/2026: a salary change needs its reason (the first salary gets "Initial load")
+	if not r.reason:
+		return fail(_("Reason for Salary Change is required: the salary changes."))
 	return r
 
 
 def _same_salary(current, r):
-	return all(flt(current.get(f)) == flt(r.amounts[f]) for f in CONTRACT_FIELDS) and flt(
-		current.custom_si_base
-	) == flt(r.insurance)
+	# the override flag counts too (IS_Override column, 14/12/2026): fixing IS at the rule's
+	# amount is a change - it no longer follows the amounts
+	return (
+		all(flt(current.get(f)) == flt(r.amounts[f]) for f in CONTRACT_FIELDS)
+		and flt(current.custom_si_base) == flt(r.insurance)
+		and cint(current.get("custom_si_base_override")) == cint(r.si_override)
+	)
 
 
 def _skip_unchanged(r, current):
@@ -743,6 +832,23 @@ def _parse_level(value):
 	raise ValueError(value)
 
 
+def _assignment_values(r):
+	"""SSA fields of one planned row."""
+	values = {
+		"from_date": r.from_date,
+		"custom_salary_change_reason": r.reason or None,
+		"custom_proposed_by": r.proposed_by,
+		"custom_approved_by": r.approved_by,
+		"custom_salary_note": r.note or None,
+		"custom_salary_level": r.get("level") or 0,
+		"custom_si_base_override": 1 if r.si_override else 0,
+		**r.amounts,
+	}
+	if r.si_override:
+		values["custom_si_base"] = r.insurance
+	return values
+
+
 def create_assignment(r, structure=CONTRACT_STRUCTURE, submit=True):
 	"""Insert (+ submit) the SSA of one planned row (permissions of the session user).
 	The Contract Salary Tool leaves drafts (submit=False) for the approver to submit."""
@@ -752,20 +858,11 @@ def create_assignment(r, structure=CONTRACT_STRUCTURE, submit=True):
 		{
 			"employee": r.employee,
 			"salary_structure": structure,
-			"from_date": r.from_date,
 			"company": emp.company,
 			"currency": frappe.get_cached_value("Company", emp.company, "default_currency"),
-			"custom_salary_change_reason": r.reason or None,
-			"custom_proposed_by": r.proposed_by,
-			"custom_approved_by": r.approved_by,
-			"custom_salary_note": r.note or None,
-			"custom_salary_level": r.get("level") or 0,
-			**r.amounts,
+			**_assignment_values(r),
 		}
 	)
-	if r.si_override:
-		doc.custom_si_base_override = 1
-		doc.custom_si_base = r.insurance
 	# bulk: no "compared with the previous assignment" message per row; the file has its own
 	# reason / approver columns (overrides/payroll/salary_change.py)
 	doc.flags.ignore_salary_comparison = True
@@ -776,16 +873,35 @@ def create_assignment(r, structure=CONTRACT_STRUCTURE, submit=True):
 	return doc.name
 
 
+def update_draft(r):
+	"""Write the row into the employee's draft SSA (Import, user 14/12/2026); it stays a draft.
+	Its Labor Contracts follow (snapshot of a draft is refreshed on save)."""
+	doc = frappe.get_doc(SSA, r.draft)
+	if doc.docstatus != 0:
+		frappe.throw(_("{0} is no longer a draft.").format(doc.name))
+	values = _assignment_values(r)
+	# Info cells left empty in the file keep what HR typed on the draft (code review 14/12/2026)
+	for field in ("custom_salary_change_reason", "custom_proposed_by", "custom_approved_by", "custom_salary_note", "custom_salary_level"):
+		if not values.get(field):
+			values.pop(field, None)
+	doc.update(values)
+	doc.flags.ignore_salary_comparison = True
+	doc.save()
+	return doc.name
+
+
 def import_rows(planned, structure=CONTRACT_STRUCTURE, progress=None):
-	"""Create the planned rows, each in its own transaction (one failure never blocks the
-	others). Returns (created [(employee, ssa)], failed [(employee, message)], log path)."""
-	created, failed = [], []
-	todo = [r for r in planned if r.action == CREATE]
+	"""Create drafts / overwrite drafts for the planned rows, each in its own transaction
+	(one failure never blocks the others). Returns (done [(employee, ssa, action)],
+	failed [(employee, message)], log path)."""
+	done, failed = [], []
+	todo = [r for r in planned if r.action in (CREATE, UPDATE_DRAFT)]
 	for i, r in enumerate(todo, start=1):
 		try:
-			name = create_assignment(r, structure)
+			# drafts: checked and submitted by hand (user 14/12/2026)
+			name = update_draft(r) if r.action == UPDATE_DRAFT else create_assignment(r, structure, submit=False)
 			frappe.db.commit()
-			created.append((r.employee, name))
+			done.append((r.employee, name, r.action))
 		except Exception as exc:
 			frappe.db.rollback()
 			message = cstr(getattr(exc, "message", None) or exc) or exc.__class__.__name__
@@ -793,18 +909,19 @@ def import_rows(planned, structure=CONTRACT_STRUCTURE, progress=None):
 			frappe.clear_messages()
 		if progress:
 			progress(i, len(todo))
-	log = _write_log(created) if created else None
-	return created, failed, log
+	log = _write_log(done, planned) if done else None
+	return done, failed, log
 
 
-def _write_log(created):
-	"""CSV of the SSAs created - to undo an import (cancel + delete exactly these)."""
+def _write_log(created, planned=()):
+	"""CSV of the SSAs created / overwritten - to undo an import (cancel + delete the created
+	ones; the overwritten drafts keep their old amounts in their Version history)."""
 	folder = frappe.get_site_path("private", "backups")
 	os.makedirs(folder, exist_ok=True)
 	path = os.path.join(folder, f"contract_salary_import_{now_datetime():%Y%m%d_%H%M%S}.csv")
 	with open(path, "w", encoding="utf-8-sig", newline="") as fh:
 		writer = csv.writer(fh)
-		writer.writerow(["employee", "salary_structure_assignment"])
+		writer.writerow(["employee", "salary_structure_assignment", "action"])
 		writer.writerows(created)
 	return path
 
@@ -818,22 +935,22 @@ def run(path, as_of=None, commit=False):
 	with open(path, "rb") as fh:
 		file_as_of, _columns, rows = read_workbook(fh.read())
 	as_of = getdate(as_of) if as_of else (file_as_of or getdate(business_today()))
-	planned = plan_rows(rows, as_of)
+	planned = plan_rows(rows, as_of, overwrite_drafts=True)
 	print(f"File {os.path.basename(path)} - {len(rows)} rows - as of {as_of}")
 	for r in planned:
 		print(
 			f"  r{r.row:<3} {r.employee:10} {r.action:6} L{cstr(r.get('level') or '-'):3} {cstr(r.get('from_date')):10} "
 			f"{cstr(r.get('labor_contract')):16} gross={flt(r.get('gross')):>13,.0f}  {' | '.join(r.messages)}"
 		)
-	counts = {a: sum(1 for r in planned if r.action == a) for a in (CREATE, SKIP, ERROR)}
-	print(f"=> Create {counts[CREATE]} · Skip {counts[SKIP]} · Error {counts[ERROR]}")
+	counts = {a: sum(1 for r in planned if r.action == a) for a in (CREATE, UPDATE_DRAFT, SKIP, ERROR)}
+	print(f"=> Create {counts[CREATE]} · Update Draft {counts[UPDATE_DRAFT]} · Skip {counts[SKIP]} · Error {counts[ERROR]}")
 	if not cint(commit):
 		print(">>> DRY-RUN - nothing written. Pass commit=1 to create.")
 		return counts
 	created, failed, log = import_rows(planned)
 	for employee, message in failed:
 		print(f"  FAILED {employee}: {message}")
-	print(f">>> Created {len(created)} · failed {len(failed)} · log {log}")
+	print(f">>> Done {len(created)} · failed {len(failed)} · log {log}")
 	return counts
 
 
@@ -871,6 +988,9 @@ def _row_out(r):
 		"from_date": cstr(r.get("from_date") or ""),
 		"labor_contract": r.get("labor_contract"),
 		"gross": flt(r.get("gross")),
+		"old_gross": r.get("old_gross"),
+		"difference": r.get("difference"),
+		"changes": r.get("changes") or "",
 		"insurance": flt(r.get("insurance")),
 		"messages": r.messages,
 	}
@@ -882,12 +1002,12 @@ def preview_import(file_name):
 	file = _uploaded_file(file_name)
 	file_as_of, _columns, rows = read_workbook(file.get_content())
 	as_of = file_as_of or getdate(business_today())
-	planned = plan_rows(rows, as_of)
+	planned = plan_rows(rows, as_of, overwrite_drafts=True)
 	frappe.db.rollback()  # planning writes nothing; make sure of it
 	return {
 		"as_of": cstr(as_of),
 		"rows": [_row_out(r) for r in planned],
-		"counts": {a: sum(1 for r in planned if r.action == a) for a in (CREATE, SKIP, ERROR)},
+		"counts": {a: sum(1 for r in planned if r.action == a) for a in (CREATE, UPDATE_DRAFT, SKIP, ERROR)},
 	}
 
 
@@ -912,8 +1032,8 @@ def _import_job(key, file_name):
 	try:
 		file = frappe.get_doc("File", file_name)
 		file_as_of, _columns, rows = read_workbook(file.get_content())
-		planned = plan_rows(rows, file_as_of or getdate(business_today()))
-		state["total"] = sum(1 for r in planned if r.action == CREATE)
+		planned = plan_rows(rows, file_as_of or getdate(business_today()), overwrite_drafts=True)
+		state["total"] = sum(1 for r in planned if r.action in (CREATE, UPDATE_DRAFT))
 		frappe.cache.set_value(key, state, expires_in_sec=86400)
 
 		def progress(done, total):
@@ -923,7 +1043,8 @@ def _import_job(key, file_name):
 		created, failed, log = import_rows(planned, progress=progress)
 		state.update(
 			status="Done",
-			created=[{"employee": e, "name": n} for e, n in created],
+			created=[{"employee": e, "name": n} for e, n, a in created if a == CREATE],
+			updated=[{"employee": e, "name": n} for e, n, a in created if a == UPDATE_DRAFT],
 			failed=[{"employee": e, "message": m} for e, m in failed],
 			log=os.path.basename(log) if log else None,
 		)
@@ -991,6 +1112,7 @@ LAYOUT = (
 	(None, "Work efficiency incentive/Thưởng hiệu suất công việc", "I_Eff", 14),
 	("Gross salary", None, "Salary", 16),
 	("Insurance salary", None, "IS", 14),
+	("Override Insurance Salary (1 = yes)", None, "IS_Override", 11),
 	("Note", None, "Note", 16),
 )
 FIRST_DATA_ROW = 5
@@ -1139,7 +1261,8 @@ def build_workbook(as_of, filters=None):
 		cell = ws.cell(3, col[code], f"=SUBTOTAL(9,{letter[code]}{FIRST_DATA_ROW}:{letter[code]}{last})")
 		cell.font, cell.number_format = bold, "#,##0"
 
-	si_codes = {code for _c, code, field, _l in CONTRACT_COMPONENTS if field in SI_BASE_FIELDS}
+	si_fields = si_base_fields()
+	si_codes = {code for _c, code, field, _l in CONTRACT_COMPONENTS if field in si_fields}
 	for n, (emp, a) in enumerate(rows, start=1):
 		r = FIRST_DATA_ROW + n - 1
 		values = {
@@ -1163,16 +1286,112 @@ def build_workbook(as_of, filters=None):
 		ws.cell(r, col["Salary"], "=" + "+".join(amount_cells))
 		if a and cint(a.custom_si_base_override):
 			ws.cell(r, col["IS"], int(flt(a.custom_si_base)))  # registered with social insurance
+			ws.cell(r, col["IS_Override"], 1)
 		else:
 			ws.cell(r, col["IS"], "=" + "+".join(f"{letter[c]}{r}" for c in letter if c in si_codes))
 		for code in [c for _f, c, _fld, _l in CONTRACT_COMPONENTS] + ["Salary", "IS"]:
 			ws.cell(r, col[code]).number_format = "#,##0"
 		ws.cell(r, col["Eff"]).number_format = "dd/mm/yyyy"
 	ws.freeze_panes = ws.cell(FIRST_DATA_ROW, col["Type"]).coordinate
+	# Import reads only the FIRST sheet: the extra sheets go after it (user 14/12/2026)
+	_scale_sheet(wb, as_of, bold, wrap, fill)
+	_note_sheet(wb, bold)
 
 	out = io.BytesIO()
 	wb.save(out)
 	return out.getvalue()
+
+
+def _scale_sheet(wb, as_of, bold, wrap, fill):
+	"""Sheet "Thang lương": the Salary Scale in force on the file's date (or today)."""
+	from openpyxl.utils import get_column_letter
+
+	on_date = getdate(as_of or business_today())
+	scale = scale_for(on_date)
+	ws = wb.create_sheet("Thang lương")
+	if not scale:
+		ws.cell(1, 1, f"Không có thang lương hiệu lực ngày {on_date:%d/%m/%Y}.")
+		return
+	valid_from = frappe.db.get_value(SCALE_DT, scale, "valid_from")
+	ws.cell(1, 1, f"{scale} — hiệu lực từ {getdate(valid_from):%d/%m/%Y}. Chỉ áp cho nhân viên Grade = Worker.").font = bold
+	ws.cell(2, 1, "Điền số bậc vào cột Lvl của sheet dữ liệu: các cột Bas, Tech, A_Mov, I_Att để trống sẽ lấy số tiền theo bậc.")
+	code_of = {field: code for _c, code, field, _l in CONTRACT_COMPONENTS}
+	columns = [("Bậc", None, 7), ("Nhóm bậc", None, 34), ("Tên bậc", None, 34)] + [
+		(f"{label} ({code_of[field]})", col, 16) for col, field, label in SCALE_FIELDS
+	] + [("Total Gross", "total", 16)]
+	for i, (title, _col, width) in enumerate(columns, start=1):
+		cell = ws.cell(4, i, title)
+		cell.font, cell.alignment, cell.fill = bold, wrap, fill
+		ws.column_dimensions[get_column_letter(i)].width = width
+	levels = frappe.get_all(
+		SCALE_LEVEL_DT,
+		filters={"parent": scale, "parenttype": SCALE_DT},
+		fields=["level", "tier", "level_title", "total", *[c for c, _f, _l in SCALE_FIELDS]],
+		order_by="level asc",
+	)
+	for r, row in enumerate(levels, start=5):
+		ws.cell(r, 1, cint(row.level))
+		ws.cell(r, 2, row.tier)
+		ws.cell(r, 3, row.level_title)
+		for i, (_t, column, _w) in enumerate(columns[3:], start=4):
+			ws.cell(r, i, int(flt(row.get(column)))).number_format = "#,##0"
+	ws.freeze_panes = "B5"
+
+
+# Basic instructions for HR, in Vietnamese (user 14/12/2026); keep in step with plan_rows / _plan_row
+NOTE_LINES = (
+	("HƯỚNG DẪN FILE LƯƠNG HỢP ĐỒNG", "title"),
+	("", None),
+	("1. Cấu trúc file", "head"),
+	("• Sheet đầu tiên (tên dạng yyyymmdd) là dữ liệu. Import CHỈ đọc sheet này: không đổi thứ tự sheet, không đổi tên mã cột ở dòng 4 (Code, Bas, Tech...).", None),
+	("• Mỗi dòng là 1 nhân viên, mã ở cột Code (TIQN-xxxx), không để trùng mã. Có thể xoá bớt dòng nhân viên không đổi lương.", None),
+	("• Các cột Name, Type, Group, Sec, Pos, DoJ, Con, DoC chỉ để xem, Import không dùng.", None),
+	("• Cột Salary (Gross) và IS (lương đóng BH) là công thức, tự tính lại khi sửa số.", None),
+	("", None),
+	("2. Sửa lương", "head"),
+	("• Sửa số tiền ở các cột Bas … I_Eff. Ô trống = 0. Nhập số nguyên (VND), không ghi chữ hay ký hiệu.", None),
+	("• Khi đổi lương: BẮT BUỘC điền Ngày hiệu lực (cột Eff) và Lý do (cột Reason).", None),
+	("• Người đề xuất (PropBy) và Người duyệt (ApprBy): không bắt buộc; ghi tên hoặc email user ERPNext.", None),
+	("• Bậc lương (Lvl): chỉ cho Worker, xem sheet \"Thang lương\". Có bậc mà để trống Bas/Tech/A_Mov/I_Att thì lấy số theo bậc; số khác thang chỉ cảnh báo, không chặn.", None),
+	# {si} / {no_si}: filled from Salary Component "In Insurance Salary" (_note_sheet)
+	("• Lương đóng BH (IS) = {si} (công thức). Không đóng BH: {no_si}. (Theo ô \"In Insurance Salary\" của Salary Component.)", None),
+	("• IS_Override (giống ô Override Insurance Salary trên SSA): ghi 1 để giữ số tự nhập ở cột IS; 0 hoặc bỏ trống = tính theo công thức. IS khác công thức mà IS_Override không phải 1 → lỗi. Người đang override mà đổi lương: số IS KHÔNG tự đổi, sửa lại IS nếu cần.", None),
+	("", None),
+	("3. Import (danh sách Salary Structure Assignment > Import Contract Salary)", "head"),
+	("• Bước Xem trước chưa ghi gì: mỗi dòng là Create / Update Draft / Skip / Error. Kiểm tra cột Old → New Gross, Changed Amounts và các cảnh báo trước khi bấm Import.", None),
+	("• Dòng không đổi số tiền nào → Skip. Nhân viên đã nghỉ việc → Skip.", None),
+	("• Import tạo SSA NHÁP (hoặc ghi đè SSA nháp đang có). HR mở từng SSA kiểm tra rồi Submit; bấm \"Open Imported Drafts\" để xem danh sách.", None),
+	("• Sau khi Submit: danh sách SSA > Create Labor Contract để tạo phụ lục lương (L), rồi Print Contracts để in và ký.", None),
+	("", None),
+	("4. Các lỗi thường gặp", "head"),
+	("• Thiếu Ngày hiệu lực hoặc Lý do khi đổi lương.", None),
+	("• Ngày hiệu lực trước ngày vào làm, hoặc sau ngày nghỉ việc.", None),
+	("• Đã có SSA đã Submit cùng ngày hiệu lực nhưng số khác: sửa trên form SSA (Cancel → Amend), không Import đè.", None),
+	("• SSA nháp do Promotion/Transfer tạo: sửa trên form, Import không ghi đè.", None),
+	("• Mã nhân viên sai hoặc trùng dòng; Basic (Bas) = 0.", None),
+	("", None),
+	("5. Lưu ý", "head"),
+	("• Cảnh báo \"→ 0\": một khoản đang có tiền bị để trống. Kiểm tra lại nếu không cố ý bỏ khoản đó.", None),
+	("• File có thông tin lương: chỉ lưu và gửi trong phòng Nhân sự.", None),
+)
+
+
+def _note_sheet(wb, bold):
+	from openpyxl.styles import Alignment, Font
+
+	ws = wb.create_sheet("Ghi chú")
+	ws.column_dimensions["A"].width = 130
+	si_fields = si_base_fields()
+	si = " + ".join(code for _c, code, f, _l in CONTRACT_COMPONENTS if f in si_fields)
+	no_si = ", ".join(code for _c, code, f, _l in CONTRACT_COMPONENTS if f not in si_fields) or "-"
+	for r, (text, style) in enumerate(NOTE_LINES, start=1):
+		text = text.replace("{si}", si).replace("{no_si}", no_si)
+		cell = ws.cell(r, 1, text)
+		cell.alignment = Alignment(wrap_text=True, vertical="top")
+		if style == "title":
+			cell.font = Font(bold=True, size=14)
+		elif style == "head":
+			cell.font = bold
 
 
 # ---------------------------------------------------------------------------
@@ -1316,13 +1535,28 @@ def apply_contract_snapshot(doc):
 		doc.flags.salary_snapshot = salary_snapshot(None)
 		return
 	a = check_binding(doc, ssa)
-	if (doc.is_new() or signing) and a.docstatus != 1 and not (doc.get("is_opening") and a.docstatus == 0):
+	if (
+		(doc.is_new() or signing)
+		and a.docstatus != 1
+		and not (doc.get("is_opening") and a.docstatus == 0)
+		and not (doc.is_new() and a.docstatus == 0 and _keeps_opening_draft(doc, ssa))
+	):
 		frappe.throw(_("Submit Salary Structure Assignment {0} first.").format(ssa))
 	snap = salary_snapshot(ssa)
 	doc.salary_gross = snap.gross
 	doc.insurance_salary = snap.insurance
 	doc.set("salary_details", snap.rows)
 	doc.flags.salary_snapshot = snap
+
+
+def _keeps_opening_draft(doc, ssa):
+	"""The next contract or a position-only appendix (C) keeps the salary of the opening contract,
+	whose SSA may still be the opening draft (user 15/12/2026): it may be created on it; printing
+	(labor_contract_print.missing_data) and marking it Signed need the SSA submitted."""
+	keeps_salary = doc.document_type == CONTRACT or (doc.document_type == APPENDIX and doc.change_type == "C")
+	return keeps_salary and bool(
+		frappe.db.exists("Labor Contract", {"is_opening": 1, "salary_structure_assignment": ssa})
+	)
 
 
 def persist_contract_snapshot(doc):
@@ -1451,9 +1685,14 @@ def validate_opening_binding(doc):
 
 
 def on_assignment_update(doc, method=None):
-	"""SSA on_update (hooks.py): opening contracts bound to this draft follow its amounts."""
+	"""SSA on_update (hooks.py): the documents bound to this draft follow its amounts - the opening
+	contract, and the next contract / position appendix that keep its salary (user 15/12/2026; they
+	cannot be Signed while it is a draft)."""
 	if doc.docstatus == 0:
-		for name in opening_contracts_of(doc.name):
+		names = set(opening_contracts_of(doc.name)) | set(
+			frappe.get_all(LABOR_CONTRACT, filters={"salary_structure_assignment": doc.name, "status": ("!=", "Signed")}, pluck="name")
+		)
+		for name in names:
 			write_snapshot(name, salary_snapshot(doc.name))
 
 

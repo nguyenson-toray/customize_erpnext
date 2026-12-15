@@ -1,0 +1,28 @@
+{
+ "add_total_row": 0,
+ "columns": [],
+ "creation": "2026-12-14 11:00:00.000000",
+ "doctype": "Report",
+ "is_standard": "Yes",
+ "json": "{}",
+ "modified": "2026-12-14 11:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Customize Erpnext",
+ "name": "Salary Change Report",
+ "owner": "Administrator",
+ "query": "",
+ "ref_doctype": "Salary Structure Assignment",
+ "report_name": "Salary Change Report",
+ "report_type": "Script Report",
+ "roles": [
+  {
+   "role": "System Manager"
+  },
+  {
+   "role": "HR Manager"
+  },
+  {
+   "role": "CnB"
+  }
+ ]
+}

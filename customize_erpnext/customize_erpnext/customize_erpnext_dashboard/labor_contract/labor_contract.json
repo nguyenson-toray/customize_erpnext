@@ -1,0 +1,45 @@
+{
+ "cards": [
+  {
+   "card": "Labor Contract - Ending Without Next"
+  },
+  {
+   "card": "Labor Contract - Unsigned"
+  },
+  {
+   "card": "Labor Contract - Overdue 30 Days"
+  },
+  {
+   "card": "Labor Contract - Compliance High"
+  },
+  {
+   "card": "Labor Contract - Draft Salary"
+  }
+ ],
+ "charts": [
+  {
+   "chart": "Labor Contract - Contract Types",
+   "width": "Half"
+  },
+  {
+   "chart": "Labor Contract - Ending by Month",
+   "width": "Half"
+  },
+  {
+   "chart": "Labor Contract - Signed by Month",
+   "width": "Full"
+  }
+ ],
+ "creation": "2026-12-14 12:00:00.000000",
+ "dashboard_name": "Labor Contract",
+ "docstatus": 0,
+ "doctype": "Dashboard",
+ "idx": 0,
+ "is_default": 0,
+ "is_standard": 1,
+ "modified": "2026-12-14 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Customize Erpnext",
+ "name": "Labor Contract",
+ "owner": "Administrator"
+}

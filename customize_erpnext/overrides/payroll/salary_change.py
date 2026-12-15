@@ -159,8 +159,9 @@ def on_assignment_validate(doc, method=None):
 
 
 def on_assignment_before_submit(doc, method=None):
-	"""A4: a salary different from the previous SSA needs the reason and the approver.
-	Not for HR's salary file import (its own columns, checked by the importer)."""
+	"""A4: a salary different from the previous SSA needs its reason (user 14/12/2026: proposer /
+	approver may be empty; was: reason + approver). Not for HR's salary file import with
+	`from_salary_import` (its own columns, checked by the importer)."""
 	if doc.flags.from_salary_import:
 		return
 	prev = _assignment_values(previous_assignment(doc.employee, doc.from_date, exclude=doc.name))
@@ -169,7 +170,6 @@ def on_assignment_before_submit(doc, method=None):
 	missing = [
 		_(label) for field, label in (
 			("custom_salary_change_reason", "Reason for Salary Change"),
-			("custom_approved_by", "Approved By"),
 		)
 		if not cstr(doc.get(field)).strip()
 	]

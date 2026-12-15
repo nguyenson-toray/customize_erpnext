@@ -1,7 +1,8 @@
 {
  "actions": [],
  "allow_bulk_edit": 1,
- "creation": "2026-11-28 16:39:12.658798",
+ "allow_import": 1,
+ "creation": "2026-12-14 11:39:54.613149",
  "doctype": "DocType",
  "document_type": "Setup",
  "engine": "InnoDB",
@@ -15,8 +16,9 @@
   "date_of_joining",
   "column_break_emp",
   "document_type",
-  "contract_type",
   "parent_contract",
+  "column_break_suow",
+  "contract_type",
   "relieving_date",
   "section_break_contract",
   "start_date",
@@ -25,22 +27,24 @@
   "status",
   "signed_on",
   "is_opening",
+  "column_break_fcog",
   "next_contract_type",
   "next_sign_date",
   "section_break_appendix",
   "change_type",
   "column_break_appendix",
   "reference_doctype",
+  "column_break_efuj",
   "reference_name",
-  "section_break_scan",
-  "scan",
-  "next_stage_created",
   "salary_section",
   "salary_structure_assignment",
   "salary_gross",
   "column_break_salary",
   "insurance_salary",
-  "salary_details"
+  "salary_details",
+  "section_break_scan",
+  "scan",
+  "next_stage_created"
  ],
  "fields": [
   {
@@ -98,7 +102,7 @@
   },
   {
    "depends_on": "eval:doc.document_type == 'Appendix'",
-   "description": "The contract in force on the Effective Date \u2014 filled in automatically.",
+   "description": "The contract in force on the Effective Date — filled in automatically.",
    "fieldname": "parent_contract",
    "fieldtype": "Link",
    "label": "Parent Contract",
@@ -122,7 +126,6 @@
    "fieldname": "start_date",
    "fieldtype": "Date",
    "in_list_view": 1,
-   "in_standard_filter": 1,
    "label": "Start Date",
    "reqd": 1
   },
@@ -158,10 +161,13 @@
   {
    "default": "0",
    "depends_on": "eval:doc.document_type == 'Contract'",
-   "description": "The contract in force when salaries started being tracked (counted from the Date of Joining), signed on paper before the system. Its salary is the opening salary assignment (Labor Contract Settings > Tracking Start Date).",
+   "description": "The contract in force when salaries started being tracked (counted from the Date of Joining), signed on paper before the system. Set only by Labor Contract List > Initial Contract & SSA (Administrator).",
    "fieldname": "is_opening",
    "fieldtype": "Check",
+   "hidden": 1,
    "label": "Opening Contract",
+   "no_copy": 1,
+   "read_only": 1,
    "set_only_once": 1
   },
   {
@@ -178,7 +184,6 @@
    "description": "= End Date + 1 day",
    "fieldname": "next_sign_date",
    "fieldtype": "Date",
-   "in_standard_filter": 1,
    "label": "Next Sign Date",
    "read_only": 1
   },
@@ -271,7 +276,7 @@
    "read_only": 1
   },
   {
-   "description": "C\u00e1c kho\u1ea3n l\u01b0\u01a1ng > 0 theo th\u1ee9 t\u1ef1 tr\u00ean H\u0110.",
+   "description": "Các khoản lương > 0 theo thứ tự trên HĐ.",
    "fieldname": "salary_details",
    "fieldtype": "Table",
    "label": "Salary Components",
@@ -301,14 +306,28 @@
    "fetch_from": "employee.date_of_joining",
    "fetch_if_empty": 1,
    "fieldname": "date_of_joining",
-   "fieldtype": "Data",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
    "label": "Date Of Joining"
+  },
+  {
+   "fieldname": "column_break_suow",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "column_break_fcog",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "column_break_efuj",
+   "fieldtype": "Column Break"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-12 13:28:58.250337",
+ "modified": "2026-12-14 13:10:07.845820",
  "modified_by": "Administrator",
  "module": "Customize Erpnext",
  "name": "Labor Contract",

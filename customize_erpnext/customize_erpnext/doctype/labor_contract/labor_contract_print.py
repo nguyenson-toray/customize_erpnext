@@ -384,6 +384,15 @@ def missing_data(doc, template=None, settings=None, emp=None, kind=CONTRACT):
 		reasons.append(_("Labor Contract Settings > Printing: set the representative and the company."))
 	if not doc.salary_structure_assignment or not doc.get("salary_details"):
 		reasons.append(_("Not bound to a Salary Structure Assignment (no salary to print)."))
+	elif (
+		not doc.get("is_opening")
+		and not (doc.document_type == APPENDIX and doc.change_type == "C")
+		and frappe.db.get_value("Salary Structure Assignment", doc.salary_structure_assignment, "docstatus") == 0
+	):
+		# the opening draft SSA holds sample salaries (user 15/12/2026)
+		reasons.append(
+			_("{0} is still a draft: enter the real salary and submit it before printing.").format(doc.salary_structure_assignment)
+		)
 	if not doc.start_date:
 		reasons.append(_("Start Date is empty."))
 	if doc.document_type == APPENDIX:

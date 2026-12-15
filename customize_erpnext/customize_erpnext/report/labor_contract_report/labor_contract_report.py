@@ -179,6 +179,13 @@ def _with_positions(rows, filters):
 	the values aren't stored on the document."""
 	for row, position in zip(rows, positions_at([(r.employee, r.start_date) for r in rows])):
 		row.update(position)
+	# appendix from a Promotion / Transfer still in draft: its new designation is not in the
+	# work history yet
+	changes = _designation_changes(rows)
+	for row in rows:
+		change = changes.get((row.get("reference_doctype"), row.get("reference_name")))
+		if change:
+			row.designation = change.new
 	for field in ("custom_section", "custom_group"):
 		if filters.get(field):
 			rows = [r for r in rows if r.get(field) == filters[field]]
@@ -195,6 +202,7 @@ def get_data(filters):
 			lc.name, lc.document_type, lc.employee, lc.employee_name, lc.contract_type,
 			lc.status, lc.start_date, lc.end_date, lc.signed_on, lc.parent_contract,
 			lc.next_contract_type, lc.next_sign_date, emp.relieving_date,
+			lc.reference_doctype, lc.reference_name,
 			et.custom_warning_before AS warning_before,
 			-- the follow-up contract, if it was created: the first one starting after this
 			-- (not an exact next_sign_date match — a hand-corrected date must not make it
@@ -389,6 +397,7 @@ def export_contract_data(filters=None):
 		SELECT
 			lc.name, lc.document_type, lc.employee, lc.contract_type, lc.start_date,
 			lc.end_date, lc.change_type, lc.parent_contract, lc.status,
+			lc.reference_doctype, lc.reference_name,
 			pc.contract_type AS parent_contract_type, pc.start_date AS parent_start_date,
 			emp.employee_name, emp.date_of_birth, emp.cell_number, emp.gender,
 			emp.custom_id_card_no, emp.custom_id_card_date_of_issue,
@@ -412,6 +421,10 @@ def export_contract_data(filters=None):
 		(r.employee, add_days(r.start_date, -1)) if r.document_type == APPENDIX else (None, None)
 		for r in rows
 	])
+	# An appendix made from a Promotion / Transfer still in draft (printed before its effective
+	# date, user 15/12/2026): the work history has no new position yet - take current -> new
+	# from the document itself, as the print does (labor_contract_print._position_change).
+	changes = _designation_changes(rows)
 	designations = {
 		d.name: d.custom_designation_vn
 		for d in frappe.get_all("Designation", fields=["name", "custom_designation_vn"])
@@ -436,8 +449,12 @@ def export_contract_data(filters=None):
 
 		if is_appendix:
 			number = _yymm_number(row.start_date)
-			current_position = prior.designation
-			new_position = row.designation if row.designation != prior.designation else None
+			change = changes.get((row.reference_doctype, row.reference_name))
+			if change:
+				current_position, new_position = change.current or prior.designation, change.new
+			else:
+				current_position = prior.designation
+				new_position = row.designation if row.designation != prior.designation else None
 		else:
 			number = STAGE_NUMBER.get(row.contract_type, "")
 			current_position = row.designation
@@ -506,6 +523,25 @@ def export_contract_data(filters=None):
 	frappe.response["filename"] = f"Labor_Contract_Data_{nowdate()}.xlsx"
 	frappe.response["filecontent"] = xlsx.getvalue()
 	frappe.response["type"] = "binary"
+
+
+def _designation_changes(rows):
+	"""{(doctype, name): {current, new}} of the designation change on the Promotion / Transfer
+	behind each appendix."""
+	refs = {(r.reference_doctype, r.reference_name) for r in rows
+		if r.document_type == APPENDIX and r.reference_doctype in ("Employee Promotion", "Employee Transfer") and r.reference_name}
+	if not refs:
+		return {}
+	out = {}
+	for h in frappe.get_all(
+		"Employee Property History",
+		filters={"parenttype": ("in", list({d for d, _n in refs})), "parent": ("in", list({n for _d, n in refs})),
+			"fieldname": "designation"},
+		fields=["parenttype", "parent", "current", "new"],
+	):
+		if (h.parenttype, h.parent) in refs and (h.current or "") != (h.new or ""):
+			out[(h.parenttype, h.parent)] = h
+	return out
 
 
 def _salary_cells(info):

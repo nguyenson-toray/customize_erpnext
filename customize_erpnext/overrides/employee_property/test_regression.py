@@ -208,7 +208,7 @@ else:
 # ----------------------------------------------------------------------------------
 print("\n=== 3. Vòng đời doc (CẦN bench restart trước) ===")
 # ----------------------------------------------------------------------------------
-from frappe.model.base_document import get_controller
+from frappe.model.document import get_controller
 
 active_override = get_controller("Employee Transfer").__name__ == "CustomEmployeeTransfer"
 check("override_doctype_class đã có hiệu lực", active_override,

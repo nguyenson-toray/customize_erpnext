@@ -1,20 +1,18 @@
 // Copyright (c) 2026, IT Team - TIQN and contributors
 // For license information, please see license.txt
 
-// Các khoản cấu thành căn cứ đóng BHXH/BHYT/BHTN — HR đã xác nhận.
-// ⚠ Giữ ĐỒNG BỘ với SI_BASE_FIELDS trong
-//    overrides/salary_structure_assignment/salary_structure_assignment.py
-// (server mới là nguồn chuẩn — JS chỉ để người nhập thấy số ngay, không phải chờ save)
-const TIQN_SI_BASE_FIELDS = [
-	'base',                                 // Lương trên HĐLĐ
-	'custom_technical_allowance',           // Phụ cấp kỹ thuật
-	'custom_position_allowance',            // Phụ cấp chức vụ
-	'custom_pccc_allowance',                // Phụ cấp PCCC
-	'custom_atvs_allowance',                // Phụ cấp ATVS viên
-	'custom_supporting_stages_allowance',   // Phụ cấp hỗ trợ công đoạn
-	'custom_attendance_incentive',          // Thưởng chuyên cần
-	'custom_responsibility_incentive',      // Thưởng trách nhiệm
-];
+// Các khoản cấu thành căn cứ đóng BHXH/BHYT/BHTN: lấy từ server (Salary Component >
+// "In Insurance Salary", user 14/12/2026). Server vẫn là nguồn chuẩn — JS chỉ để thấy số ngay.
+let TIQN_SI_BASE_FIELDS = null;
+function tiqn_load_si_fields(frm) {
+	if (TIQN_SI_BASE_FIELDS) return;
+	frappe
+		.xcall('customize_erpnext.overrides.salary_structure_assignment.salary_structure_assignment.get_si_base_fields')
+		.then((fields) => {
+			TIQN_SI_BASE_FIELDS = fields || [];
+			tiqn_recalc_si_base(frm);
+		});
+}
 
 // 12 khoản lương trên HĐLĐ — Gross HĐ = tổng.
 // ⚠ Giữ ĐỒNG BỘ với CONTRACT_COMPONENTS trong overrides/payroll/contract_salary.py
@@ -101,8 +99,8 @@ function tiqn_fill_from_level(frm) {
 }
 
 function tiqn_recalc_si_base(frm) {
-	if (frm.doc.docstatus !== 0 || frm.doc.custom_si_base_override) {
-		return;    // đã submit / đang nhập tay -> không đụng vào
+	if (frm.doc.docstatus !== 0 || frm.doc.custom_si_base_override || !TIQN_SI_BASE_FIELDS) {
+		return;    // đã submit / đang nhập tay / chưa nạp danh sách -> không đụng vào
 	}
 	const total = TIQN_SI_BASE_FIELDS.reduce((sum, f) => sum + flt(frm.doc[f]), 0);
 	if (flt(frm.doc.custom_si_base) !== total) {
@@ -122,6 +120,7 @@ function tiqn_recalc_contract_gross(frm) {
 
 frappe.ui.form.on('Salary Structure Assignment', {
 	setup(frm) {
+		tiqn_load_si_fields(frm);
 		['custom_proposed_by', 'custom_approved_by'].forEach((field) => {
 			frm.set_query(field, () => ({
 				query: 'customize_erpnext.overrides.payroll.contract_salary.hr_user_query',

@@ -18,12 +18,14 @@ the Date of Joining -> 1 year -> 3 years -> indefinite - and checked against the
 Employment Type: rows that differ are left for HR to look at (ticked by hand or created on
 the form with "Opening Contract" ticked).
 
-Labor Contract List > ⋯ > Create Opening Contracts: preview -> Excel -> create.
+Labor Contract List > ⋯ > Initial Contract & SSA (Administrator only, user 14/12/2026; the HR
+tool "Create Opening Contracts" was removed the same day). One opening contract can also be made on
+the form with "Opening Contract" ticked.
 """
 
 import csv
-import io
 import os
+from contextlib import contextmanager
 
 import frappe
 from frappe import _
@@ -32,10 +34,11 @@ from frappe.utils import add_days, cstr, date_diff, formatdate, getdate, now_dat
 from customize_erpnext.customize_erpnext.doctype.labor_contract.labor_contract import (
 	CONTRACT,
 	NEXT_CONTRACT_TYPE,
-	OPENING_ROLES,
 	SKIP_MISSING_PROBATION_DAYS,
 	_get_employment_type_periods,
+	_only_administrator,
 	_probation_skip_message,
+	excluded_employees,
 	classify_probation_days,
 	compute_end_date,
 	business_today,
@@ -53,11 +56,6 @@ SKIP = "Skip"  # Probation Days empty: title without contract tracking (user 21/
 ENDS_SOON_DAYS = 30  # flag contracts ending within 30 days from today
 SYNC_LIMIT = 20  # more rows -> background job
 METHOD = "customize_erpnext.customize_erpnext.doctype.labor_contract.opening_contracts"
-
-
-def _check_role():
-	if not set(frappe.get_roles()) & set(OPENING_ROLES):
-		frappe.throw(_("Only an HR Manager can create opening contracts."), frappe.PermissionError)
 
 
 def _start_date():
@@ -109,11 +107,29 @@ def _salary_assignments(employees, on_date):
 	return out
 
 
-def opening_rows(employees=None):
-	"""One row per Active employee who joined before the Tracking Start Date and has no contract yet."""
+def _salary_lists(employees, ignore=()):
+	"""employee -> its salary assignments (draft or submitted), oldest first; `ignore`: names
+	about to be deleted."""
+	out = {}
+	for a in frappe.get_all(
+		SSA,
+		filters={"employee": ("in", employees or [""]), "docstatus": ("<", 2), "name": ("not in", list(ignore) or [""])},
+		fields=["name", "employee", "from_date"],
+		order_by="from_date asc, docstatus asc, creation asc",
+	):
+		out.setdefault(a.employee, []).append(a)
+	return out
+
+
+def opening_rows(employees=None, as_of=None, replace=(), salary_on_contract_start=False, ignore_salaries=()):
+	"""One row per Active employee who joined before the Tracking Start Date and has no contract yet.
+	`as_of`: the opening contract is the one in force on that day (default today).
+	`replace`: contracts about to be deleted (Initial Contract & SSA) - ignored here.
+	`salary_on_contract_start`: the salary assignment (draft accepted) must be in force on the
+	contract's start date (Initial Contract & SSA), instead of on the Tracking Start Date (Create)."""
 	start = _start_date()
 	conditions = ""
-	values = {"start": start}
+	values = {"start": start, "excluded": excluded_employees(), "replace": tuple(replace) or ("",)}
 	if employees:
 		conditions = "AND e.name IN %(employees)s"
 		values["employees"] = tuple(employees)
@@ -124,8 +140,10 @@ def opening_rows(employees=None):
 		FROM `tabEmployee` e
 		WHERE e.status = 'Active'
 		  AND e.date_of_joining < %(start)s
+		  AND e.name NOT IN %(excluded)s
 		  AND NOT EXISTS (
 			SELECT 1 FROM `tabLabor Contract` lc WHERE lc.employee = e.name AND lc.document_type = 'Contract'
+			  AND lc.name NOT IN %(replace)s
 		  )
 		  {conditions}
 		ORDER BY e.name
@@ -134,8 +152,9 @@ def opening_rows(employees=None):
 		as_dict=True,
 	)
 	periods = _get_employment_type_periods()
-	today = getdate(business_today())
+	today = getdate(as_of or business_today())
 	salaries = _salary_assignments([e.employee for e in employees_rows], start)
+	all_salaries = _salary_lists([e.employee for e in employees_rows], ignore_salaries) if salary_on_contract_start else {}
 	rows = []
 	for e in employees_rows:
 		row = frappe._dict(e, status=READY, notes=[], ends_soon=0)
@@ -156,20 +175,31 @@ def opening_rows(employees=None):
 			row.ends_soon = 1
 			row.notes.append(_("Ends on {0}: renew it right away.").format(formatdate(row.end_date)))
 
-		in_force, later = salaries.get(e.employee, (None, None))
-		if in_force:
+		if salary_on_contract_start:
+			in_force = None
+			for a in all_salaries.get(e.employee, ()):
+				if getdate(a.from_date) <= row.start_date:
+					in_force = a
+			if not in_force:
+				row.status = ERROR
+				row.notes.insert(0, _("No salary assignment (draft accepted) in force on {0}, the contract start.").format(
+					formatdate(row.start_date)))
+				continue
 			row.salary_structure_assignment, row.salary_from = in_force.name, in_force.from_date
 		else:
-			row.status = ERROR
-			row.notes.insert(
-				0,
-				_("Salary assignment {0} starts on {1}, after {2}.").format(
-					later.name, formatdate(later.from_date), formatdate(start)
+			in_force, later = salaries.get(e.employee, (None, None))
+			if not in_force:
+				row.status = ERROR
+				row.notes.insert(
+					0,
+					_("Salary assignment {0} starts on {1}, after {2}.").format(
+						later.name, formatdate(later.from_date), formatdate(start)
+					)
+					if later
+					else _("No salary assignment: import the salary first (Contract Salary Tool)."),
 				)
-				if later
-				else _("No salary assignment: import the salary first (Contract Salary Tool)."),
-			)
-			continue
+				continue
+			row.salary_structure_assignment, row.salary_from = in_force.name, in_force.from_date
 		if not e.employment_type:
 			row.status = CHECK
 			row.notes.insert(0, _("The employee has no Employment Type."))
@@ -182,85 +212,9 @@ def opening_rows(employees=None):
 	return start, rows
 
 
-@frappe.whitelist()
-def get_opening_preview():
-	_check_role()
-	start, rows = opening_rows()
-	return {"tracking_start_date": start, "today": business_today(), "rows": rows}
-
-
-@frappe.whitelist()
-def download_opening_preview():
-	"""xlsx of the preview, for HR to look through."""
-	_check_role()
-	import openpyxl
-	from openpyxl.styles import Font, PatternFill
-
-	start, rows = opening_rows()
-	wb = openpyxl.Workbook()
-	ws = wb.active
-	ws.title = f"{start:%Y%m%d}"
-	columns = (
-		("employee", _("Employee"), 12), ("employee_name", _("Employee Name"), 26), ("section", _("Section"), 14),
-		("group", _("Group"), 14), ("designation", _("Designation"), 20), ("date_of_joining", _("Date of Joining"), 12),
-		("probation_days", _("Probation Days"), 9), ("employment_type", _("Employment Type"), 28),
-		("contract_type", _("Opening Contract Type"), 28), ("start_date", _("Start Date"), 12),
-		("end_date", _("End Date"), 12), ("salary_structure_assignment", _("Salary Assignment"), 20),
-		("salary_from", _("Salary From"), 12), ("status", _("Status"), 9), ("note", _("Note"), 60),
-	)
-	fills = {CHECK: "FFF2CC", ERROR: "F8CBAD", SKIP: "EDEDED"}
-	for i, (_key, label, width) in enumerate(columns, start=1):
-		cell = ws.cell(1, i, label)
-		cell.font = Font(bold=True)
-		ws.column_dimensions[openpyxl.utils.get_column_letter(i)].width = width
-	for r, row in enumerate(rows, start=2):
-		for i, (key, _label, _width) in enumerate(columns, start=1):
-			value = row.get(key)
-			if key in ("employment_type", "contract_type", "status") and value:
-				value = _(value)
-			cell = ws.cell(r, i, value)
-			if key in ("date_of_joining", "start_date", "end_date", "salary_from") and value:
-				cell.number_format = "dd/mm/yyyy"
-		if row.status in fills:
-			for i in range(1, len(columns) + 1):
-				ws.cell(r, i).fill = PatternFill("solid", fgColor=fills[row.status])
-	ws.freeze_panes = "C2"
-	ws.auto_filter.ref = ws.dimensions
-	out = io.BytesIO()
-	wb.save(out)
-	frappe.response["filename"] = f"opening_contracts_{start:%Y%m%d}.xlsx"
-	frappe.response["filecontent"] = out.getvalue()
-	frappe.response["type"] = "binary"
-
-
-@frappe.whitelist()
-def create_opening_contracts(employees):
-	"""Create the opening contracts of the ticked employees (rows re-derived here, never taken
-	from the browser). More than SYNC_LIMIT -> background job, result by realtime event."""
-	_check_role()
-	employees = list(dict.fromkeys(frappe.parse_json(employees) or []))
-	if not employees:
-		frappe.throw(_("Tick at least one employee."))
-	if len(employees) <= SYNC_LIMIT:
-		return _create(employees)
-	frappe.enqueue(
-		f"{METHOD}._create_job",
-		queue="long",
-		timeout=3600,
-		employees=employees,
-		user=frappe.session.user,
-		enqueue_after_commit=True,
-	)
-	return {"queued": True, "total": len(employees)}
-
-
-def _create_job(employees, user):
-	result = _create(employees)
-	frappe.publish_realtime("labor_contract_opening_complete", result, user=user)
-
-
-def _create(employees):
-	_start, rows = opening_rows(employees)
+def _create(employees, rows=None, as_of=None):
+	if rows is None:
+		_start, rows = opening_rows(employees)
 	rows = {r.employee: r for r in rows}
 	created, failed = [], []
 	for employee in employees:
@@ -284,7 +238,10 @@ def _create(employees):
 					"is_opening": 1,
 					"salary_structure_assignment": row.salary_structure_assignment,
 				}
-			).insert()
+			)
+			doc.flags.opening_as_of = as_of
+			doc.flags.from_initial_contract_ssa = True
+			doc.insert()
 			frappe.db.commit()
 			created.append((employee, doc.name))
 		except Exception as exc:
@@ -306,3 +263,258 @@ def _write_log(created):
 		writer.writerow(["employee", "labor_contract"])
 		writer.writerows(created)
 	return os.path.basename(path)
+
+
+# ---------------------------------------------------------------------------
+# Initial Contract & SSA (user 14/12/2026, Administrator only, switch in Labor Contract Settings):
+# sample data for HR to follow - a DRAFT salary assignment with sensible amounts for every employee,
+# then the opening contract bound to it. Run again any time (as of a date): sample drafts and opening
+# contracts are deleted and made again. Disabled once HR has entered the real data.
+# Kept: employees who have left or already have other documents (next contract, appendix), and
+# every salary assignment HR has touched (submitted, or a draft last saved by someone else).
+# ---------------------------------------------------------------------------
+INITIAL_EVENT = "labor_contract_initial_done"
+SAMPLE_REASON = "Opening balance - sample data"
+SAMPLE_NOTE = "Sample data (Initial Contract & SSA) - HR to replace"
+SAMPLE_NOTES = (SAMPLE_NOTE, "Random test data (12/12/2026) - HR to replace")
+
+# grade -> {SSA field: (min, max)} in VND (rounded to 50,000); Worker uses the Salary Scale
+SAMPLE_PROFILES = {
+	"Sub Leader": {"base": (6_500_000, 8_500_000), "custom_technical_allowance": (500_000, 1_500_000),
+		"custom_commuting_allowance": (300_000, 300_000), "custom_attendance_incentive": (1_000_000, 1_000_000),
+		"custom_responsibility_incentive": (300_000, 800_000)},
+	"Staff": {"base": (6_600_000, 13_000_000), "custom_position_allowance": (0, 1_000_000),
+		"custom_commuting_allowance": (300_000, 300_000), "custom_phone_allowance": (0, 300_000),
+		"custom_attendance_incentive": (1_000_000, 1_000_000), "custom_work_efficiency_incentive": (0, 1_000_000)},
+	"Leader": {"base": (7_500_000, 10_500_000), "custom_position_allowance": (1_000_000, 2_000_000),
+		"custom_commuting_allowance": (300_000, 300_000), "custom_phone_allowance": (0, 200_000),
+		"custom_attendance_incentive": (1_000_000, 1_000_000), "custom_responsibility_incentive": (800_000, 1_500_000)},
+	"Assistant manager": {"base": (17_000_000, 20_000_000), "custom_position_allowance": (2_000_000, 2_600_000),
+		"custom_commuting_allowance": (300_000, 300_000), "custom_phone_allowance": (450_000, 450_000),
+		"custom_attendance_incentive": (1_000_000, 1_000_000), "custom_responsibility_incentive": (1_500_000, 1_500_000)},
+	"Manager": {"base": (21_000_000, 28_000_000), "custom_position_allowance": (3_200_000, 3_900_000),
+		"custom_commuting_allowance": (300_000, 300_000), "custom_phone_allowance": (550_000, 700_000),
+		"custom_attendance_incentive": (1_000_000, 1_000_000), "custom_responsibility_incentive": (3_000_000, 3_750_000)},
+}
+# Worker levels: mostly the low ones (as the real ladder)
+WORKER_LEVEL_WEIGHTS = {1: 12, 2: 12, 3: 13, 4: 15, 5: 5, 6: 6, 7: 5, 8: 5, 9: 1.5, 10: 1.5, 11: 2, 12: 2,
+	13: 2, 14: 1.5, 15: 2, 16: 1.3, 17: 1.2}
+
+
+@contextmanager
+def _inline_dynamic_links():
+	"""frappe.delete_doc enqueues one delete_dynamic_links job per document: ~2,000 at once
+	overflow the queue ("Too many queued background jobs", 14/12/2026). Run them inline here."""
+	from frappe.model import delete_doc as delete_module
+
+	method = "frappe.model.delete_doc.delete_dynamic_links"
+	real = frappe.enqueue
+
+	def enqueue(target, *args, **kwargs):
+		if target == method:
+			return delete_module.delete_dynamic_links(kwargs["doctype"], kwargs["name"])
+		return real(target, *args, **kwargs)
+
+	frappe.enqueue = enqueue
+	try:
+		yield
+	finally:
+		frappe.enqueue = real
+
+
+def _check_initial():
+	_only_administrator()
+	if not frappe.db.get_single_value("Labor Contract Settings", "initial_data_enabled"):
+		frappe.throw(_("Initial Contract & SSA is disabled in Labor Contract Settings."))
+
+
+def _sample_amounts(employee, grade, from_date):
+	"""(level, {SSA field: amount}) - the same employee always gets the same sample."""
+	import random
+
+	from customize_erpnext.overrides.payroll.contract_salary import CONTRACT_FIELDS, SCALE_DT, scale_for, scale_level
+
+	rng = random.Random(employee)
+	amounts = {f: 0 for f in CONTRACT_FIELDS}
+	if grade == "Worker" or grade not in SAMPLE_PROFILES:
+		if grade == "Worker":
+			levels = list(WORKER_LEVEL_WEIGHTS)
+			level = rng.choices(levels, weights=[WORKER_LEVEL_WEIGHTS[x] for x in levels])[0]
+			scale = scale_for(from_date) or frappe.db.get_value(SCALE_DT, {}, "name", order_by="valid_from asc")
+			row = scale_level(scale, level)
+			if row:
+				amounts.update({k: int(v) for k, v in row.amounts.items()})
+				return (level if scale_for(from_date) else 0), amounts
+		profile = SAMPLE_PROFILES["Staff"]
+	else:
+		profile = SAMPLE_PROFILES[grade]
+	for field, (low, high) in profile.items():
+		amounts[field] = int(round(rng.uniform(low, high) / 50_000) * 50_000)
+	return 0, amounts
+
+
+def _sample_drafts(employees):
+	"""Sample draft SSAs of these employees that nobody else has saved since."""
+	if not employees:
+		return []
+	return frappe.get_all(
+		SSA,
+		filters={"employee": ("in", employees), "docstatus": 0, "custom_salary_note": ("in", SAMPLE_NOTES),
+			"modified_by": "Administrator"},
+		pluck="name",
+	)
+
+
+MISSING, REBUILD, CONTRACTS_ONLY = "missing", "rebuild", "contracts_only"
+MODES = (MISSING, REBUILD, CONTRACTS_ONLY)
+
+
+def _initial_targets(mode):
+	"""(opening contracts to delete, kept employees, sample drafts to delete). Only REBUILD deletes;
+	the other modes work on the employees without a contract."""
+	if mode != REBUILD:
+		return [], [], []
+	opening = frappe.get_all(LABOR_CONTRACT, filters={"is_opening": 1}, fields=["name", "employee"])
+	others = set(frappe.get_all(LABOR_CONTRACT, filters={"is_opening": 0}, pluck="employee"))
+	others |= set(frappe.get_all("Employee", filters={"status": "Left", "name": ("in", [r.employee for r in opening] or [""])}, pluck="name"))
+	delete = [r for r in opening if r.employee not in others]
+	kept = sorted({r.employee for r in opening if r.employee in others})
+	_start, rows = opening_rows(replace=[r.name for r in delete])
+	drafts = _sample_drafts([r.employee for r in rows])
+	return delete, kept, drafts
+
+
+def _initial_rows(as_of, delete=(), drafts=()):
+	_start, rows = opening_rows(as_of=as_of, replace=[r.name for r in delete], salary_on_contract_start=True,
+		ignore_salaries=drafts)
+	return rows
+
+
+def _mode(mode):
+	mode = mode or MISSING
+	if mode not in MODES:
+		frappe.throw(_("Unknown option {0}.").format(mode))
+	return mode
+
+
+def _employees_with_salary(employees, exclude=()):
+	"""Employees holding a non-cancelled salary assignment (draft or submitted), `exclude` = names about to be deleted."""
+	filters = {"docstatus": ("<", 2), "employee": ("in", list(employees) or [""])}
+	if exclude:
+		filters["name"] = ("not in", list(exclude))
+	return set(frappe.get_all(SSA, filters=filters, pluck="employee"))
+
+
+@frappe.whitelist()
+def initial_preview(as_of=None, mode=None):
+	_check_initial()
+	mode = _mode(mode)
+	as_of = getdate(as_of or business_today())
+	delete, kept, drafts = _initial_targets(mode)
+	rows = _initial_rows(as_of, delete, drafts)
+	no_salary = [r for r in rows if r.get("start_date") and not r.get("salary_structure_assignment")]
+	other = _employees_with_salary([r.employee for r in no_salary], exclude=drafts)
+	later = [r for r in no_salary if r.employee in other]
+	no_salary = [r for r in no_salary if r.employee not in other]
+	for r in later:
+		r.note = _("Has a salary assignment that is not in force on {0}: no sample is created; fix its From Date.").format(
+			frappe.format(r.start_date, "Date"))
+	with_salary = [r for r in rows if r.status in (READY, CHECK)]
+	problems = [r for r in rows if not r.get("start_date")] + later
+	if mode == CONTRACTS_ONLY:
+		problems += no_salary
+	return {
+		"as_of": as_of,
+		"mode": mode,
+		"delete_contracts": len(delete),
+		"delete_salaries": len(drafts),
+		"new_salaries": 0 if mode == CONTRACTS_ONLY else len(no_salary),
+		"contracts": len(with_salary) if mode == CONTRACTS_ONLY else len(with_salary) + len(no_salary),
+		"kept": kept,
+		"problems": [{"employee": r.employee, "employee_name": r.employee_name, "note": r.note} for r in problems],
+	}
+
+
+@frappe.whitelist(methods=["POST"])
+def run_initial(as_of=None, mode=None):
+	_check_initial()
+	mode = _mode(mode)
+	as_of = getdate(as_of or business_today())
+	frappe.enqueue(
+		f"{METHOD}._initial_job",
+		queue="long",
+		timeout=7200,
+		as_of=as_of,
+		mode=mode,
+		user=frappe.session.user,
+		job_id="labor_contract::initial_contract_ssa",
+		deduplicate=True,
+		enqueue_after_commit=True,
+	)
+	return {"queued": True}
+
+
+def _initial_job(as_of, user, mode=MISSING):
+	import json
+
+	from customize_erpnext.overrides.payroll.contract_salary import create_assignment
+
+	as_of = getdate(as_of)
+	mode = _mode(mode)
+	delete, kept, drafts = _initial_targets(mode)
+	backup = None
+	if delete or drafts:
+		folder = frappe.get_site_path("private", "backups")
+		os.makedirs(folder, exist_ok=True)
+		backup = os.path.join(folder, f"initial_contract_ssa_deleted_{now_datetime():%Y%m%d_%H%M%S}.json")
+		with open(backup, "w", encoding="utf-8") as fh:
+			json.dump({"contracts": [frappe.get_doc(LABOR_CONTRACT, r.name).as_dict() for r in delete],
+				"salaries": [frappe.get_doc(SSA, n).as_dict() for n in drafts]}, fh, default=str, ensure_ascii=False)
+	failed = []
+	# Commit after every item: a rollback on one failure must not undo the items done before it
+	# (code review 14/12/2026 - batching 50 then rolling back lost up to 49 counted items).
+	# 1. delete: contracts first (they point to the drafts), then the sample drafts
+	deleted = {LABOR_CONTRACT: 0, SSA: 0}
+	for doctype, name, employee in [(LABOR_CONTRACT, r.name, r.employee) for r in delete] + [(SSA, n, None) for n in drafts]:
+		try:
+			with _inline_dynamic_links():
+				frappe.delete_doc(doctype, name, ignore_permissions=True)
+			frappe.db.commit()
+			deleted[doctype] += 1
+		except Exception as exc:
+			frappe.db.rollback()
+			failed.append({"employee": employee or name, "message": _("Not deleted {0}: {1}").format(name, frappe.utils.strip_html(cstr(exc)))})
+	# 2. sample draft salaries, effective on the start of the contract to create (not in CONTRACTS_ONLY)
+	_start, rows = opening_rows(as_of=as_of, salary_on_contract_start=True)
+	if mode == CONTRACTS_ONLY:
+		rows = []
+	grades = dict(frappe.get_all("Employee", filters={"name": ("in", [r.employee for r in rows] or [""])}, fields=["name", "grade"], as_list=True))
+	salaries = 0
+	# An employee who already has a salary assignment (draft or submitted) that is not in force on
+	# the contract start gets no random sample next to it: step 3 reports them (code review 14/12/2026).
+	with_salary = _employees_with_salary([r.employee for r in rows])
+	for r in [r for r in rows if r.get("start_date") and not r.get("salary_structure_assignment")]:
+		if r.employee in with_salary:
+			continue
+		level, amounts = _sample_amounts(r.employee, grades.get(r.employee), r.start_date)
+		planned = frappe._dict(employee=r.employee, from_date=r.start_date, reason=SAMPLE_REASON, note=SAMPLE_NOTE,
+			proposed_by=None, approved_by=None, level=level, amounts=amounts, si_override=0)
+		try:
+			create_assignment(planned, submit=False)
+			frappe.db.commit()
+			salaries += 1
+		except Exception as exc:
+			frappe.db.rollback()
+			failed.append({"employee": r.employee, "message": _("Sample salary not created: {0}").format(frappe.utils.strip_html(cstr(exc)))})
+		frappe.clear_messages()
+	# 3. opening contracts bound to them
+	_start, rows = opening_rows(as_of=as_of, salary_on_contract_start=True)
+	todo = [r for r in rows if r.status in (READY, CHECK)]
+	result = _create([r.employee for r in todo], rows=rows, as_of=as_of)
+	result.update(deleted_contracts=deleted[LABOR_CONTRACT], deleted_salaries=deleted[SSA], salaries=salaries, kept=kept,
+		backup=os.path.basename(backup) if backup else None, as_of=str(as_of), mode=mode)
+	result["failed"] = failed + result["failed"] + [
+		{"employee": r.employee, "message": r.note} for r in rows if r.status == ERROR
+	]
+	frappe.publish_realtime(INITIAL_EVENT, result, user=user)
+	return result

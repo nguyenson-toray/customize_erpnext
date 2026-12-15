@@ -62,7 +62,12 @@ Plan: `.claude/plans/contract_salary_ssa.md`. Code: `overrides/payroll/contract_
   (bỏ HR User và role Employee mà HRMS cho đọc). Form Labor Contract / Export / Download chỉ hiện lương khi đọc
   được SSA.
 - **Field thông tin** (sửa được sau submit): Số HĐ/PL (`custom_labor_contract`), lý do, người đề xuất / duyệt
-  (user có role HR User / HR Manager / CnB), ghi chú.
+  (bất kỳ user nào — user 14/12/2026, trước đó chỉ user có role HR), ghi chú.
+- **Download / Import Contract Salary** (14/12/2026): file có 3 sheet — dữ liệu (Import chỉ đọc sheet đầu), **Thang
+  lương** (thang hiệu lực), **Ghi chú** (hướng dẫn tiếng Việt, công thức IS lấy từ `si_base_fields()`). Cột
+  **IS_Override** (1 = giữ IS của file = `custom_si_base_override`; 0/trống = công thức; IS khác công thức mà không
+  có 1 → Error; file cũ không có cột → IS khác công thức = override). Import: Lý do bắt buộc khi đổi lương, tạo **SSA
+  nháp** / **Update Draft** (ghi đè SSA nháp), HR tự Submit. Đổi cờ override cũng tính là thay đổi.
 - **Bậc lương** (`Salary Scale`, plan `.claude/plans/salary_grade_scale.md`): thang chung (2026: 17 bậc, Sơ cấp 1–4 ·
   Trung cấp 5–11 · Cao cấp 12–17), mỗi bậc = Lương CB · Kỹ thuật · Xăng · Chuyên cần. Bảng áp theo `valid_from ≤
   from_date`; sửa bảng không đổi số SSA, chỉ làm mới cờ. SSA: `custom_salary_level` (chọn trong hộp thoại → điền 4
@@ -125,7 +130,13 @@ Plan: `.claude/plans/contract_salary_ssa.md`. Code: `overrides/payroll/contract_
 
 ### 2.1. Căn cứ đóng bảo hiểm (`custom_si_base`)
 
-Tổng **8 khoản** — HR xác nhận, và khớp **16/16** dòng cột *"Salary for SI & HI"* trong file Excel:
+**Nguồn (14/12/2026):** ô **Salary Component > In Insurance Salary** (`custom_in_insurance_salary`), đọc qua
+`si_base_fields()` (`overrides/salary_structure_assignment/salary_structure_assignment.py`, có cache, xoá khi lưu
+Salary Component). Chỉ HR Manager / System Manager đổi được; Basic luôn được tick. Đổi tick chỉ áp cho SSA lưu từ
+đó (SSA đã submit giữ số cũ). Patch `salary_component_in_insurance_salary` tick sẵn 8 khoản dưới đây. Form SSA (JS),
+Import / Download Contract Salary (công thức cột IS, sheet Ghi chú) đều dùng chung nguồn này.
+
+Mặc định **8 khoản** — HR xác nhận, và khớp **16/16** dòng cột *"Salary for SI & HI"* trong file Excel:
 
 ```
 base (lương HĐLĐ)

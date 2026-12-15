@@ -13,7 +13,7 @@
 (() => {
 	const DT = 'Salary Structure Assignment';
 	const API = 'customize_erpnext.overrides.payroll.contract_salary.';
-	const ACTION_COLOR = { Create: 'green', Skip: 'gray', Error: 'red' };
+	const ACTION_COLOR = { Create: 'green', 'Update Draft': 'blue', Skip: 'gray', Error: 'red' };
 
 	const base = frappe.listview_settings[DT] || {};
 	const base_onload = base.onload;
@@ -167,13 +167,14 @@
 	function tiqn_contract_salary_dialog(listview, file_name, data) {
 		let started = false;
 		const counts = data.counts || {};
+		const todo = (counts.Create || 0) + (counts['Update Draft'] || 0);
 		const d = new frappe.ui.Dialog({
 			title: __('Import Contract Salary'),
 			size: 'extra-large',
 			fields: [{ fieldname: 'body', fieldtype: 'HTML' }],
-			primary_action_label: __('Import {0} rows', [counts.Create || 0]),
+			primary_action_label: __('Import {0} rows', [todo]),
 			primary_action() {
-				if (!counts.Create) return;
+				if (!todo) return;
 				started = true;
 				d.get_primary_btn().prop('disabled', true);
 				frappe.call({ method: API + 'start_import', args: { file_name } }).then((r) => {
@@ -182,7 +183,7 @@
 			},
 		});
 		d.fields_dict.body.$wrapper.html(tiqn_contract_salary_table(data));
-		if (!counts.Create) d.get_primary_btn().prop('disabled', true);
+		if (!todo) d.get_primary_btn().prop('disabled', true);
 		d.onhide = () => {
 			if (!started) {
 				frappe.call({ method: API + 'discard_upload', args: { file_name } });
@@ -204,8 +205,11 @@
 					<td><span class="indicator-pill ${color}">${esc(__(r.action))}</span></td>
 					<td>${r.level ? `${esc(String(r.level))}<div class="text-muted small">${esc(r.level_title || '')}</div>` : ''}</td>
 					<td>${r.from_date ? esc(frappe.datetime.str_to_user(r.from_date)) : ''}</td>
+					<td class="text-right">${r.old_gross ? money(r.old_gross) : ''}</td>
 					<td class="text-right">${r.gross ? money(r.gross) : ''}</td>
+					<td class="text-right ${r.difference < 0 ? 'text-danger' : ''}">${r.difference ? (r.difference > 0 ? '+' : '') + money(r.difference) : ''}</td>
 					<td class="text-right">${r.insurance ? money(r.insurance) : ''}</td>
+					<td class="small">${esc(r.changes || '')}</td>
 					<td class="small">${(r.messages || []).map((m) => esc(m)).join('<br>')}</td>
 				</tr>`;
 			})
@@ -213,17 +217,19 @@
 		return `
 			<p>${__('Salary in force on {0}', [esc(frappe.datetime.str_to_user(data.as_of))])} ·
 				<b>${__('Create')}: ${counts.Create || 0}</b> ·
+				<b>${__('Update Draft')}: ${counts['Update Draft'] || 0}</b> ·
 				${__('Skip')}: ${counts.Skip || 0} ·
 				<span class="${counts.Error ? 'text-danger' : ''}">${__('Error')}: ${counts.Error || 0}</span></p>
 			<p class="text-muted small">${__(
-				'Nothing is written until you click Import. Rows with errors are not imported; fix the file and import it again (unchanged rows are skipped).'
+				'Nothing is written until you click Import. Import creates DRAFT salary assignments (or overwrites the drafts): check and submit them by hand. Rows with errors are not imported; fix the file and import it again (unchanged rows are skipped).'
 			)}</p>
 			<div style="max-height: 60vh; overflow: auto;">
 				<table class="table table-bordered table-sm">
 					<thead><tr>
 						<th>${__('Row')}</th><th>${__('Employee')}</th><th>${__('Action')}</th><th>${__('Level')}</th>
 						<th>${__('From Date')}</th>
-						<th>${__('Gross Salary (Contract)')}</th><th>${__('Insurance Salary')}</th>
+						<th>${__('Old Gross')}</th><th>${__('New Gross')}</th><th>${__('Difference')}</th>
+						<th>${__('Insurance Salary')}</th><th>${__('Changed Amounts')}</th>
 						<th>${__('Messages')}</th>
 					</tr></thead>
 					<tbody>${rows}</tbody>
@@ -246,9 +252,19 @@
 					const failed = (s.failed || [])
 						.map((f) => `<li>${esc(f.employee)}: ${esc(f.message)}</li>`)
 						.join('');
-					show(`<p><b>${__('Created {0} salary structure assignments.', [(s.created || []).length])}</b></p>
+					const names = [...(s.created || []), ...(s.updated || [])].map((x) => x.name);
+					show(`<p><b>${__('Created {0} draft salary structure assignments.', [(s.created || []).length])}</b></p>
+						${(s.updated || []).length ? `<p><b>${__('Overwrote {0} drafts.', [s.updated.length])}</b></p>` : ''}
+						<p class="text-muted">${__('They are drafts: open them, check and submit (list: tick, Actions > Submit). Then Create Labor Contract for the appendices.')}</p>
 						${failed ? `<p class="text-danger">${__('Failed')}:</p><ul>${failed}</ul>` : ''}`);
-					d.set_primary_action(__('Close'), () => d.hide());
+					if (names.length) {
+						d.set_primary_action(__('Open Imported Drafts'), () => {
+							d.hide();
+							frappe.set_route('List', 'Salary Structure Assignment', { name: ['in', names], docstatus: 0 });
+						});
+					} else {
+						d.set_primary_action(__('Close'), () => d.hide());
+					}
 					d.get_primary_btn().prop('disabled', false);
 					listview.refresh();
 					return;

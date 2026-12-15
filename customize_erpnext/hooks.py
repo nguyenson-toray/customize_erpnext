@@ -136,7 +136,7 @@ fixtures = [
                 # custom_section / custom_group: Employee Internal Work History gốc chỉ
                 # có branch/department/designation nên timeline thiếu 2 cấp tổ chức này
                 "Employee Internal Work History",
-                # custom_create_contract_appendix: tạo phụ lục HĐLĐ khi Submit (Labor Contract v3)
+                # custom_create_contract_appendix: ĐÃ ẨN 15/12/2026 — phụ lục tạo bằng nút trên phiếu nháp, hoặc tự tạo khi Submit nếu cần
                 "Employee Promotion",
                 "Employee Transfer",
                 # custom_qr_login_version: QR Login trên thiết bị dùng chung (api/qr_login.py)
@@ -598,8 +598,15 @@ doc_events = {
     # - custom_si_base tự tính = lương HĐLĐ + phụ cấp thuộc diện đóng BH
     #   (cho phép tick custom_si_base_override để nhập tay theo mức đã đăng ký BHXH)
     # - Lương trên HĐLĐ (overrides/payroll/contract_salary.py): chặn số âm, tính Gross HĐ,
-    #   kiểm Số HĐ/PL đúng NV, người đề xuất/duyệt có role HR (các field thông tin sửa được
+    #   kiểm Số HĐ/PL đúng NV (người đề xuất/duyệt: user bất kỳ từ 14/12/2026) (các field thông tin sửa được
     #   sau submit nên kiểm cả before_update_after_submit)
+    # "In Insurance Salary" = source of the insurance salary (user 14/12/2026): HR Manager only,
+    # basic salary always in; cache of si_base_fields() cleared on save / delete
+    "Salary Component": {
+        "validate": "customize_erpnext.overrides.salary_structure_assignment.salary_structure_assignment.validate_salary_component",
+        "on_update": "customize_erpnext.overrides.salary_structure_assignment.salary_structure_assignment.clear_si_cache",
+        "on_trash": "customize_erpnext.overrides.salary_structure_assignment.salary_structure_assignment.clear_si_cache",
+    },
     "Salary Structure Assignment": {
         "validate": [
             "customize_erpnext.overrides.salary_structure_assignment.salary_structure_assignment.set_si_base",

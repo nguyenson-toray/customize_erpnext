@@ -151,17 +151,47 @@ window.tiqn_lc_print = (() => {
 		return kinds;
 	}
 
-	async function start(names) {
-		if (!names || !names.length) {
-			frappe.msgprint(__('Select the documents to print.'));
-			return;
+	async function start(ticked) {
+		// Nothing ticked on the list (user 14/12/2026): choose the documents in the dialog
+		const picking = !(ticked && ticked.length);
+		let names = picking ? [] : ticked;
+		let agreement = 0;
+		let self_update = 0;
+		if (!picking) {
+			const opts = await frappe.call({ method: `${API}print_options`, args: { names } });
+			agreement = (opts.message || {}).agreement ? 1 : 0;
+			self_update = (opts.message || {}).self_update ? 1 : 0;
 		}
-		const opts = await frappe.call({ method: `${API}print_options`, args: { names } });
-		const agreement = (opts.message || {}).agreement ? 1 : 0;
-		const self_update = (opts.message || {}).self_update ? 1 : 0;
+		const pick_field = picking
+			? [
+					{
+						fieldname: 'documents',
+						fieldtype: 'MultiSelectList',
+						label: __('Documents'),
+						reqd: 1,
+						get_data: (txt) => frappe.db.get_link_options('Labor Contract', txt),
+						onchange() {
+							names = d.get_value('documents') || [];
+							d.set_primary_action(__('Open {0} document(s)', [names.length]), open_documents);
+							if (!names.length) return;
+							frappe.call({ method: `${API}print_options`, args: { names } }).then((r) => {
+								const o = r.message || {};
+								d.set_value('agreement', o.agreement ? 1 : 0);
+								d.set_value('self_update', o.self_update ? 1 : 0);
+							});
+						},
+					},
+			  ]
+			: [];
+		const has_names = () => {
+			if (names.length) return true;
+			frappe.msgprint(__('Choose the documents to print.'));
+			return false;
+		};
 		const d = new frappe.ui.Dialog({
 			title: __('Print Contract'),
 			fields: [
+				...pick_field,
 				{
 					fieldname: 'document_date',
 					fieldtype: 'Date',
@@ -188,10 +218,12 @@ window.tiqn_lc_print = (() => {
 				},
 			],
 			primary_action_label: __('Open {0} document(s)', [names.length]),
+			primary_action: open_documents,
 			// Check Data: the same checks as Open (data, template, salary, Self Update Info), nothing
 			// opened or printed - to fix the data first.
 			secondary_action_label: __('Check Data'),
 			secondary_action() {
+				if (!has_names()) return;
 				const values = d.get_values();
 				const kinds = values && kinds_of(values);
 				if (!kinds) return;
@@ -216,7 +248,9 @@ window.tiqn_lc_print = (() => {
 						show_skipped(skipped, data.ready, __('{0} ready · {1} missing data', [data.ready, skipped.length]));
 					});
 			},
-			primary_action(values) {
+		});
+		function open_documents(values) {
+				if (!has_names()) return;
 				const kinds = kinds_of(values);
 				if (!kinds) return;
 				d.hide();
@@ -238,8 +272,7 @@ window.tiqn_lc_print = (() => {
 						}
 					})
 					.catch(() => tab && tab.close());
-			},
-		});
+		}
 		d.show();
 	}
 

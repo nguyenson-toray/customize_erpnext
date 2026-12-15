@@ -7,12 +7,6 @@ const CONTRACT_SALARY_METHOD = 'customize_erpnext.overrides.payroll.contract_sal
 frappe.ui.form.on('Labor Contract', {
 	refresh(frm) {
 		set_start_date_label(frm);
-		if (frm.doc.is_opening) {
-			frm.set_intro(
-				__('Opening contract: signed on paper before salaries were tracked in the system. The salary shown is the opening salary assignment (Labor Contract Settings > Tracking Start Date).'),
-				'blue'
-			);
-		}
 		setup_scan_upload(frm);
 		lock_signed(frm);
 		if (frm.doc.scan) {
@@ -32,16 +26,6 @@ frappe.ui.form.on('Labor Contract', {
 	document_type(frm) {
 		set_start_date_label(frm);
 		if (frm.is_new() && frm.doc.document_type !== 'Appendix' && !frm.doc.contract_type) {
-			fill_contract_defaults(frm);
-		}
-	},
-
-	// An opening contract was signed on paper (Create Opening Contracts does the same)
-	is_opening(frm) {
-		if (frm.is_new()) {
-			if (frm.doc.is_opening) {
-				frm.set_value('status', 'Signed');
-			}
 			fill_contract_defaults(frm);
 		}
 	},
@@ -82,7 +66,7 @@ function fill_contract_defaults(frm) {
 	}
 	frappe.call({
 		method: `${LC_METHOD}.new_contract_defaults`,
-		args: { employee: frm.doc.employee, is_opening: frm.doc.is_opening ? 1 : 0 },
+		args: { employee: frm.doc.employee },
 	}).then((r) => {
 		const d = r.message || {};
 		if (!d.contract_type) {

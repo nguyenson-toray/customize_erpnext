@@ -26,7 +26,7 @@ from frappe import _
 from frappe.utils import add_days, cint, flt, getdate
 
 from customize_erpnext.overrides.salary_structure_assignment.salary_structure_assignment import (
-	SI_BASE_FIELDS,
+	si_base_fields,
 )
 
 # Vị trí cột trong file Excel của HR. Đổi layout thì sửa ở đây.
@@ -183,9 +183,9 @@ def _create_ssa(row, salary_structure: str, from_date: str | None):
 
 
 def _computed_si_base(row) -> float:
-	"""Căn cứ đóng BH theo công thức — dùng chung `SI_BASE_FIELDS` với controller SSA
+	"""Căn cứ đóng BH theo công thức — dùng chung si_base_fields() với controller SSA
 	để hai nơi không trôi khỏi nhau."""
-	return sum(flt(row.get(f)) for f in SI_BASE_FIELDS)
+	return sum(flt(row.get(f)) for f in si_base_fields())
 
 
 def _report(plan, skipped, from_date):

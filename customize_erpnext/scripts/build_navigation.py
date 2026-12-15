@@ -127,6 +127,7 @@ SIDEBARS = [
 		link("Shoe Rack Dashboard", "Page", "shoe-rack-dashboard", icon="layout-dashboard", default=1),
 		link("Shoe Rack", "DocType", "Shoe Rack", icon="list", default=1),
 		link("Layout Manager", "Page", "layout-manager", icon="layout-grid", default=1),
+		link("External Personnel", "DocType", "External Personnel", icon="users", default=1),
 		link("Shoe Rack Layout Settings", "DocType", "Shoe Rack Layout Settings", icon="settings", default=1),
 	]),
 	("Employee Portal", "Employee Portal", "smartphone", [

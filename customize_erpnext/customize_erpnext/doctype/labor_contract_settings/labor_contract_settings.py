@@ -17,6 +17,7 @@ from frappe.utils import (
 	cint,
 	date_diff,
 	escape_html,
+	get_url,
 	get_url_to_form,
 	getdate,
 	split_emails,
@@ -26,6 +27,7 @@ from frappe.utils import (
 from customize_erpnext.customize_erpnext.doctype.labor_contract.labor_contract import (
 	APPENDIX,
 	business_today,
+	excluded_employees,
 )
 from customize_erpnext.customize_erpnext.report.labor_contract_report.labor_contract_report import (
 	OVERDUE_LEGAL_DAYS,
@@ -72,16 +74,15 @@ def _send(recipients):
 	until = add_days(today, days)
 	expiring = _expiring(today, until)
 	unsigned = _unsigned()
-	from customize_erpnext.overrides.employee_property.auto_submit import due_drafts
-
-	not_submitted = due_drafts()  # Auto Submit on Effective Date failed (job 00:20)
+	# Auto Submit failures are no longer listed here: they are one issue type of the Contract
+	# Compliance Check, counted in the summary line (user 14/12/2026).
 
 	frappe.sendmail(
 		recipients=recipients,
 		subject=_("Labor Contracts: {0} ending within {1} days, {2} not signed").format(
 			len(expiring), days, len(unsigned)
 		),
-		message=_build_html(today, until, days, expiring, unsigned, not_submitted),
+		message=_build_html(today, until, days, expiring, unsigned),
 		now=False,
 	)
 
@@ -102,11 +103,12 @@ def _expiring(date_from, date_to):
 		WHERE lc.document_type = 'Contract'
 		  AND lc.end_date BETWEEN %(date_from)s AND %(date_to)s
 		  AND emp.status != 'Left'
+		  AND emp.name NOT IN %(excluded)s
 		  -- relieving_date = first day off
 		  AND (emp.relieving_date IS NULL OR emp.relieving_date > DATE_ADD(lc.end_date, INTERVAL 1 DAY))
 		ORDER BY lc.end_date, lc.employee
 		""",
-		{"date_from": date_from, "date_to": date_to},
+		{"date_from": date_from, "date_to": date_to, "excluded": excluded_employees()},
 		as_dict=True,
 	)
 
@@ -122,9 +124,11 @@ def _unsigned():
 		INNER JOIN `tabEmployee` emp ON emp.name = lc.employee
 		WHERE lc.status IN ('Upcoming', 'Overdue')
 		  AND emp.status != 'Left'
+		  AND emp.name NOT IN %(excluded)s
 		  AND (emp.relieving_date IS NULL OR emp.relieving_date > lc.start_date)
 		ORDER BY lc.start_date, lc.employee
 		""",
+		{"excluded": excluded_employees()},
 		as_dict=True,
 	)
 
@@ -170,27 +174,22 @@ def _table(headers, rows, total):
 	)
 
 
-def _not_submitted_html(not_submitted):
-	"""Promotion / Transfer drafts the nightly Auto Submit could not submit (only when any)."""
-	if not not_submitted:
+def _compliance_html():
+	"""One line: open problems of the Contract Compliance Check report (only when any)."""
+	from customize_erpnext.customize_erpnext.report.contract_compliance_check.contract_compliance_check import count_issues
+
+	count = count_issues()
+	if not count:
 		return ""
-	from customize_erpnext.overrides.employee_property.auto_submit import last_failure
-
-	rows = [
-		([
-			f'<a href="{get_url_to_form(doctype, r.name)}">{escape_html(r.name)}</a>',
-			escape_html(_(doctype)), escape_html(r.employee), escape_html(r.employee_name or ""),
-			_dmy(r.effective_date), escape_html(last_failure(doctype, r.name)),
-		], True)
-		for doctype, r in not_submitted
-	]
-	return f"""
-		<h3 style="margin:20px 0 8px;">{_("Promotion / Transfer not submitted automatically")}: {len(rows)}</h3>
-		{_table([_("Document"), _("Type"), _("Employee"), _("Employee Name"), _("Effective Date"), _("Reason")], rows, len(rows))}
-	"""
+	url = get_url("/app/query-report/Contract Compliance Check")
+	return (
+		f'<p style="margin:20px 0 0;"><b>{_("Contract Compliance Check")}</b>: '
+		f'<span style="color:#c2410c;">{_("{0} issue(s)").format(count)}</span> — '
+		f'<a href="{url}">{_("Open the report")}</a></p>'
+	)
 
 
-def _build_html(today, until, days, expiring, unsigned, not_submitted=()):
+def _build_html(today, until, days, expiring, unsigned):
 	expiring_rows = []
 	for r in expiring:
 		if r.next_document:
@@ -229,6 +228,6 @@ def _build_html(today, until, days, expiring, unsigned, not_submitted=()):
 		{red_note}
 		{_table([_("Document No"), _("Employee"), _("Employee Name"), _("Type"), _("Start / Effective Date"),
 			_("Status"), _("Days Overdue")], unsigned_rows, len(unsigned))}
-		{_not_submitted_html(not_submitted)}
+		{_compliance_html()}
 	</div>
 	"""

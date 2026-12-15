@@ -1,0 +1,46 @@
+{
+ "based_on": "",
+ "chart_name": "Labor Contract - Ending by Month",
+ "chart_type": "Custom",
+ "creation": "2026-12-14 12:00:00.000000",
+ "custom_options": "{\n \"height\": 240,\n \"colors\": [\n  \"#D9722A\"\n ]\n}",
+ "docstatus": 0,
+ "doctype": "Dashboard Chart",
+ "document_type": "",
+ "dynamic_filters_json": "{}",
+ "filters_json": "{\"chart\": \"expiring_by_month\"}",
+ "group_by_type": "Count",
+ "idx": 0,
+ "is_public": 1,
+ "is_standard": 1,
+ "modified": "2026-12-14 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Customize Erpnext",
+ "name": "Labor Contract - Ending by Month",
+ "number_of_groups": 0,
+ "owner": "Administrator",
+ "parent_document_type": "",
+ "roles": [
+  {
+   "role": "System Manager"
+  },
+  {
+   "role": "HR Manager"
+  },
+  {
+   "role": "HR User"
+  },
+  {
+   "role": "CnB"
+  }
+ ],
+ "show_values_over_chart": 1,
+ "source": "Labor Contract Stats",
+ "time_interval": "Monthly",
+ "timeseries": 0,
+ "timespan": "Last Year",
+ "type": "Bar",
+ "use_report_chart": 0,
+ "value_based_on": "",
+ "y_axis": []
+}

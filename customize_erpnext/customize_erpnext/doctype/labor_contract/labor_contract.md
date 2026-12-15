@@ -151,7 +151,7 @@ next_sign_date   = end_date + 1                                 # khi có cả e
 > ngày nhận việc → thử việc (Probation Days) → 1 năm → 3 năm → vô thời hạn, **Signed**, `signed_on` = ngày bắt đầu, gắn
 > SSA hiệu lực ngày Tracking Start Date (`check_binding` dùng ngày đó thay ngày bắt đầu HĐ). Chặn: phụ lục, NV đã có HĐ,
 > HĐ không phủ hôm nay (kiểm khi tạo), đổi khỏi Signed; chỉ HR Manager / System Manager. In được như HĐ thường (user 12/12). Sau đó mọi thứ chạy như HĐ thường (job, email, phụ lục, form HĐ mới tự điền).
-> Form HĐ mới: NV chưa có HĐ mà vào trước ngày đó → không gợi ý thử việc, báo tick "Opening Contract"; tick ô đó → form tự điền HĐ đang hiệu lực hôm nay (như Create Opening Contracts).
+> Form HĐ mới: NV chưa có HĐ mà vào trước ngày đó → không gợi ý thử việc, báo "ask the Administrator to run Initial Contract & SSA". Ô "Opening Contract" chỉ đọc (14/12/2026): chỉ Initial Contract & SSA tạo HĐ đầu kỳ (`flags.from_initial_contract_ssa`), mọi đường khác (form, Data Import, API) bị chặn.
 > Import lương: dòng của NV đang có SSA nháp → **Skip** nếu trùng bản nháp (file tải lúc lương còn nháp), **Error** nếu khác (sửa + Submit trên form).
 > **Ngày hiệu lực SSA đầu kỳ = ngày bắt đầu HĐ đầu kỳ** (user 12/12/2026). Thang lương **Salary Scale v1** hiệu lực từ 01/01/2022 (đổi tên từ "Salary Scale 2026") để phủ mọi HĐ hiện tại.
 > **SSA nháp (user 12/12/2026)**: hiện SSA đầu kỳ để **nháp** (dữ liệu ngẫu nhiên: Employee Grade = Worker theo bậc Salary Scale v1, grade khác không bậc, số tiền ngẫu nhiên theo grade, ghi chú
@@ -197,33 +197,37 @@ Chạy **đúng thứ tự** 2 bước (đảo thứ tự sẽ đánh Overdue oa
 | **Mark as Signed** | có quyền write | Đánh dấu đã ký hàng loạt **cả HĐ lẫn PL**, có ô **Signed On** (ngày ký thực tế, mặc định hôm nay). Có tick sẵn dòng thì hỏi ngày rồi chạy; không tick thì mở bảng chọn. Kết quả liệt kê dòng bị bỏ qua + lý do |
 | **Upload Signed Scans** (menu ⋯) | có quyền write | Chọn nhiều file scan → xem trước file nào vào văn bản nào → upload; tuỳ chọn đánh Signed luôn (mặc định bật, ô Signed On). Mục 4.5 |
 | **Download Signed Scans** (menu ⋯) | có quyền create (HR) | ZIP các scan của dòng đã tick, không tick = mọi văn bản theo bộ lọc hiện tại (tối đa 3.000). Tên trong ZIP = số văn bản; văn bản chưa có scan liệt kê trong `_missing_scans.txt` |
-| **Create Opening Contracts** (menu ⋯) | HR Manager / System Manager | Một lần khi bắt đầu theo dõi: NV Active vào trước Tracking Start Date, chưa có HĐ. Xem trước (Ready = khớp Employment Type, tick sẵn · Check = lệch/trống, HR tự tick · Error = thiếu SSA hiệu lực ngày đó / Probation Days 0 · Skip = Probation Days trống), lọc "hết hạn trong 30 ngày", tải Excel; tạo > 20 dòng chạy nền; log CSV `private/backups/opening_contracts_*.csv` |
+| **Initial Contract & SSA** (menu ⋯) | Chỉ Administrator, khi bật trong Labor Contract Settings | Dữ liệu mẫu cho HR: SSA nháp mẫu + HĐ đầu kỳ (3 lựa chọn: missing / rebuild / contracts_only) — xem mục "Initial Contract & SSA". "Create Opening Contracts" (HR) đã bỏ 14/12/2026 |
 
 Công cụ Seed Contract History (go-live 21/10) đã bỏ ở v3.
 
 ### 4.4. Phụ lục (Appendix)
 
-- **Từ Employee Promotion / Employee Transfer**: tick **Create Contract Appendix** trước khi Submit
-  → Submit tạo PL `Upcoming`, link ngược về phiếu (sau khi dựng lại Internal Work History). NV không có HĐ hiệu
-  lực tại ngày đó, hoặc **chưa có SSA hiệu lực ngày đó** → **chặn Submit**.
-  Quên tick → nút **Create Contract Appendix** (có rồi thì nút *View → Contract Appendix*).
+- **Từ Employee Promotion / Employee Transfer** (15/12/2026: bỏ ô tick `custom_create_contract_appendix` — field ẩn,
+  không dùng): nút **Create Contract Appendix** trên phiếu nháp (có rồi thì *View → Contract Appendix*) tạo PL `Upcoming`
+  link ngược về phiếu. **Lưới an toàn khi Submit** (`create_appendix_on_submit`): phiếu cần PL (`appendix_needed`: đổi
+  designation hoặc Change Salary; chỉ đổi bộ phận thì không) mà chưa có → tự tạo C/LC; bỏ qua nếu ngày hiệu lực trước
+  Tracking Start Date; lỗi (vd SSA chưa submit) → savepoint rollback, Error Log + alert, **không chặn Submit** (cả Auto
+  Submit) — Contract Compliance Check liệt kê (*Designation / Salary changed without appendix*).
+  PL **C** (lương giữ nguyên) gắn SSA đã submit đang hiệu lực; chưa có thì gắn **SSA của HĐ đang hiệu lực kể cả SSA nháp
+  đầu kỳ** (`_position_on_opening_draft`, 15/12/2026) — tạo được, nhưng chuyển **Signed** vẫn cần SSA đã submit
+  (Contract Compliance Check: *Bound to a draft salary assignment*).
 - **Đổi lương cùng phiếu (11/12/2026, `overrides/payroll/salary_change.py`)** — nguyên tắc: **SSA luôn có trước**
   HĐ và trước phiếu Promotion/Transfer đổi lương:
 
-  | Create Contract Appendix | Change Salary | Kết quả |
+  | Đổi | Change Salary | Kết quả |
   |---|---|---|
-  | ✔ | ✔ | SSA mới + PL **LC** gắn SSA mới |
-  | ✔ | ✘ | PL **C** gắn SSA đang hiệu lực (lương giữ nguyên) |
-  | ✘ | ✔ | SSA mới; PL lương (L) tạo sau từ SSA nếu cần |
-  | ✘ | ✘ | Chỉ cập nhật Employee / work history |
+  | designation hoặc chỉ bộ phận | ✔ | SSA mới + PL **LC** gắn SSA mới |
+  | designation | ✘ | PL **C** gắn SSA đang hiệu lực (lương giữ nguyên) |
+  | chỉ bộ phận | ✘ | Không PL — chỉ cập nhật Employee / work history |
 
-  Thứ tự thao tác: (1) tạo phiếu nháp, tick Appendix / **Change Salary**; (2) nút **Create Salary Assignment** →
+  Thứ tự thao tác: (1) tạo phiếu nháp, tick **Change Salary** nếu đổi lương; (2) nút **Create Salary Assignment** →
   SSA mới nạp lương SSA trước, From Date = ngày phiếu, lý do điền sẵn → sửa lương, xem bảng so sánh → Save → Submit
   (lương khác SSA trước: bắt buộc Reason + Approved By) — hoặc chọn SSA có sẵn cùng NV, From Date = ngày phiếu;
   (3) **Create Contract Appendix ngay trên phiếu nháp** (cần SSA đã submit) để in/ký trước ngày hiệu lực;
   (4) từ ngày hiệu lực: Submit phiếu (cần SSA đã submit) — hoặc tick `custom_auto_submit_on_effective_date`
   (user 12/12/2026): job 00:20 `overrides/employee_property/auto_submit.py` submit phiếu nháp tới ngày (savepoint từng
-  phiếu; lỗi → comment "Auto submit failed: …" 1 lần/lý do, thử lại mỗi đêm, liệt kê trong email thứ Hai). Chặn: phiếu không tick mà có SSA đã submit bắt đầu đúng
+  phiếu; lỗi → comment "Auto submit failed: …" 1 lần/lý do, thử lại mỗi đêm, liệt kê trong Contract Compliance Check — email thứ Hai chỉ còn dòng tóm tắt số vấn đề, 14/12/2026). Chặn: phiếu không tick mà có SSA đã submit bắt đầu đúng
   ngày phiếu (có SSA trước) → phải tick; phiếu nháp đã có PL → không đổi NV / ngày / Change Salary / SSA (xoá PL
   trước); huỷ SSA đang gắn phiếu đã submit (hoặc phiếu nháp đã có PL) → chặn; SSA amend → phiếu nháp nhận bản mới.
   ⚠ PL tạo từ phiếu nháp: Labor Contract Report hiện chức danh mới chỉ sau khi phiếu được Submit (work history).
@@ -568,3 +572,60 @@ inline → treo *"Request Timed Out"* với ~1000 dòng (bẫy đã ghi trong me
 Số hợp đồng theo quy ước nào (`name` hiện tại là ID nội bộ, không in lên hợp đồng được) · người đại
 diện bên A + số văn bản uỷ quyền · song ngữ hay thuần Việt · lương thử việc 85% hay 100% · danh sách
 phụ cấp in lên hợp đồng · có in số tài khoản ngân hàng không (`bank_ac_no` đã có sẵn 90%).
+
+## Báo cáo, Dashboard (user 14/12/2026, plan `.claude/plans/contract_salary_reports.md`)
+
+- **Contract Compliance Check** (`report/contract_compliance_check`): `get_issues(as_of, codes)` — 9 mã (ISSUES), mỗi mã 1
+  hàm tìm (FINDERS), không số tiền. `DRAFT_SSA` ẩn mặc định. `POSITION_WITHOUT_APPENDIX` chỉ tính phiếu từ Tracking Start
+  Date. `SALARY_WITHOUT_APPENDIX`: SSA submit đang hiệu lực không gắn văn bản nào + số tiền HĐ khác SSA của văn bản mới nhất
+  bắt đầu trước nó. `count_issues()` dùng cho email thứ Hai (`_compliance_html`) và dashboard. Không có mức độ (user 14/12); HĐ đầu kỳ luôn bỏ khỏi SIGNED_NO_SCAN.
+- **Salary Change Report** (`report/salary_change_report`, ref SSA, roles HR Manager/CnB/System Manager + chặn
+  `has_permission(SSA, read)`): SSA submit có SSA trước (`custom_previous_assignment`, thiếu thì tìm lại), bỏ dòng chỉ
+  đổi ngày/ghi chú. Nguồn từ `custom_source_doctype`.
+- **Dashboard "Labor Contract"**: `api/labor_contract_dashboard.py` (card `metric`, chart source "Labor Contract Stats"
+  `filters_json.chart`), số liệu lấy từ cùng hàm của email thứ Hai / report. Gắn vào sidebar: làm tay ở DB.
+- **Salary Review**: đã làm rồi BỎ (user 14/12/2026: tăng lương hàng năm mỗi người một mức, không theo thang/% chung)
+  → dùng Download/Import Contract Salary + SSA list "Create Labor Contract" + Print Contracts.
+
+## Nhân viên loại trừ (user 14/12/2026)
+
+`excluded_employees()` (labor_contract.py) = **Attendance Calculation Setting > Exclude Employees** (cùng danh sách với chấm công/headcount, vd TIQN-1080 giám đốc nhà máy). Bị loại khỏi: Create Probation/Opening Contracts, job đêm tạo HĐ kế tiếp, Review Expiring Contracts, email thứ Hai, Contract Compliance Check, Dashboard Labor Contract. Văn bản/SSA đã có của họ không bị xoá.
+
+## Initial Contract & SSA (user 14/12/2026, chỉ Administrator — dữ liệu mẫu cho HR làm theo)
+
+Bật/tắt: **Labor Contract Settings > Enable Initial Contract & SSA** (`initial_data_enabled`, tắt khi HR đã nhập
+đủ dữ liệu thật → menu ẩn + server chặn). Labor Contract List > ⋯ > **Initial Contract & SSA** (chức năng duy nhất
+tạo HĐ đầu kỳ; "Create Opening Contracts" của HR và việc tick tay "Opening Contract" trên form đã bỏ
+14/12/2026). Chọn ngày (mặc định hôm nay) + **Option** → xem trước → **Run** (job nền queue long, realtime
+`labor_contract_initial_done`):
+- `missing` (mặc định): NV chưa có HĐ → tạo SSA nháp mẫu nếu chưa có SSA hiệu lực vào ngày bắt đầu HĐ, rồi tạo HĐ.
+- `rebuild`: xoá HĐ đầu kỳ + **SSA nháp mẫu** (note `SAMPLE_NOTES` và `modified_by = Administrator`) rồi tạo lại.
+  Giữ: NV đã nghỉ, NV đã có văn bản khác, SSA đã submit, SSA nháp HR đã lưu (modified_by khác) → dùng lại.
+- `contracts_only`: chỉ tạo HĐ cho NV chưa có HĐ mà đã có SSA (nháp được) hiệu lực vào ngày bắt đầu HĐ; không tạo SSA.
+SSA mẫu (`_sample_amounts`, seed theo mã NV → chạy lại ra cùng số): Worker = bậc ngẫu nhiên (trọng số bậc thấp)
+theo thang lương; grade khác theo `SAMPLE_PROFILES`; From Date = ngày bắt đầu HĐ sẽ tạo.
+Backup JSON (HĐ + SSA bị xoá) + CSV HĐ tạo mới trong `private/backups`. Thử (rollback) 14/12: 1.037 HĐ + 1.036 SSA
+mẫu (1 SSA HR đã sửa được giữ), 55 giây.
+Xoá hàng loạt: `_inline_dynamic_links()` chạy `delete_dynamic_links` ngay trong job (mặc định `frappe.delete_doc` đẩy
+1 job/văn bản → ~2.000 job vượt giới hạn hàng đợi 550, lỗi "Too many queued background jobs", 14/12/2026).
+
+## In: chọn văn bản trong dialog (user 14/12/2026)
+
+Print Contracts không tick dòng nào → dialog có ô **Documents** (MultiSelectList Labor Contract); mỗi lần chọn gọi
+`print_options` để tick sẵn Thỏa thuận / Phiếu cập nhật (`public/js/custom_scripts/labor_contract_print.js`).
+
+## Sidebar (DB, Custom Sidebar — 14/12/2026)
+
+Payroll › TIQN: Labor Contract, Template, Settings, Salary Scale, Contract Salary Tool, Contract Salary Report, Salary
+Change Report, Contract Compliance Check, Labor Contract Report, Labor Contract Timeline, Labor Contract Dashboard.
+HR Setup: Labor Contract Dashboard (sau HR Overview), Contract Compliance Check (TIQN Reports). Lớp site, không có trong
+fixture → site dev thêm tay. External Personnel chuyển sang sidebar Shoe Rack (file app + `build_navigation.py`).
+
+### SSA nháp đầu kỳ cho văn bản giữ nguyên lương (15/12/2026)
+
+`salary_or_opening_draft(employee, on_date)`: SSA đã submit đang hiệu lực, chưa có thì SSA **nháp** gắn với HĐ đầu kỳ
+(From Date ≤ ngày). Dùng cho HĐ kế tiếp (`_draft_next_stage`, job `_materialize_next_stage`, `_blocking_reason` của
+Review Expiring Contracts) và PL **C** (`_make_appendix`). `contract_salary._keeps_opening_draft`: cho **tạo** Contract /
+Appendix C trên SSA nháp của HĐ đầu kỳ; **Signed** vẫn cần SSA đã submit; `labor_contract_print.missing_data` chặn **in**
+văn bản (trừ HĐ đầu kỳ và PL C — không in lương) khi SSA còn nháp (lương mẫu). `on_assignment_update`: sửa SSA nháp →
+snapshot mọi văn bản chưa Signed gắn với nó (không chỉ HĐ đầu kỳ).

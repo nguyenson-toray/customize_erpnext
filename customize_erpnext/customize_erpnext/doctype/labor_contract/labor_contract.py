@@ -95,8 +95,7 @@ SKIP_MISSING_PROBATION_DAYS = "missing_probation_days"
 # Employment Type.custom_warning_before (7 / 14 / 30) is capped by it.
 RENEWAL_WINDOW_DAYS = 7
 
-# Who may create an opening contract (Create Opening Contracts / the form)
-OPENING_ROLES = ("HR Manager", "System Manager")
+# Who may create an opening contract (the form; Initial Contract & SSA is Administrator only)
 
 # A Signed document is the signed paper (user 12/12/2026): only the signing date and the scan
 # change. To correct it, set Status back to Upcoming and save first (Track Changes keeps who
@@ -246,8 +245,12 @@ class LaborContract(Document):
 		if not start:
 			frappe.throw(_("Set the Tracking Start Date in Labor Contract Settings first."))
 		if self.is_new():
-			if not set(frappe.get_roles()) & set(OPENING_ROLES):
-				frappe.throw(_("Only an HR Manager can create an opening contract."), frappe.PermissionError)
+			# only Initial Contract & SSA (opening_contracts._create) makes opening contracts (user 14/12/2026)
+			if not self.flags.from_initial_contract_ssa:
+				frappe.throw(
+					_("Opening contracts are created only by Labor Contract List > Initial Contract & SSA (Administrator)."),
+					frappe.PermissionError,
+				)
 			if frappe.db.exists(
 				"Labor Contract", {"employee": self.employee, "document_type": CONTRACT, "name": ("!=", self.name or "")}
 			):
@@ -257,8 +260,10 @@ class LaborContract(Document):
 		if self.is_new():
 			# the contract in force today (user 12/12/2026), or from the joining date for someone
 			# who has not started yet
+			# Initial Contract & SSA (Administrator) passes its own date in flags.opening_as_of
+			reference = getdate(self.flags.opening_as_of or business_today())
 			doj = frappe.db.get_value("Employee", self.employee, "date_of_joining")
-			on_date = max(getdate(business_today()), getdate(doj)) if doj else getdate(business_today())
+			on_date = max(reference, getdate(doj)) if doj else reference
 			if getdate(self.start_date) > on_date or (self.end_date and getdate(self.end_date) < on_date):
 				frappe.throw(
 					_("An opening contract is the one in force on {0}: this one runs from {1} to {2}.").format(
@@ -483,17 +488,13 @@ def contract_in_force(employee, on_date):
 @frappe.whitelist()
 def new_contract_defaults(employee, is_opening=0):
 	"""{contract_type, start_date, end_date, based_on, message} for a new Contract.
-	`is_opening`: the contract in force today, derived from the Date of Joining (as Create
-	Opening Contracts does)."""
+	`is_opening`: ignored (opening contracts: Initial Contract & SSA only, user 14/12/2026)."""
 	frappe.has_permission("Labor Contract", "create", throw=True)
 	emp = frappe.db.get_value(
 		"Employee", employee, ["custom_probation_days", "date_of_joining"], as_dict=True
 	)
 	if not emp:
 		return {}
-	if cint(is_opening):
-		return _opening_defaults(employee, emp)
-
 	previous = frappe.get_all(
 		"Labor Contract",
 		filters={"employee": employee, "document_type": CONTRACT},
@@ -523,7 +524,7 @@ def new_contract_defaults(employee, is_opening=0):
 		start = tracking_start_date()
 		if not previous and start and emp.date_of_joining and getdate(emp.date_of_joining) < start:
 			# joined before tracking started: their first contract here is the opening one
-			out["message"] = _("{0} joined before {1} and has no contract yet: tick \"Opening Contract\" (or use Labor Contract List > Create Opening Contracts).").format(
+			out["message"] = _("{0} joined before {1} and has no contract yet: ask the Administrator to run Labor Contract List > Initial Contract & SSA.").format(
 				employee, formatdate(start)
 			)
 			return out
@@ -539,27 +540,6 @@ def new_contract_defaults(employee, is_opening=0):
 
 	out["end_date"] = compute_end_date(out["contract_type"], out["start_date"])
 	return out
-
-
-def _opening_defaults(employee, emp):
-	from customize_erpnext.customize_erpnext.doctype.labor_contract.opening_contracts import (
-		derive_contract,
-		opening_reference_date,
-	)
-
-	if frappe.db.exists("Labor Contract", {"employee": employee, "document_type": CONTRACT}):
-		return {"message": _("Employee {0} already has a contract: an opening contract can only be the first one.").format(employee)}
-	first_type, skip_reason = classify_probation_days(emp.custom_probation_days)
-	if skip_reason:
-		return {"message": _probation_skip_message(skip_reason)}
-	if not emp.date_of_joining:
-		return {"message": _("Employee {0} has no Date of Joining.").format(employee)}
-	on_date = opening_reference_date(emp.date_of_joining)
-	derived = derive_contract(first_type, emp.date_of_joining, on_date)
-	if not derived:
-		return {"message": _("Cannot derive the contract in force on {0}.").format(formatdate(on_date))}
-	contract_type, start_date, end_date = derived
-	return {"contract_type": contract_type, "start_date": start_date, "end_date": end_date, "opening": 1}
 
 
 @frappe.whitelist()
@@ -600,6 +580,20 @@ def renewal_window_reason(previous_name, previous_end):
 	)
 
 
+def excluded_employees():
+	"""Attendance Calculation Setting > Exclude Employees, as a tuple for `NOT IN %(excluded)s`.
+
+	User 14/12/2026 (TIQN-1080, factory director): the people on that list (expats, staff of
+	other companies) are left out of contract tracking too - no contract is created, reminded,
+	reported or counted for them. Same list as attendance / headcount: one place to maintain.
+	"""
+	from customize_erpnext.customize_erpnext.doctype.attendance_calculation_setting.attendance_calculation_setting import (
+		get_excluded_employee_ids,
+	)
+
+	return tuple(sorted(get_excluded_employee_ids())) or ("",)
+
+
 def business_today():
 	"""Today's date, read from the database.
 
@@ -624,6 +618,28 @@ def salary_assignment_at(employee, on_date):
 
 	a = assignment_at(employee, on_date, ["name"]) if (employee and on_date) else None
 	return a.name if a else None
+
+
+def salary_or_opening_draft(employee, on_date):
+	"""SSA for a new document that keeps the salary (next contract, position appendix C): the
+	submitted SSA in force on `on_date`, else the opening draft SSA (bound to the employee's opening
+	contract, From Date on/before `on_date`) while HR has not entered the real salary yet
+	(user 15/12/2026). Such a document is created, but printed or marked Signed only once the SSA
+	is submitted (labor_contract_print.missing_data, contract_salary.apply_contract_snapshot)."""
+	ssa = salary_assignment_at(employee, on_date)
+	if ssa or not (employee and on_date):
+		return ssa
+	found = frappe.db.sql(
+		"""
+		SELECT s.name FROM `tabLabor Contract` lc
+		INNER JOIN `tabSalary Structure Assignment` s ON s.name = lc.salary_structure_assignment
+		WHERE lc.employee = %(e)s AND lc.is_opening = 1 AND s.docstatus = 0 AND s.from_date <= %(d)s
+		ORDER BY s.from_date DESC LIMIT 1
+		""",
+		{"e": employee, "d": getdate(on_date)},
+		pluck=True,
+	)
+	return found[0] if found else None
 
 
 def _no_salary_message(on_date, employee=None):
@@ -869,12 +885,14 @@ def _resolve_target_employees(filter_by, employees=None):
 		SELECT emp.name FROM `tabEmployee` emp
 		WHERE emp.status = 'Active'
 			AND IFNULL(emp.custom_probation_days, '') != ''
+			AND emp.name NOT IN %(excluded)s
 			AND NOT EXISTS (
 				SELECT 1 FROM `tabLabor Contract` lc
 				WHERE lc.employee = emp.name AND lc.document_type = 'Contract'
 			)
 		ORDER BY emp.date_of_joining, emp.name
 		""",
+		{"excluded": excluded_employees()},
 		pluck=True,
 	)
 
@@ -1053,9 +1071,10 @@ def _draft_next_stage(contract_name, employee, next_contract_type, end_date, ssa
 	"""Insert the next stage as an Upcoming (unsigned) contract and flag the
 	current one so nothing creates it twice. Shared by the daily job, the
 	manual "Review Expiring Contracts" tool and "Create Labor Contract" on the SSA.
-	Bound to `ssa` (default: the SSA in force on its start date); none -> ValueError."""
+	Bound to `ssa` (default: the SSA in force on its start date, or the opening draft SSA -
+	salary_or_opening_draft); none -> ValueError."""
 	start_date = add_days(end_date, 1)
-	ssa = ssa or salary_assignment_at(employee, start_date)
+	ssa = ssa or salary_or_opening_draft(employee, start_date)
 	if not ssa:
 		raise ValueError(_no_salary_message(start_date, employee))
 	doc = frappe.get_doc({
@@ -1089,6 +1108,7 @@ def _materialize_next_stage():
 		  AND lc.next_stage_created = 0
 		  AND lc.next_contract_type IS NOT NULL AND lc.next_contract_type != ''
 		  AND emp.status = 'Active'
+		  AND emp.name NOT IN %(excluded)s
 		  -- leaving on/before the next stage would start -> no next contract
 		  AND (emp.relieving_date IS NULL OR emp.relieving_date > lc.next_sign_date)
 		  AND DATEDIFF(lc.end_date, %(today)s) <= LEAST(et.custom_warning_before, %(window)s)
@@ -1100,7 +1120,7 @@ def _materialize_next_stage():
 		  )
 		LIMIT 500
 		""",
-		{"today": business_today(), "window": RENEWAL_WINDOW_DAYS},
+		{"today": business_today(), "window": RENEWAL_WINDOW_DAYS, "excluded": excluded_employees()},
 		as_dict=True,
 	)
 
@@ -1108,7 +1128,7 @@ def _materialize_next_stage():
 	for row in rows:
 		# No SSA in force on the next start yet: no contract (user 28/11/2026) - it shows in
 		# "Review Expiring Contracts" with the reason, and the job tries again tomorrow.
-		ssa = salary_assignment_at(row.employee, add_days(row.end_date, 1))
+		ssa = salary_or_opening_draft(row.employee, add_days(row.end_date, 1))
 		if not ssa:
 			continue
 		_draft_next_stage(row.name, row.employee, row.next_contract_type, row.end_date, ssa)
@@ -1143,9 +1163,10 @@ def _expiring_contract_rows(from_date, to_date):
 		INNER JOIN `tabEmployee` emp ON emp.name = lc.employee
 		WHERE lc.document_type = 'Contract'
 		  AND lc.end_date BETWEEN %(from_date)s AND %(to_date)s
+		  AND lc.employee NOT IN %(excluded)s
 		ORDER BY lc.end_date, lc.employee
 		""",
-		{"from_date": from_date, "to_date": to_date}, as_dict=True,
+		{"from_date": from_date, "to_date": to_date, "excluded": excluded_employees()}, as_dict=True,
 	)
 
 
@@ -1164,7 +1185,7 @@ def _blocking_reason(row):
 	too_early = renewal_window_reason(row.name, row.end_date)
 	if too_early:
 		return too_early
-	if not salary_assignment_at(row.employee, row.next_sign_date):
+	if not salary_or_opening_draft(row.employee, row.next_sign_date):
 		return _no_salary_message(row.next_sign_date, row.employee)
 	return None
 
@@ -1394,9 +1415,10 @@ def resync_all_employment_types():
 # =============================================================================
 # Contract appendix from Employee Promotion / Employee Transfer
 # =============================================================================
-# Ticking `custom_create_contract_appendix` on the form creates the appendix when the
-# document is submitted (overrides/employee_property/*.py). Forgot to tick → button
-# "Create Contract Appendix" on the submitted document. Salary changes: pending.
+# HR creates the appendix with the button "Create Contract Appendix" on the draft, so it is
+# printed and signed before the effective date (the document is submitted on that date).
+# Safety net (user 15/12/2026, replaces the old "create on submit" tick): on submit, a
+# document that needs an appendix (designation or salary changed) and has none gets one.
 
 PROPERTY_UPDATE_DATE_FIELD = {
 	"Employee Promotion": "promotion_date",
@@ -1424,7 +1446,11 @@ def _make_appendix(doc):
 
 	before_submit_salary_change(doc)
 	change_type = "LC" if cint(doc.get("custom_change_salary")) else "C"
-	ssa = doc.get("custom_salary_structure_assignment") if change_type == "LC" else salary_assignment_at(doc.employee, start_date)
+	if change_type == "LC":
+		ssa = doc.get("custom_salary_structure_assignment")
+	else:
+		# C keeps the salary (may still be the opening draft SSA)
+		ssa = salary_or_opening_draft(doc.employee, start_date)
 	if not ssa:
 		frappe.throw(
 			_("Contract appendix for {0}: {1}").format(doc.employee, _no_salary_message(start_date, doc.employee))
@@ -1449,11 +1475,45 @@ def _make_appendix(doc):
 	return appendix.name
 
 
+PROPERTY_DETAILS_TABLE = {
+	"Employee Promotion": "promotion_details",
+	"Employee Transfer": "transfer_details",
+}
+
+
+def appendix_needed(doc):
+	"""C when the designation changes, LC when the salary changes; a department-only change
+	needs no appendix."""
+	if cint(doc.get("custom_change_salary")):
+		return True
+	return any(
+		row.fieldname == "designation" and (row.current or "") != (row.new or "")
+		for row in doc.get(PROPERTY_DETAILS_TABLE[doc.doctype]) or []
+	)
+
+
 def create_appendix_on_submit(doc):
-	"""Employee Promotion / Transfer on_submit. Throws (blocks the submit) when the
-	employee has no contract in force on the effective date."""
-	if doc.get("custom_create_contract_appendix"):
+	"""Employee Promotion / Transfer on_submit: the safety net for a forgotten appendix.
+	Never blocks the submit (Auto Submit on Effective Date included): when the appendix
+	cannot be made, the document is still submitted and Contract Compliance Check lists it."""
+	if _appendix_of(doc.doctype, doc.name) or not appendix_needed(doc):
+		return
+	start = tracking_start_date()
+	effective = doc.get(PROPERTY_UPDATE_DATE_FIELD[doc.doctype])
+	if start and effective and getdate(effective) < start:
+		return  # before tracking: the paper appendix is outside the system
+	frappe.db.savepoint("tiqn_appendix_on_submit")
+	try:
 		_make_appendix(doc)
+	except Exception:
+		frappe.db.rollback(save_point="tiqn_appendix_on_submit")
+		frappe.clear_messages()
+		frappe.log_error(title=f"Contract appendix not created on submit: {doc.doctype} {doc.name}")
+		frappe.msgprint(
+			_("Contract appendix not created: use Create Contract Appendix on this document (Contract Compliance Check lists it until then)."),
+			indicator="orange",
+			alert=True,
+		)
 
 
 def remove_appendix_on_cancel(doc):
