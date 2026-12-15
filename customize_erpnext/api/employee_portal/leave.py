@@ -232,7 +232,8 @@ def download_document(sig=None):
 	f = frappe.get_doc("File", file_name)
 	# The file must still belong to one of that employee's own requests.
 	owner_employee = None
-	if f.attached_to_doctype in ("Leave Application", "Attendance Request") and f.attached_to_name:
+	# TIQN Payslip: the employee's own signature (payslip_response, 1.14.0)
+	if f.attached_to_doctype in ("Leave Application", "Attendance Request", "TIQN Payslip") and f.attached_to_name:
 		owner_employee = frappe.db.get_value(f.attached_to_doctype, f.attached_to_name, "employee")
 	if owner_employee != employee:
 		raise frappe.PermissionError

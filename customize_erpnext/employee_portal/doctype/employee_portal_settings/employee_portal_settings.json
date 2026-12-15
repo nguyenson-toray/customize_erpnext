@@ -1,6 +1,6 @@
 {
  "actions": [],
- "creation": "2026-11-20 08:23:59.161512",
+ "creation": "2026-12-14 15:51:22.301938",
  "description": "Settings for the Zalo Mini App employee portal",
  "doctype": "DocType",
  "engine": "InnoDB",
@@ -21,6 +21,14 @@
   "resigned_monthly_from_day",
   "column_break_payslip",
   "show_zero_lines",
+  "payslip_response_section",
+  "feature_payslip_response",
+  "payslip_response_days",
+  "column_break_payslip_response",
+  "payslip_response_prompt",
+  "payslip_confirmation_statement",
+  "payslip_question_message",
+  "payslip_reminder_text",
   "attendance_section",
   "feature_attendance",
   "feature_overtime",
@@ -51,15 +59,15 @@
   "review_phones",
   "tab_oa",
   "cb_chat_section",
-  "cb_chat_id_by_oa",
-  "column_break_cb_chat",
-  "cb_chat_name",
+  "oa_chat_enabled",
+  "chat_target",
   "cb_chat_label",
   "cb_chat_message",
-  "link_request_chat_enabled",
+  "column_break_cb_chat",
+  "cb_chat_id_by_oa",
+  "cb_chat_name",
   "oa_section",
   "oa_id",
-  "oa_chat_enabled",
   "oa_intro",
   "column_break_oa",
   "oa_messages_enabled",
@@ -166,6 +174,65 @@
    "fieldname": "show_zero_lines",
    "fieldtype": "Check",
    "label": "Show Zero Lines by Default"
+  },
+  {
+   "depends_on": "eval:doc.feature_payslip",
+   "description": "Mini App 1.14.0 and later: under each payslip the employee taps CORRECT (signs) or HAS A QUESTION (opens the OA chat). Older app builds ignore it. Nothing is sent outside the app",
+   "fieldname": "payslip_response_section",
+   "fieldtype": "Section Break",
+   "label": "Employee Confirmation"
+  },
+  {
+   "default": "0",
+   "description": "CORRECT / HAS A QUESTION buttons on the payslip. The signature and the time are saved on the TIQN Payslip",
+   "fieldname": "feature_payslip_response",
+   "fieldtype": "Check",
+   "label": "Employee Confirmation"
+  },
+  {
+   "default": "0",
+   "depends_on": "eval:doc.feature_payslip_response",
+   "description": "0 = no limit. After it the buttons are hidden; the payslip is NOT treated as confirmed",
+   "fieldname": "payslip_response_days",
+   "fieldtype": "Int",
+   "label": "Response Days After Pay Date",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "column_break_payslip_response",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "Bạn hãy bấm nút phản hồi phía dưới để xác nhận thông tin trên phiếu này.",
+   "depends_on": "eval:doc.feature_payslip_response",
+   "description": "Shown until the employee confirms. Empty = the default text",
+   "fieldname": "payslip_response_prompt",
+   "fieldtype": "Small Text",
+   "label": "Prompt at the Top of the Payslip"
+  },
+  {
+   "default": "Tôi đã xem và xác nhận các thông tin trong phiếu lương {period} là đúng.",
+   "depends_on": "eval:doc.feature_payslip_response",
+   "description": "Shown above the signature box and saved with the confirmation. {period} = 10/2026. Empty = the default text",
+   "fieldname": "payslip_confirmation_statement",
+   "fieldtype": "Small Text",
+   "label": "Confirmation Statement"
+  },
+  {
+   "default": "Xin chào!, Tôi là [Họ tên] - [Mã nhân viên] - [Nhóm]. Tôi có thắc mắc về phiếu lương {period}.",
+   "depends_on": "eval:doc.feature_payslip_response",
+   "description": "Typed in the OA chat when the employee taps HAS A QUESTION. [Họ tên], [Mã nhân viên], [Nhóm], {period}. Empty = the default text",
+   "fieldname": "payslip_question_message",
+   "fieldtype": "Small Text",
+   "label": "Question Chat Message"
+  },
+  {
+   "default": "Bạn đã xem phiếu lương {period} nhưng chưa xác nhận. Vui lòng mở phiếu và bấm ĐÚNG hoặc CÓ THẮC MẮC.",
+   "depends_on": "eval:doc.feature_payslip_response",
+   "description": "Card on the Mini App Home when the employee opened the payslip but tapped neither button. Shown only when the app is opened (nothing is sent). Empty = the default text",
+   "fieldname": "payslip_reminder_text",
+   "fieldtype": "Small Text",
+   "label": "Reminder on Home"
   },
   {
    "fieldname": "attendance_section",
@@ -345,51 +412,52 @@
    "label": "Zalo OA & Chat"
   },
   {
-   "description": "The chat button in the Mini App opens the Official Account chat (Zalo Official Account below)",
+   "description": "Where the chat button of the Mini App goes (also the HAS A QUESTION button of the payslip). Turn it on or off with Chat Button below.",
    "fieldname": "cb_chat_section",
    "fieldtype": "Section Break",
    "label": "Chat with C&B"
   },
   {
+   "default": "Official Account",
+   "description": "Official Account = the OA chat (OA ID below). C&B Staff = a 1-1 chat with the payroll staff member (C&B Chat ID). Change it any time.",
+   "fieldname": "chat_target",
+   "fieldtype": "Select",
+   "label": "Chat With",
+   "options": "Official Account\nC&B Staff"
+  },
+  {
+   "depends_on": "eval:doc.chat_target=='C&B Staff'",
    "description": "Zalo \"ID by OA\" of the payroll staff member - copy it from their TIQN Portal Account (filled after they open the Mini App). NOT the Zalo User ID: that one does not open a chat",
    "fieldname": "cb_chat_id_by_oa",
    "fieldtype": "Data",
-   "hidden": 1,
-   "label": "C&B Chat ID (ID by OA)"
+   "label": "C&B Chat ID (ID by OA)",
+   "mandatory_depends_on": "eval:doc.chat_target=='C&B Staff' && doc.oa_chat_enabled"
   },
   {
    "fieldname": "column_break_cb_chat",
    "fieldtype": "Column Break"
   },
   {
+   "depends_on": "eval:doc.chat_target=='C&B Staff'",
    "description": "Shown on the button, e.g. \"Ms. Lan - Payroll\"",
    "fieldname": "cb_chat_name",
    "fieldtype": "Data",
-   "hidden": 1,
    "label": "C&B Chat Name"
   },
   {
-   "default": "Chat v\u1edbi nh\u00e2n vi\u00ean ph\u1ee5 tr\u00e1ch c\u00f4ng l\u01b0\u01a1ng",
+   "default": "Chat với nhân viên phụ trách công lương",
    "description": "Text of the chat button in the Mini App, shown as typed (Vietnamese). Empty = the app's own text",
    "fieldname": "cb_chat_label",
    "fieldtype": "Data",
    "label": "Chat Button Text"
   },
   {
-   "default": "Xin ch\u00e0o!, T\u00f4i l\u00e0 [H\u1ecd t\u00ean] - [M\u00e3 nh\u00e2n vi\u00ean] - [Nh\u00f3m]",
-   "description": "Typed in advance when an employee opens the chat - they can still edit it before sending. [H\u1ecd t\u00ean], [M\u00e3 nh\u00e2n vi\u00ean] and [Nh\u00f3m] become the employee's name, code and group; a tag with no value is dropped with the \" - \" next to it. Empty = no message",
+   "default": "Xin chào!, Tôi là [Họ tên] - [Mã nhân viên] - [Nhóm]",
+   "description": "Typed in advance when an employee opens the chat - they can still edit it before sending. [Họ tên], [Mã nhân viên] and [Nhóm] become the employee's name, code and group; a tag with no value is dropped with the \" - \" next to it. Empty = no message",
    "fieldname": "cb_chat_message",
    "fieldtype": "Small Text",
    "label": "Chat Greeting",
    "read_only": 1
-  },
-  {
-   "default": "0",
-   "depends_on": "eval:doc.cb_chat_id_by_oa",
-   "description": "After an employee sends a Link Request, the Mini App opens a Zalo chat with this person, the message holding the employee's name, code and the ERP link of the request (link_employee_request: link_request_chat + approval_url). Off = no chat, the request only waits on ERP. The link needs an ERP login; still call the Zalo phone back before approving - the employee types the message",
-   "fieldname": "link_request_chat_enabled",
-   "fieldtype": "Check",
-   "label": "Chat with C&B After a Link Request"
   },
   {
    "fieldname": "oa_section",
@@ -405,13 +473,13 @@
   },
   {
    "default": "1",
-   "description": "The chat button of the Mini App opens the Official Account chat. Unticked = no chat button",
+   "description": "Show the chat button in the Mini App (and HAS A QUESTION on the payslip). It opens the chat chosen in Chat With. Unticked = no chat button",
    "fieldname": "oa_chat_enabled",
    "fieldtype": "Check",
-   "label": "Chat with OA"
+   "label": "Chat Button"
   },
   {
-   "default": "OA: Toray International VN - CN Qu\u1ea3ng Ng\u00e3i\nL\u00e0 k\u00eanh ch\u00ednh th\u1ee9c c\u1ee7a c\u00f4ng ty tr\u00ean Zalo.\nB\u1ea5m n\u00fat quan t\u00e2m \u0111\u1ec3 nh\u1eadn c\u00e1c th\u00f4ng b\u00e1o t\u1eeb c\u00f4ng ty.\n\u0110\u00e2y c\u0169ng l\u00e0 k\u00eanh ti\u1ebfp nh\u1eadn, ph\u1ea3n h\u1ed3i \u00fd ki\u1ebfn c\u1ee7a to\u00e0n th\u1ec3 CNV.",
+   "default": "OA: Toray International VN - CN Quảng Ngãi\nLà kênh chính thức của công ty trên Zalo.\nBấm nút quan tâm để nhận các thông báo từ công ty.\nĐây cũng là kênh tiếp nhận, phản hồi ý kiến của toàn thể CNV.",
    "description": "Shown as typed (Vietnamese, line breaks kept) where the Mini App invites employees to follow the OA. Empty = the app's own text",
    "fieldname": "oa_intro",
    "fieldtype": "Small Text",
@@ -431,7 +499,7 @@
   {
    "default": "0",
    "depends_on": "eval:doc.oa_id",
-   "description": "Employees who have not followed the OA see a reminder a few seconds after opening the Mini App, every time until they follow. They can close it (\"\u0110\u1ec3 sau\") and keep using the app - the reminder never locks it. Never shown to Zalo reviewers (Review Mode)",
+   "description": "Employees who have not followed the OA see a reminder a few seconds after opening the Mini App, every time until they follow. They can close it (\"Để sau\") and keep using the app - the reminder never locks it. Never shown to Zalo reviewers (Review Mode)",
    "fieldname": "force_follow_oa",
    "fieldtype": "Check",
    "label": "Remind to Follow OA on Every Start"
@@ -474,7 +542,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-05 16:04:58.434325",
+ "modified": "2026-12-15 09:00:00.000000",
  "modified_by": "Administrator",
  "module": "Employee Portal",
  "name": "Employee Portal Settings",

@@ -56,6 +56,8 @@ FEATURES = (
 	"explanation_create",
 	"notifications",
 	"oa_invite",
+	# 1.14.0: CORRECT (signature) / HAS A QUESTION under the payslip; off when payslip is off
+	"payslip_response",
 )
 
 

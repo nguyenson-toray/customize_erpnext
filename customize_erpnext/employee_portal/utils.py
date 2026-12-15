@@ -302,6 +302,29 @@ _BRACKETS_RE = re.compile(r"\[[^\[\]]*\]")
 _SEPARATOR = r"\s*[-–|/]\s*"
 OA_INTRO_MAX = 1000  # Settings > OA Introduction
 
+# Settings > Employee Confirmation (payslip CORRECT / HAS A QUESTION, Mini App 1.14.0).
+# Empty Settings text = these defaults; `{period}` = "10/2026".
+PAYSLIP_RESPONSE_TEXTS = {
+	"payslip_response_prompt": (300, "Bạn hãy bấm nút phản hồi phía dưới để xác nhận thông tin trên phiếu này."),
+	"payslip_confirmation_statement": (500, "Tôi đã xem và xác nhận các thông tin trong phiếu lương {period} là đúng."),
+	"payslip_question_message": (
+		300,
+		"Xin chào!, Tôi là [Họ tên] - [Mã nhân viên] - [Nhóm]. Tôi có thắc mắc về phiếu lương {period}.",
+	),
+	"payslip_reminder_text": (
+		300,
+		"Bạn đã xem phiếu lương {period} nhưng chưa xác nhận. Vui lòng mở phiếu và bấm ĐÚNG hoặc CÓ THẮC MẮC.",
+	),
+}
+PAYSLIP_RESPONSE_DAYS_MAX = 90
+
+
+def payslip_response_text(fieldname, period=None):
+	"""Settings text (or its default) with {period} filled in - str.replace, so other
+	braces C&B may type stay as they are."""
+	text = (get_settings().get(fieldname) or "").strip() or PAYSLIP_RESPONSE_TEXTS[fieldname][1]
+	return text.replace("{period}", period_label(period)) if period else text
+
 
 def unknown_chat_placeholders(template):
 	"""Bracketed words of `template` that are not a placeholder (a typo would reach the

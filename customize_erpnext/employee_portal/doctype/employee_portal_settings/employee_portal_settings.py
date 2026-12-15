@@ -14,6 +14,8 @@ from customize_erpnext.employee_portal.utils import (
 	HISTORY_MONTHS_MAX,
 	HOME_NOTICE_MAX,
 	OA_INTRO_MAX,
+	PAYSLIP_RESPONSE_DAYS_MAX,
+	PAYSLIP_RESPONSE_TEXTS,
 	clean_id_by_oa,
 	unknown_chat_placeholders,
 )
@@ -47,6 +49,24 @@ class EmployeePortalSettings(Document):
 			frappe.throw(_("{0} can hold at most {1} characters").format(self.meta.get_label("oa_intro"), OA_INTRO_MAX))
 		if len((self.get("home_notice") or "").strip()) > HOME_NOTICE_MAX:
 			frappe.throw(_("{0} can hold at most {1} characters").format(self.meta.get_label("home_notice"), HOME_NOTICE_MAX))
+		self.validate_payslip_response()
+
+	def validate_payslip_response(self):
+		if not 0 <= cint(self.get("payslip_response_days")) <= PAYSLIP_RESPONSE_DAYS_MAX:
+			frappe.throw(
+				_("{0} must be between 0 and {1}").format(self.meta.get_label("payslip_response_days"), PAYSLIP_RESPONSE_DAYS_MAX)
+			)
+		for field, (limit, _default) in PAYSLIP_RESPONSE_TEXTS.items():
+			text = (self.get(field) or "").strip()
+			if len(text) > limit:
+				frappe.throw(_("{0} can hold at most {1} characters").format(self.meta.get_label(field), limit))
+		unknown = unknown_chat_placeholders(self.get("payslip_question_message"))
+		if unknown:
+			frappe.throw(
+				_("{0}: unknown {1}. Only {2} can be used.").format(
+					self.meta.get_label("payslip_question_message"), ", ".join(unknown), ", ".join(CHAT_PLACEHOLDERS)
+				)
+			)
 
 	def validate_chat_message(self):
 		message = (self.get("cb_chat_message") or "").strip()
@@ -64,6 +84,7 @@ class EmployeePortalSettings(Document):
 	FEATURE_DEPENDENTS = {
 		"feature_attendance": ("feature_overtime", "feature_explanation_create"),
 		"feature_leave_view": ("feature_leave_create",),
+		"feature_payslip": ("feature_payslip_response",),
 	}
 
 	def clear_dependent_features(self):

@@ -22,6 +22,7 @@ from customize_erpnext.api.employee_portal.core import (
 	fmt_datetime,
 	portal_api,
 )
+from customize_erpnext.api.employee_portal.payslip_response import ROW_FIELDS, list_response
 from customize_erpnext.employee_portal import payslip_structure as pss
 from customize_erpnext.employee_portal.utils import (
 	expected_pay_date,
@@ -45,9 +46,8 @@ def _published(employee):
 	return frappe.get_all(
 		"TIQN Payslip",
 		filters=filters,
-		fields=[
-			"name", "period", "period_from", "period_to", "pay_date", "published_on", "first_viewed_on", "content_version",
-		],
+		# + the fields of `response` (1.14.0, payslip_response.ROW_FIELDS)
+		fields=list(dict.fromkeys(ROW_FIELDS + ["content_version"])),
 		order_by="period desc",
 	)
 
@@ -94,6 +94,8 @@ def get_payslip_periods(year=None):
 			"published_on": fmt_datetime(r.published_on),
 			"content_version": r.content_version,
 			"is_new": not r.first_viewed_on,
+			# 1.14.0: CORRECT / HAS A QUESTION state; null while Settings > Employee Confirmation is off
+			"response": list_response(r),
 		}
 		for r in rows
 		if int(r.period[:4]) == year
@@ -102,7 +104,7 @@ def get_payslip_periods(year=None):
 
 
 @portal_api(methods=("POST",), feature="payslip")
-def get_payslip(period=None, include_zero=None):
+def get_payslip(period=None, include_zero=None, defer_view=None):
 	c = ctx()
 	try:
 		period = validate_period(period)
@@ -121,7 +123,10 @@ def get_payslip(period=None, include_zero=None):
 
 	data = build_payslip_payload(doc, include_zero)
 
-	if not doc.first_viewed_on:
+	# 1.14.0: `defer_view=1` = the app reports the view itself once the payslip is on screen
+	# (mark_payslip_viewed, phone time, re-sent until answered). Without it (released
+	# builds) the first call marks it, as before.
+	if not doc.first_viewed_on and not cint(defer_view):
 		_mark_viewed(doc.name)
 	return data
 
@@ -131,9 +136,11 @@ def _mark_viewed(name):
 	and every later open (back / forth, "hide 0") must not write. `IS NULL` in SQL so two
 	requests at once keep the earliest; update_modified stays untouched (HR edits only)."""
 	ps = frappe.qb.DocType("TIQN Payslip")
+	now = now_datetime()
 	(
 		frappe.qb.update(ps)
-		.set(ps.first_viewed_on, now_datetime())
+		.set(ps.first_viewed_on, now)
+		.set(ps.first_viewed_received_on, now)
 		.where(ps.name == name)
 		.where(ps.first_viewed_on.isnull())
 	).run()

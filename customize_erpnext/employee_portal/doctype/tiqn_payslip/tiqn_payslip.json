@@ -36,9 +36,24 @@
   "published_by",
   "viewed_column",
   "first_viewed_on",
+  "first_viewed_received_on",
   "import_batch",
   "structure",
   "content_version",
+  "confirmation_section",
+  "response_status",
+  "confirmed_on",
+  "confirmed_received_on",
+  "confirmed_net_pay",
+  "confirmed_by_account",
+  "column_break_confirmation",
+  "employee_signature",
+  "confirmation_statement",
+  "column_break_question",
+  "questioned_on",
+  "question_count",
+  "confirmation_hash",
+  "response_request_ids",
   "tab_detail",
   "lines_html",
   "lines_json"
@@ -201,11 +216,19 @@
    "fieldtype": "Column Break"
   },
   {
-   "description": "When the employee first opened this payslip in the Mini App. Empty = not viewed yet",
+   "description": "When the employee first opened this payslip in the Mini App. Empty = not viewed yet. Cleared when the payslip is published again (after Withdraw)",
    "fieldname": "first_viewed_on",
    "fieldtype": "Datetime",
    "in_list_view": 1,
    "label": "First Viewed On",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "description": "When the server received the first view. First Viewed On is the time on the employee's phone (Mini App 1.14.0), else this time",
+   "fieldname": "first_viewed_received_on",
+   "fieldtype": "Datetime",
+   "label": "First Viewed (Server Received)",
    "no_copy": 1,
    "read_only": 1
   },
@@ -299,6 +322,105 @@
    "read_only": 1
   },
   {
+   "description": "Filled from the Mini App (CORRECT + signature / HAS A QUESTION). Cleared when the payslip is published again",
+   "fieldname": "confirmation_section",
+   "fieldtype": "Section Break",
+   "label": "Employee Confirmation"
+  },
+  {
+   "description": "Empty = no answer yet. Questioned = the employee opened the OA chat; after you agree in the chat they tap CORRECT again",
+   "fieldname": "response_status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Employee Response",
+   "no_copy": 1,
+   "options": "\nConfirmed\nQuestioned",
+   "read_only": 1
+  },
+  {
+   "description": "Time on the employee's phone when they signed (server time when it was not plausible)",
+   "fieldname": "confirmed_on",
+   "fieldtype": "Datetime",
+   "label": "Confirmed On",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "confirmed_received_on",
+   "fieldtype": "Datetime",
+   "label": "Confirmed (Server Received)",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "confirmed_net_pay",
+   "fieldtype": "Currency",
+   "label": "Net Pay When Confirmed",
+   "no_copy": 1,
+   "options": "VND",
+   "read_only": 1
+  },
+  {
+   "fieldname": "confirmed_by_account",
+   "fieldtype": "Link",
+   "label": "Confirmed by Zalo Account",
+   "no_copy": 1,
+   "options": "TIQN Portal Account",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_confirmation",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "employee_signature",
+   "fieldtype": "Attach Image",
+   "label": "Employee Signature",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "confirmation_statement",
+   "fieldtype": "Small Text",
+   "label": "Confirmation Statement",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_question",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "questioned_on",
+   "fieldtype": "Datetime",
+   "label": "Last Question On",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "question_count",
+   "fieldtype": "Int",
+   "label": "Questions",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "confirmation_hash",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "label": "Confirmation Hash",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "response_request_ids",
+   "fieldtype": "Small Text",
+   "hidden": 1,
+   "label": "Response Request IDs",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
    "fieldname": "lines_html",
    "fieldtype": "HTML",
    "label": "Payslip Lines"
@@ -313,7 +435,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-07 13:59:24.000000",
+ "modified": "2026-12-14 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Employee Portal",
  "name": "TIQN Payslip",

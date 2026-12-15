@@ -215,7 +215,7 @@ Department | Section | Group | Note | <khoản>`.
   - demo (Review Mode) có bộ dòng riêng `demo.DEMO_LINES`, không đọc structure thật;
   - text khác trả về app (`_()` + vi.po): System Manager đè bằng DocType **Translation** (`/app/translation`, Language
     vi, Source Text = chuỗi tiếng Anh trong code / msgid vi.po) — không cần sửa code.
-- "Đã xem" = `first_viewed_on` (lần `get_payslip` đầu tiên; các lần sau không ghi DB).
+- "Đã xem" = `first_viewed_on` (lần `get_payslip` đầu tiên; các lần sau không ghi DB). Publish lại (sau Withdraw) xoá giá trị này: bản mới tính "đã xem" lại từ đầu.
 
 ## Test
 

@@ -36,6 +36,12 @@ from customize_erpnext.api.employee_portal.leave import (
 )
 from customize_erpnext.api.employee_portal.notifications import get_notifications, mark_notifications_read
 from customize_erpnext.api.employee_portal.payslip import get_payslip, get_payslip_periods
+from customize_erpnext.api.employee_portal.payslip_response import (
+	ask_payslip_question,
+	confirm_payslip,
+	get_payslip_response,
+	mark_payslip_viewed,
+)
 
 __all__ = [
 	"get_config",
@@ -50,6 +56,10 @@ __all__ = [
 	"mark_notifications_read",
 	"get_payslip",
 	"get_payslip_periods",
+	"mark_payslip_viewed",
+	"get_payslip_response",
+	"confirm_payslip",
+	"ask_payslip_question",
 	"get_home",
 	"get_leave_balances",
 	"get_leave_applications",

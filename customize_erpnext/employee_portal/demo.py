@@ -35,6 +35,8 @@ from customize_erpnext.employee_portal import payslip_structure as pss
 from customize_erpnext.employee_portal import attendance_data as ad
 from customize_erpnext.employee_portal.requests_common import DOCUMENT_LEAVE_TYPES, status_label
 from customize_erpnext.employee_portal.utils import (
+	payslip_response_text,
+	render_chat_message,
 	expected_pay_date,
 	home_notice,
 	initials,
@@ -689,6 +691,7 @@ def get_payslip_periods(year=None):
 				"published_on": fmt_datetime(_published_on(p)),
 				"content_version": _payslip_doc(p).content_version,
 				"is_new": p not in seen,
+				"response": _list_response(p),
 			}
 			for p in periods
 			if int(p[:4]) == year
@@ -700,17 +703,109 @@ def _viewed_key(period):
 	return f"employee_portal:demo_viewed:{ctx().account}:{period}"
 
 
-def get_payslip(period=None, include_zero=None):
+def _sample_period(period):
 	try:
 		period = validate_period(period)
 	except frappe.ValidationError:
 		raise PortalError("VALIDATION", _("Period must look like YYYY-MM."), field="period")
 	if period not in _periods():
 		raise PortalError("NOT_FOUND", _("This payslip is not available."))
+	return period
+
+
+def get_payslip(period=None, include_zero=None, defer_view=None):
+	period = _sample_period(period)
 	if include_zero in (None, ""):
 		include_zero = cint(frappe.db.get_single_value("Employee Portal Settings", "show_zero_lines"))
-	frappe.cache.set_value(_viewed_key(period), 1, expires_in_sec=30 * 86400)
+	if not cint(defer_view):
+		frappe.cache.set_value(_viewed_key(period), 1, expires_in_sec=30 * 86400)
 	return build_payslip_payload(_payslip_doc(period), bool(cint(include_zero)))
+
+
+# ---------------------------------------------------------------------------
+# CORRECT / HAS A QUESTION (1.14.0): the reviewer's answer is kept in the cache only
+# ---------------------------------------------------------------------------
+def _response_key(period):
+	return f"employee_portal:demo_response:{ctx().account}:{period}"
+
+
+def _response_state(period):
+	return frappe.cache.get_value(_response_key(period)) or {}
+
+
+def _list_response(period):
+	if not feature_enabled("payslip_response"):
+		return None
+	status = _response_state(period).get("status")
+	needs_action = bool(frappe.cache.get_value(_viewed_key(period)) and not status)
+	return {
+		"status": status,
+		"can_confirm": status != "CONFIRMED",
+		"needs_action": needs_action,
+		"reminder": payslip_response_text("payslip_reminder_text", period) if needs_action else None,
+	}
+
+
+def _question_chat(period):
+	chat = chat_payload(EMPLOYEE_ID, FULL_NAME)
+	if chat:
+		chat["message"] = render_chat_message(
+			payslip_response_text("payslip_question_message", period), EMPLOYEE_ID, FULL_NAME, None
+		)
+	return chat
+
+
+def get_payslip_response(period=None):
+	period = _sample_period(period)
+	state = _response_state(period)
+	status = state.get("status")
+	confirmed = status == "CONFIRMED"
+	chat = _question_chat(period)
+	return {
+		"period": period,
+		"published_on": fmt_datetime(_published_on(period)),
+		"status": status,
+		"prompt": None if confirmed else payslip_response_text("payslip_response_prompt", period),
+		"can_confirm": not confirmed,
+		"can_question": bool(chat),
+		"needs_action": bool(frappe.cache.get_value(_viewed_key(period)) and not status),
+		"deadline": None,
+		"confirmation": {
+			"statement": payslip_response_text("payslip_confirmation_statement", period),
+			"confirmed_on": state.get("confirmed_on") if confirmed else None,
+			"signature_url": None,
+		},
+		"questioned_on": state.get("questioned_on"),
+		"chat": chat,
+	}
+
+
+def _save_response(period, **values):
+	state = dict(_response_state(period), **values)
+	frappe.cache.set_value(_response_key(period), state, expires_in_sec=30 * 86400)
+
+
+def mark_payslip_viewed(period=None, published_on=None, viewed_at=None, client_request_id=None):
+	period = _sample_period(period)
+	frappe.cache.set_value(_viewed_key(period), 1, expires_in_sec=30 * 86400)
+	return {"recorded": True, "reason": None, "first_viewed_on": fmt_datetime(now_datetime())}
+
+
+def confirm_payslip(period=None, published_on=None, agreed=None, signature=None, signed_at=None, client_request_id=None):
+	from customize_erpnext.api.employee_portal.payslip_response import signature_png
+
+	period = _sample_period(period)
+	if not cint(agreed) and str(agreed).lower() != "true":
+		raise PortalError("VALIDATION", _("Please tick the confirmation."), field="agreed")
+	signature_png(signature)  # same checks as for employees; the image is not kept
+	_save_response(period, status="CONFIRMED", confirmed_on=fmt_datetime(now_datetime()))
+	return get_payslip_response(period)
+
+
+def ask_payslip_question(period=None, published_on=None, asked_at=None, client_request_id=None):
+	period = _sample_period(period)
+	_save_response(period, status="QUESTIONED", questioned_on=fmt_datetime(now_datetime()))
+	return get_payslip_response(period)
 
 
 # ---------------------------------------------------------------------------
@@ -825,6 +920,7 @@ def get_home():
 			"published_on": fmt_date(_published_on(latest)),
 			"published_at": fmt_datetime(_published_on(latest)),
 			"content_version": _payslip_doc(latest).content_version,
+			"response": _list_response(latest),
 		}
 	if feature_enabled("notifications"):
 		seen = _seen()
@@ -844,6 +940,10 @@ HANDLERS = {
 		mark_notifications_read,
 		get_payslip_periods,
 		get_payslip,
+		mark_payslip_viewed,
+		get_payslip_response,
+		confirm_payslip,
+		ask_payslip_question,
 		get_attendance_calendar,
 		get_attendance_day,
 		get_attendance_summary,

@@ -992,6 +992,14 @@ def _check_structure(period, rows):
 		)
 
 
+# Employee answer of the previous version - cleared by _set_published.
+RESPONSE_FIELDS = (
+	"response_status", "confirmed_on", "confirmed_received_on", "confirmed_net_pay", "confirmed_by_account",
+	"employee_signature", "confirmation_statement", "questioned_on", "question_count", "confirmation_hash",
+	"response_request_ids",
+)
+
+
 def _set_published(rows):
 	now = now_datetime()
 	for r in rows:
@@ -1000,6 +1008,14 @@ def _set_published(rows):
 		doc.flags.portal_status_change = True
 		doc.published_on = now
 		doc.published_by = frappe.session.user
+		# Publishing again (after Withdraw / re-upload) is a new version: the employee has
+		# not seen it yet, so "viewed" starts over (14/12/2026) - and so does the answer
+		# (CORRECT + signature / HAS A QUESTION, 1.14.0). The old signature File stays
+		# attached and the comments keep the history.
+		doc.first_viewed_on = None
+		doc.first_viewed_received_on = None
+		for field in RESPONSE_FIELDS:
+			doc.set(field, None)
 		doc.save(ignore_permissions=True)
 
 

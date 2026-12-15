@@ -10,7 +10,7 @@ from urllib.parse import quote, unquote
 import frappe
 from frappe import _
 from frappe.model.rename_doc import rename_doc
-from frappe.utils import cint, get_url, get_url_to_form, now_datetime
+from frappe.utils import cint, get_url, now_datetime
 
 from customize_erpnext.api.employee_portal.core import (
 	API_VERSION,
@@ -136,6 +136,13 @@ def oa_payload(account, review=False):
 	}
 
 
+CHAT_OA, CHAT_CB = "Official Account", "C&B Staff"
+
+
+def chat_target(s=None):
+	return (s or get_settings()).get("chat_target") or CHAT_OA
+
+
 def chat_payload(employee_id=None, full_name=None, group=None):
 	"""Where the "Chat with C&B" button goes: a 1-1 chat with the payroll staff member
 	set in Settings (their ID by OA), else the Official Account when its chat is on,
@@ -144,11 +151,17 @@ def chat_payload(employee_id=None, full_name=None, group=None):
 	1.11.0 adds `label` (button text, Settings > Chat Button Text) and `message` (Settings >
 	Chat Greeting with the employee's name / code filled in); None = the app's own text /
 	no message. 1.12.0: + [Nhóm] (Employee.custom_group); C&B Chat ID / Name are hidden in
-	Settings (19/11/2026: the OA is the only chat), so in practice only `type: "oa"` goes out."""
+	Settings (19/11/2026: the OA is the only chat), so in practice only `type: "oa"` goes out.
+	14/12/2026: Settings > Chat With picks the target (Official Account / C&B Staff), Chat Button
+	turns it on / off; the target without its ID = no button."""
 	s = get_settings()
-	if s.get("cb_chat_id_by_oa"):
+	if not cint(s.oa_chat_enabled):
+		return None
+	if chat_target(s) == CHAT_CB:
+		if not s.get("cb_chat_id_by_oa"):
+			return None
 		out = {"type": "user", "id": s.cb_chat_id_by_oa, "name": s.get("cb_chat_name") or None}
-	elif cint(s.oa_chat_enabled) and s.oa_id:
+	elif s.oa_id:
 		out = {"type": "oa", "id": s.oa_id, "name": s.company_short_name or s.company_display_name or None}
 	else:
 		return None
@@ -182,7 +195,7 @@ def get_config():
 			"terms_url": get_url("/portal-terms"),
 			"version": fmt_date(s.legal_version) if s.legal_version else None,
 		},
-		"oa": {"oa_id": s.oa_id or None, "chat_enabled": bool(cint(s.oa_chat_enabled) and s.oa_id)},
+		"oa": {"oa_id": s.oa_id or None, "chat_enabled": bool(cint(s.oa_chat_enabled) and s.oa_id and chat_target(s) == CHAT_OA)},
 		"uploads": {
 			"max_files": setting_int("max_files", 5),
 			"max_size_mb": setting_int("max_file_size_mb", 5),
@@ -469,27 +482,15 @@ def link_employee_request(access_token=None, employee_id=None, full_name=None):
 	doc.count_request()
 	doc.flags.ignore_permissions = True
 	doc.insert() if doc.is_new() else doc.save()
-	chat = link_request_chat_payload()
 	return {
 		"status": "PENDING",
 		"message": _("Your request has been sent. The HR department will check it."),
 		"link_request": link_request_payload(zalo_user_id),
-		# 1.10.0: the Mini App opens this chat with a message holding approval_url. Both
-		# null = off. Here and not in get_config (Mini App asked for that): get_config
-		# needs no login, and the C&B ID by OA is a person's ID (see chat_payload).
-		"link_request_chat": chat,
-		"approval_url": get_url_to_form(LINK_REQUEST, doc.name) if chat else None,
+		# 1.10.0 chat with C&B after a link request: removed 15/12/2026 (Settings field gone).
+		# Both keys stay, always null (= "off" in the contract), so released builds still parse.
+		"link_request_chat": None,
+		"approval_url": None,
 	}
-
-
-def link_request_chat_payload():
-	"""Chat the Mini App opens after a link request: the C&B staff member of Settings,
-	only while Settings > Chat with C&B After a Link Request is on (off by default:
-	no chat flood when the app goes out to everyone). Never the OA."""
-	s = get_settings()
-	if not (cint(s.get("link_request_chat_enabled")) and s.get("cb_chat_id_by_oa")):
-		return None
-	return {"type": "user", "id": s.cb_chat_id_by_oa, "name": s.get("cb_chat_name") or None}
 
 
 def _own_request(zalo_user_id, phone):

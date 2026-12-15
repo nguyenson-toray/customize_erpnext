@@ -10,6 +10,7 @@ from frappe.utils import nowdate
 from customize_erpnext.api.employee_portal.auth import OA_ACCOUNT_FIELDS, employee_chat_payload, employee_payload, oa_payload
 from customize_erpnext.api.employee_portal.core import access_payload, ctx, feature_enabled, fmt_date, fmt_datetime, portal_api
 from customize_erpnext.api.employee_portal.notifications import latest_notification, unread_count
+from customize_erpnext.api.employee_portal.payslip_response import ROW_FIELDS, list_response
 from customize_erpnext.employee_portal import attendance_data as ad
 from customize_erpnext.employee_portal.utils import history_from_month, home_notice, period_label, period_of_date
 
@@ -69,7 +70,7 @@ def get_home():
 		latest = frappe.get_all(
 			"TIQN Payslip",
 			filters=filters,
-			fields=["period", "published_on", "content_version"],
+			fields=list(dict.fromkeys(ROW_FIELDS + ["content_version"])),
 			order_by="period desc",
 			limit=1,
 		)
@@ -82,6 +83,8 @@ def get_home():
 				"published_at": fmt_datetime(latest[0].published_on),
 				# 1.9.0: + content_version in the cache key (labels may change after publishing).
 				"content_version": latest[0].content_version,
+				# 1.14.0: needs_action + reminder = the Home reminder card; null while off
+				"response": list_response(latest[0]),
 			}
 
 	if feature_enabled("notifications"):

@@ -229,10 +229,11 @@ st = frappe.get_doc("Employee Portal Settings")
 for bad in ("34", "abc1234567890", "123456789"):
 	st.cb_chat_id_by_oa = bad
 	check(f"settings: ID by OA {bad!r} refused", refused(st.validate), "refused")
-CHAT_KEYS = ["cb_chat_id_by_oa", "cb_chat_name", "oa_chat_enabled", "oa_id", "cb_chat_label", "cb_chat_message"]
+CHAT_KEYS = ["cb_chat_id_by_oa", "cb_chat_name", "oa_chat_enabled", "oa_id", "cb_chat_label", "cb_chat_message", "chat_target"]
 saved_chat = {k: frappe.db.get_single_value("Employee Portal Settings", k) for k in CHAT_KEYS}
+# 14/12/2026: Settings > Chat With picks the target, Chat Button (oa_chat_enabled) turns it on.
 frappe.db.set_single_value("Employee Portal Settings", {"cb_chat_id_by_oa": "4295057266797901281", "cb_chat_name": "Ms. Unit - Payroll",
-	"cb_chat_label": "Chat C&B unit", "cb_chat_message": "Xin chào!, Tôi là [Họ tên] - [Mã nhân viên]"})
+	"chat_target": "C&B Staff", "oa_chat_enabled": 1, "cb_chat_label": "Chat C&B unit", "cb_chat_message": "Xin chào!, Tôi là [Họ tên] - [Mã nhân viên]"})
 frappe.clear_document_cache("Employee Portal Settings", "Employee Portal Settings")
 chat = call(api.me, token=TOKEN_A)["data"]["chat"]
 check("me.chat = C&B person", {k: chat.get(k) for k in ("type", "id", "name")}, {"type": "user", "id": "4295057266797901281", "name": "Ms. Unit - Payroll"})
@@ -259,7 +260,11 @@ chat = call(api.me, token=TOKEN_A)["data"]["chat"]
 check("chat label / greeting empty -> null", (chat["label"], chat["message"]), (None, None))
 frappe.db.set_single_value("Employee Portal Settings", {"cb_chat_id_by_oa": None, "oa_chat_enabled": 1, "oa_id": "1234567890123456789"})
 frappe.clear_document_cache("Employee Portal Settings", "Employee Portal Settings")
-check("me.chat falls back to OA", call(api.me, token=TOKEN_A)["data"]["chat"]["type"], "oa")
+check("Chat With = C&B Staff without its ID -> no button", call(api.me, token=TOKEN_A)["data"]["chat"], None)
+frappe.db.set_single_value("Employee Portal Settings", {"cb_chat_id_by_oa": "4295057266797901281", "chat_target": "Official Account"})
+frappe.clear_document_cache("Employee Portal Settings", "Employee Portal Settings")
+check("Chat With = Official Account -> OA even with a C&B ID", call(api.me, token=TOKEN_A)["data"]["chat"]["type"], "oa")
+check("config: oa.chat_enabled only when the OA is the target", call(api.get_config)["data"]["oa"]["chat_enabled"], True)
 frappe.db.set_single_value("Employee Portal Settings", {"oa_chat_enabled": 0})
 frappe.clear_document_cache("Employee Portal Settings", "Employee Portal Settings")
 check("me.chat None when neither", call(api.me, token=TOKEN_A)["data"]["chat"], None)
@@ -506,12 +511,13 @@ r = call(api.me, token=tok_dis)
 check("disabled after login revokes session", code(r), "SESSION_INVALID")
 
 tok_ph = auth_mod.complete_login(f"unit-{RUN}-p", phone_of(EMP_B))["token"]
-real_phone_b = phone_of(EMP_B)
-phone_field_b = "cell_number" if frappe.db.get_value("Employee", EMP_B, "cell_number") else "custom_cell_phone_zalo"
-frappe.db.set_value("Employee", EMP_B, phone_field_b, "0911" + RUN[:6].translate(str.maketrans("abcdef", "123456")), update_modified=False)
+# Both phone fields: either one still leading to B keeps the session (utils.PHONE_FIELDS)
+phones_b = frappe.db.get_value("Employee", EMP_B, ["cell_number", "custom_cell_phone_zalo"], as_dict=True)
+_new_phone_b = "0911" + RUN[:6].translate(str.maketrans("abcdef", "123456"))
+frappe.db.set_value("Employee", EMP_B, {f: _new_phone_b for f, v in phones_b.items() if v}, update_modified=False)
 r = call(api.me, token=tok_ph)
 check("HR changed the phone", (code(r), (r.get("error") or {}).get("details", {}).get("reason")), ("SESSION_INVALID", "PHONE_CHANGED"))
-frappe.db.set_value("Employee", EMP_B, phone_field_b, real_phone_b, update_modified=False)
+frappe.db.set_value("Employee", EMP_B, dict(phones_b), update_modified=False)
 
 r = call(api.set_oa_follow, token=TOKEN_A, action="DISMISSED")
 check("set_oa_follow DISMISSED", {k: r["data"][k] for k in ("followed", "show_invite")}, {"followed": False, "show_invite": False})
@@ -1335,7 +1341,8 @@ imp = {r.code: r for r in pss.snapshot_of(imported)}
 check("import writes the snapshot + report columns", (imp["1"].amount, imp["9"].amount, imp["1.2"].quantity, imported.net_pay, imported.structure),
 	(good[0]["1"], good[0]["9"], good[1]["1.2"], good[0]["9"], STRUCT))
 summary = next(p for p in payslip_admin.get_period_summary() if p["period"] == "2030-07")
-check("period summary: viewed count of published", (summary["Published"], summary["viewed"]), (2, 1))
+# 2030-07 was withdrawn, re-imported and published again: the earlier view of A no longer counts (14/12/2026)
+check("period summary: viewed count of published (re-published = not viewed yet)", (summary["Published"], summary["viewed"]), (2, 0))
 
 # Final settlement (24/10): left during the period -> To = relieving - 1, paid 14 days later,
 # publishing it sends no notification.
@@ -1636,9 +1643,6 @@ EMP_LR = next(
 )
 name_lr = frappe.db.get_value("Employee", EMP_LR, "employee_name")
 phone_lr_before = frappe.db.get_value("Employee", EMP_LR, "custom_cell_phone_zalo")
-_lr_settings = frappe.db.get_value("Employee Portal Settings", None, ["cb_chat_id_by_oa", "cb_chat_name", "link_request_chat_enabled"], as_dict=True)
-frappe.db.set_single_value("Employee Portal Settings", "link_request_chat_enabled", 0)  # HR may have it on
-frappe.clear_document_cache("Employee Portal Settings", "Employee Portal Settings")
 # A client-sent zalo_user_id is dropped: the request belongs to whoever Zalo says.
 r = link(employee_id=EMP_LR.lower(), full_name=name_lr.upper(), zalo_user_id=zid_a)
 check("lr: request sent", (r["ok"], r["data"]["status"], r["data"]["link_request"]["status"]), (True, "PENDING", "PENDING"))
@@ -1646,7 +1650,8 @@ lr = r["data"]["link_request"]
 check("lr: counts in the answer", (lr["request_count"], lr["requests_today"], lr["max_per_day"], lr["remaining_today"], lr["can_resend"], bool(lr["requested_at"])),
 	(1, 1, 2, 1, True, True))
 check("lr: answer does not reveal the employee name", normalise_name(name_lr) in normalise_name(frappe.as_json(r)), False)
-check("lr: chat after request off -> no chat, no link", (r["data"]["link_request_chat"], r["data"]["approval_url"]), (None, None))
+# Chat with C&B after a link request: removed 15/12/2026 - both keys stay, always null
+check("lr: no chat, no link (keys kept for released builds)", (r["data"]["link_request_chat"], r["data"]["approval_url"]), (None, None))
 check("lr: client zalo_user_id ignored", frappe.db.exists(LR, {"account": zid_a}), None)
 req = frappe.get_doc(LR, {"account": zid_lr})
 check("lr: stored from server data", (req.employee, utils.phone_key(req.phone), req.zalo_name, req.status), (EMP_LR, utils.phone_key(free_phone), "Zalo LR", "Pending"))
@@ -1662,21 +1667,14 @@ req.employee = EMP_LR
 req.save(ignore_permissions=True)
 
 name_plain = normalise_name(name_lr)  # typed without accents
-# 1.10.0: Settings > Chat with C&B After a Link Request -> chat target + ERP link of the request.
-for _f, _v in (("cb_chat_id_by_oa", "unit-cb-oa-id"), ("cb_chat_name", "C&B Unit"), ("link_request_chat_enabled", 1)):
-	frappe.db.set_single_value("Employee Portal Settings", _f, _v)
+_saved_cb = frappe.db.get_value("Employee Portal Settings", None, ["cb_chat_id_by_oa", "cb_chat_name"], as_dict=True)
+frappe.db.set_single_value("Employee Portal Settings", {"cb_chat_id_by_oa": "unit-cb-oa-id", "cb_chat_name": "C&B Unit"})
 frappe.clear_document_cache("Employee Portal Settings", "Employee Portal Settings")
 r = link(employee_id=EMP_LR, full_name=name_plain)
-check("lr: chat on -> C&B chat target + approval_url of this request",
-	(r["data"]["link_request_chat"], r["data"]["approval_url"]),
-	({"type": "user", "id": "unit-cb-oa-id", "name": "C&B Unit"}, frappe.utils.get_url_to_form(LR, free_phone)))
-check("lr: approval_url on the site's public address", r["data"]["approval_url"].startswith(frappe.utils.get_url() + "/desk/"), True)
+check("lr: C&B ID set -> still no chat after the request (removed 15/12/2026)",
+	(r["data"]["link_request_chat"], r["data"]["approval_url"]), (None, None))
 check("lr: get_config still has no C&B ID (public endpoint)", "unit-cb-oa-id" in frappe.as_json(call(api.get_config)), False)
-frappe.db.set_single_value("Employee Portal Settings", "cb_chat_id_by_oa", None)
-frappe.clear_document_cache("Employee Portal Settings", "Employee Portal Settings")
-check("lr: chat on but no C&B ID -> off", auth_mod.link_request_chat_payload(), None)
-for _f, _v in _lr_settings.items():
-	frappe.db.set_single_value("Employee Portal Settings", _f, _v)
+frappe.db.set_single_value("Employee Portal Settings", dict(_saved_cb))
 frappe.clear_document_cache("Employee Portal Settings", "Employee Portal Settings")
 check("lr: second request while pending overwrites", (r["ok"], frappe.db.count(LR, {"account": zid_lr})), (True, 1))
 req.reload()
@@ -2115,9 +2113,13 @@ check("single withdraw: A withdrawn, B (Draft) skipped", (res["withdrawn"], len(
 check("single withdraw: A's payslip and notification gone", (code(call(api.get_payslip, token=TOKEN_A, period=SP)), len(sp_notes(TOKEN_A))), ("NOT_FOUND", 0))
 check("single withdraw: personal row deleted", frappe.db.exists("TIQN Portal Notification", {"type": "PAYSLIP_PUBLISHED", "target_id": SP}), None)
 check("single withdraw: comment on the payslip", frappe.db.exists("Comment", {"reference_doctype": "TIQN Payslip", "reference_name": sp_a, "comment_type": "Info", "content": ["like", "%Administrator%"]}) is not None, True)
+check("single withdraw: A's first view kept on the withdrawn payslip", bool(frappe.db.get_value("TIQN Payslip", sp_a, "first_viewed_on")), True)
 
 # Two people published together: one row, withdrawing one keeps the other on it.
 payslip_admin.publish_payslips([sp_a, sp_b])
+check("publish again: First Viewed On cleared (new version not seen yet)", frappe.db.get_value("TIQN Payslip", sp_a, "first_viewed_on"), None)
+call(api.get_payslip, token=TOKEN_A, period=SP)
+check("publish again: next open sets it again", bool(frappe.db.get_value("TIQN Payslip", sp_a, "first_viewed_on")), True)
 row = frappe.get_all("TIQN Portal Notification", filters={"type": "PAYSLIP_PUBLISHED", "target_id": SP}, pluck="name")
 check("ticked publish: one personal row, both on it", (len(row), sorted(e.employee for e in frappe.get_doc("TIQN Portal Notification", row[0]).employees)), (1, sorted([EMP_A, EMP_B])))
 payslip_admin.withdraw_payslips([sp_b])
@@ -2154,6 +2156,208 @@ personal_b = frappe.db.sql("""SELECT COUNT(*) FROM `tabTIQN Portal Notification`
 	WHERE n.type = 'PAYSLIP_PUBLISHED' AND n.target_id = %s AND r.employee = %s""", (SP, EMP_B))[0][0]
 check("single publish of a final settlement: no notification sent", (res["published"], res["notified"], personal_b), (1, 0, 0))
 
+
+# ---------------------------------------------------------------------------
+print("\n=== payslip CORRECT / HAS A QUESTION (1.14.0, 14/12/2026) ===")
+import base64 as _b64
+import glob as _rglob
+import os as _ros
+from urllib.parse import parse_qs as _parse_qs, urlparse as _urlparse
+
+from PIL import Image as _Image, ImageDraw as _Draw
+from frappe.utils import get_datetime as _gdt
+
+from customize_erpnext.api.employee_portal import payslip_response as prs
+from customize_erpnext.employee_portal import documents as _docs
+
+
+def _sig(w=300, h=120, ink=True, fmt="PNG"):
+	img = _Image.new("RGBA" if fmt == "PNG" else "RGB", (w, h), (255, 255, 255, 0) if fmt == "PNG" else (255, 255, 255))
+	if ink:
+		_Draw.Draw(img).line([(10, h // 2), (w - 10, 10), (w - 40, h - 10)], fill=(0, 0, 0), width=4)
+	buf = io.BytesIO()
+	img.save(buf, fmt)
+	return f"data:image/{fmt.lower()};base64," + _b64.b64encode(buf.getvalue()).decode()
+
+
+def set_resp(**values):
+	frappe.db.set_single_value("Employee Portal Settings", values)
+	frappe.clear_document_cache("Employee Portal Settings", "Employee Portal Settings")
+
+
+def rp_val(*fields):
+	return frappe.db.get_value("TIQN Payslip", rp_a, list(fields), as_dict=True)
+
+
+def sig_files():
+	return frappe.get_all("File", filters={"attached_to_doctype": "TIQN Payslip", "attached_to_name": rp_a}, pluck="name")
+
+
+RP = "2031-03"
+set_resp(cb_chat_id_by_oa=None, chat_target="Official Account", oa_chat_enabled=1, oa_id="1234567890123456789", feature_payslip_response=0, payslip_response_days=0,
+	payslip_response_prompt=None, payslip_confirmation_statement=None, payslip_question_message=None, payslip_reminder_text=None)
+rp_a = make_payslip(EMP_A, RP, status="Draft")[0].name
+payslip_admin.publish_payslips([rp_a])
+# Published an hour ago, so a phone time of a few minutes ago is plausible
+frappe.db.set_value("TIQN Payslip", rp_a, "published_on", add_to_date(now_datetime(), hours=-1).replace(microsecond=0), update_modified=False)
+rp_pub = str(_gdt(rp_val("published_on").published_on))
+
+# --- Off (the default): released builds see the same payloads + `response: null`
+items = call(api.get_payslip_periods, token=TOKEN_A, year=2031)["data"]["items"]
+check("off: items[].response is null", [i["response"] for i in items if i["period"] == RP], [None])
+check("off: features.payslip_response false", call(api.get_config)["data"]["features"]["payslip_response"], False)
+check("off: new endpoints FEATURE_DISABLED",
+	[code(call(api.get_payslip_response, TOKEN_A, period=RP)), code(call(api.confirm_payslip, TOKEN_A, period=RP, agreed=1, signature=_sig())),
+	code(call(api.ask_payslip_question, TOKEN_A, period=RP))], ["FEATURE_DISABLED"] * 3)
+_s = frappe.get_single("Employee Portal Settings")
+_s.feature_payslip, _s.feature_payslip_response = 0, 1
+_s.clear_dependent_features()
+check("settings: payslip off turns Employee Confirmation off", _s.feature_payslip_response, 0)
+_s = frappe.get_single("Employee Portal Settings")
+_s.payslip_question_message = "Tôi là [Tên] {period}"
+check("settings: unknown placeholder in the question message refused", refused_fn(lambda: _s.validate_payslip_response()), "refused")
+_s.payslip_question_message, _s.payslip_response_days = None, 91
+check("settings: response days > 90 refused", refused_fn(lambda: _s.validate_payslip_response()), "refused")
+
+# --- Viewed time: defer_view + mark_payslip_viewed (phone time, earliest wins)
+r = call(api.get_payslip, TOKEN_A, period=RP, defer_view=1)
+check("defer_view: payslip sent, view not marked", (code(r), rp_val("first_viewed_on").first_viewed_on), (None, None))
+phone_t = add_to_date(now_datetime(), minutes=-3).replace(microsecond=0)
+r = call(api.mark_payslip_viewed, TOKEN_A, period=RP, published_on=rp_pub, viewed_at=str(phone_t), client_request_id=f"v-{RUN}")
+v = rp_val("first_viewed_on", "first_viewed_received_on")
+check("mark viewed: phone time kept, server time beside it", (r["data"]["recorded"], v.first_viewed_on, bool(v.first_viewed_received_on)), (True, phone_t, True))
+call(api.mark_payslip_viewed, TOKEN_A, period=RP, published_on=rp_pub, viewed_at=str(add_to_date(phone_t, minutes=2)))
+check("mark viewed: a later re-send does not move it", rp_val("first_viewed_on").first_viewed_on, phone_t)
+r = call(api.mark_payslip_viewed, TOKEN_A, period=RP, published_on="2020-01-01 00:00:00", viewed_at=str(phone_t))
+check("mark viewed: an older version is ignored", (r["data"]["recorded"], r["data"]["reason"]), (False, "PAYSLIP_UPDATED"))
+check("mark viewed: B cannot mark A's payslip", code(call(api.mark_payslip_viewed, TOKEN_B, period=RP)), "NOT_FOUND")
+_now = now_datetime()
+check("phone time: future / garbage / too old / before publishing -> server time",
+	[abs((prs.client_time(x, floor=add_to_date(_now, hours=-1)) - _now).total_seconds()) < 5 for x in
+	(str(add_to_date(_now, hours=1)), "garbage", str(add_to_date(_now, days=-40)), str(add_to_date(_now, hours=-2)), None)], [True] * 5)
+check("phone time: ISO with offset converted to local time", prs.client_time("2031-03-01T01:00:00+00:00", floor=None) is not None, True)
+
+# --- On
+set_resp(feature_payslip_response=1)
+resp = call(api.get_payslip_response, TOKEN_A, period=RP)["data"]
+check("on: prompt + both buttons + reminder state",
+	(resp["status"], resp["prompt"], resp["can_confirm"], resp["can_question"], resp["needs_action"], resp["deadline"]),
+	(None, utils.PAYSLIP_RESPONSE_TEXTS["payslip_response_prompt"][1], True, True, True, None))
+check("on: statement of the period", "03/2031" in resp["confirmation"]["statement"], True)
+check("on: chat = the OA with the question message", (resp["chat"]["type"], "03/2031" in resp["chat"]["message"], EMP_A in resp["chat"]["message"]), ("oa", True, True))
+item = next(i for i in call(api.get_payslip_periods, TOKEN_A, year=2031)["data"]["items"] if i["period"] == RP)
+check("on: items[].response = viewed, no answer -> reminder", (item["response"]["needs_action"], "03/2031" in (item["response"]["reminder"] or "")), (True, True))
+home = call(api.get_home, TOKEN_A)["data"]["latest_payslip"]
+check("on: Home latest payslip carries the reminder", (home["period"], home["response"]["needs_action"]), (RP, True))
+
+# --- Signature checks
+base = dict(period=RP, published_on=rp_pub, agreed=1)
+bad = {
+	"no signature": dict(base),
+	"empty box": dict(base, signature=_sig(ink=False)),
+	"too small": dict(base, signature=_sig(60, 30)),
+	"not a png": dict(base, signature=_sig(fmt="JPEG")),
+	"broken base64": dict(base, signature="data:image/png;base64,@@@"),
+}
+check("confirm: bad signatures refused on field signature",
+	{k: (code(x := call(api.confirm_payslip, TOKEN_A, **kw)), x.get("error", {}).get("field")) for k, kw in bad.items()},
+	{k: ("VALIDATION", "signature") for k in bad})
+check("confirm: agreed missing refused", code(call(api.confirm_payslip, TOKEN_A, **dict(base, agreed=0, signature=_sig()))), "VALIDATION")
+x = call(api.confirm_payslip, TOKEN_A, **dict(base, published_on="2020-01-01 00:00:00", signature=_sig()))
+check("confirm: older version refused (PAYSLIP_UPDATED)", (code(x), x["error"]["details"].get("reason")), ("VALIDATION", "PAYSLIP_UPDATED"))
+check("confirm: nothing saved by refused attempts", (rp_val("response_status").response_status, sig_files()), (None, []))
+
+# --- CORRECT
+signed = add_to_date(now_datetime(), minutes=-1).replace(microsecond=0)
+r = call(api.confirm_payslip, TOKEN_A, **dict(base, signature=_sig(), signed_at=str(signed), client_request_id=f"c-{RUN}"))
+d = r["data"]
+check("confirm: CONFIRMED with the phone time, prompt gone, CORRECT hidden",
+	(d["status"], d["confirmation"]["confirmed_on"], d["prompt"], d["can_confirm"], d["needs_action"]),
+	("CONFIRMED", str(signed), None, False, False))
+v = rp_val("response_status", "confirmed_on", "confirmed_received_on", "employee_signature", "confirmed_net_pay", "net_pay",
+	"confirmed_by_account", "confirmation_statement", "modified")
+check("confirm: saved on the payslip (signature private, net pay, account, statement)",
+	(v.response_status, v.confirmed_on, bool(v.confirmed_received_on), v.employee_signature.startswith("/private/files/payslip-signature-"),
+	v.confirmed_net_pay == v.net_pay, bool(v.confirmed_by_account), "03/2031" in v.confirmation_statement),
+	("Confirmed", signed, True, True, True, True, True))
+check("confirm: one private File attached", [frappe.db.get_value("File", f, "is_private") for f in sig_files()], [1])
+r2 = call(api.confirm_payslip, TOKEN_A, **dict(base, signature=_sig(), signed_at=str(add_to_date(signed, minutes=1)), client_request_id=f"c-{RUN}"))
+check("confirm: re-send of the same request = same answer, nothing new", (r2["data"]["confirmation"]["confirmed_on"], len(sig_files())), (str(signed), 1))
+check("confirm: a new tap while confirmed changes nothing",
+	(call(api.confirm_payslip, TOKEN_A, **dict(base, signature=_sig()))["data"]["confirmation"]["confirmed_on"], len(sig_files())), (str(signed), 1))
+check("confirm: modified untouched (not an HR edit)", rp_val("modified").modified, v.modified)
+check("confirm: comment on the payslip", bool(frappe.db.exists("Comment", {"reference_doctype": "TIQN Payslip", "reference_name": rp_a, "content": ["like", "%confirmed%"]})), True)
+item = next(i for i in call(api.get_payslip_periods, TOKEN_A, year=2031)["data"]["items"] if i["period"] == RP)
+check("confirm: list shows CONFIRMED, no reminder", (item["response"]["status"], item["response"]["needs_action"], item["response"]["reminder"]), ("CONFIRMED", False, None))
+qs = _parse_qs(_urlparse(d["confirmation"]["signature_url"]).query)
+frappe.local.response = frappe._dict()
+api.download_document(sig=qs["sig"][0])
+check("signature link: the PNG of the employee", bytes(frappe.local.response.filecontent[:4]), b"\x89PNG")
+_other, _exp = _docs.sign(sig_files()[0], EMP_B)
+try:
+	api.download_document(sig=_other)
+	_dl = "served"
+except frappe.PermissionError:
+	_dl = "refused"
+check("signature link signed for another employee refused", _dl, "refused")
+check("B cannot read A's answer", code(call(api.get_payslip_response, TOKEN_B, period=RP)), "NOT_FOUND")
+check("report: Employee Response columns + counts",
+	(lambda res: (next(x for x in res[1] if x.name == rp_a).response_status, {s["label"]: s["value"] for s in res[4]}.get("Confirmed")))(
+		__import__("customize_erpnext.employee_portal.report.payslip_period_summary.payslip_period_summary", fromlist=["execute"]).execute({"period": RP})),
+	("Confirmed", 1))
+
+# --- HAS A QUESTION after CORRECT, then CORRECT again
+asked = add_to_date(now_datetime(), seconds=-30).replace(microsecond=0)
+r = call(api.ask_payslip_question, TOKEN_A, period=RP, published_on=rp_pub, asked_at=str(asked), client_request_id=f"q-{RUN}")
+check("question: QUESTIONED, CORRECT offered again, chat returned, no reminder",
+	(r["data"]["status"], r["data"]["can_confirm"], r["data"]["needs_action"], r["data"]["chat"]["type"], r["data"]["questioned_on"]),
+	("QUESTIONED", True, False, "oa", str(asked)))
+call(api.ask_payslip_question, TOKEN_A, period=RP, published_on=rp_pub, client_request_id=f"q2-{RUN}")
+v = rp_val("response_status", "question_count", "confirmed_on")
+check("question: a second tap within 10 minutes = same question; old confirmation kept as history", (v.response_status, v.question_count, v.confirmed_on), ("Questioned", 1, signed))
+r = call(api.confirm_payslip, TOKEN_A, **dict(base, signature=_sig(), client_request_id=f"c2-{RUN}"))
+check("question -> CORRECT again: new signature, new time, only the last signature kept",
+	(r["data"]["status"], len(sig_files()), rp_val("confirmed_on").confirmed_on != signed,
+	frappe.db.get_value("File", sig_files()[0], "file_url") == rp_val("employee_signature").employee_signature), ("CONFIRMED", 1, True, True))
+
+# --- Numbers changed without publishing again: not confirmed any more
+_net = rp_val("net_pay").net_pay
+frappe.db.set_value("TIQN Payslip", rp_a, "net_pay", flt(_net) + 1, update_modified=False)
+check("hash: other numbers -> status cleared, CORRECT offered", (lambda d: (d["status"], d["can_confirm"]))(call(api.get_payslip_response, TOKEN_A, period=RP)["data"]), (None, True))
+frappe.db.set_value("TIQN Payslip", rp_a, "net_pay", _net, update_modified=False)
+
+# --- Response days
+frappe.db.set_value("TIQN Payslip", rp_a, {"pay_date": add_days(today(), -10), "response_status": None}, update_modified=False)
+set_resp(payslip_response_days=5)
+d = call(api.get_payslip_response, TOKEN_A, period=RP)["data"]
+check("deadline passed: buttons hidden, no reminder, deadline shown", (d["can_confirm"], d["can_question"], d["needs_action"], d["deadline"]),
+	(False, False, False, str(getdate(add_days(today(), -5)))))
+x = call(api.ask_payslip_question, TOKEN_A, period=RP, published_on=rp_pub)
+check("deadline passed: question refused (RESPONSE_CLOSED)", (code(x), x["error"]["details"].get("reason")), ("VALIDATION", "RESPONSE_CLOSED"))
+set_resp(payslip_response_days=0)
+
+# --- Published again = new version: viewed + answer start over
+payslip_admin.withdraw_payslips([rp_a])
+payslip_admin.publish_payslips([rp_a])
+v = rp_val("first_viewed_on", "first_viewed_received_on", "response_status", "confirmed_on", "employee_signature", "questioned_on", "question_count", "response_request_ids")
+check("publish again: viewed + answer cleared (Questions back to 0)", list(v.values()), [None, None, None, None, None, None, 0, None])
+
+# --- Review Mode: sample answers, nothing in the DB
+review_settings(1, rv_phone)
+_tok = auth_mod.complete_login(zid_rv, None, "STORED_PHONE")["token"]
+_p0 = demo._periods()[0]
+_rv = call(api.get_payslip_response, _tok, period=_p0)
+check("review: same keys as the real answer", sorted(_rv["data"]), sorted(resp))
+check("review: CORRECT with a signature -> CONFIRMED (cache only)", call(api.confirm_payslip, _tok, period=_p0, agreed=1, signature=_sig())["data"]["status"], "CONFIRMED")
+check("review: empty signature refused as for employees", code(call(api.confirm_payslip, _tok, period=_p0, agreed=1, signature=_sig(ink=False))), "VALIDATION")
+check("review: question + mark viewed answer", [code(call(api.ask_payslip_question, _tok, period=_p0)), code(call(api.mark_payslip_viewed, _tok, period=_p0))], [None, None])
+check("review: no TIQN Payslip for the sample employee", frappe.db.count("TIQN Payslip", {"employee": demo.EMPLOYEE_ID}), 0)
+frappe.cache.delete_keys(f"employee_portal:demo_response:{zid_rv}")
+review_settings(0, rv_phone)
+
+# Signature files of this block (test periods 2031-xx only) - the final rollback drops the rows, not the disk files
+for _path in _rglob.glob(frappe.get_site_path("private/files", f"payslip-signature-*-{RP}-*.png")):
+	_ros.remove(_path)
 
 # ---------------------------------------------------------------------------
 frappe.db.commit = _REAL_COMMIT
