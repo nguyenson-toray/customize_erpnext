@@ -2058,8 +2058,16 @@ from customize_erpnext.employee_portal.report.payslip_period_summary.payslip_per
 cols_r, rows_r, _m, _c, cards = period_report({"period": "2030-07"})
 # Cards by position: labels are translated (the portal calls leave frappe.local.lang = "vi").
 check("report: published / viewed / not viewed", [c["value"] for c in cards[:3]], [2, 1, 1])
-check("report: main figures as columns", [c["fieldname"] for c in cols_r if c["fieldname"].endswith(("_pay", "_deductions"))],
-	["basic_pay", "overtime_pay", "gross_pay", "total_deductions", "net_pay"])
+MONEY = ("basic_pay", "overtime_pay", "gross_pay", "total_deductions", "net_pay", "confirmed_net_pay")
+check("report: no money (columns, rows, cards)",
+	([c["fieldname"] for c in cols_r if c["fieldname"] in MONEY], [k for r in rows_r for k in r if k in MONEY],
+	 [c for c in cards if "datatype" in c]), ([], [], []))
+check("report: CnB sees the payslip link + signature",
+	([c["fieldtype"] for c in cols_r if c["fieldname"] == "name"], any(c["fieldname"] == "signature" for c in cols_r)), (["Link"], True))
+check("report: roles CnB + HR User + System Manager, not on TIQN Payslip",
+	(sorted(frappe.get_all("Has Role", filters={"parent": "Payslip Period Summary", "parenttype": "Report"}, pluck="role")),
+	 frappe.db.get_value("Report", "Payslip Period Summary", "ref_doctype")),
+	(["CnB", "HR User", "System Manager"], "TIQN Portal Account"))
 check("report: No. column 1..n", [r.no for r in rows_r], [1, 2])
 check("report: filter not viewed", len(period_report({"period": "2030-07", "viewed": "Not Viewed"})[1]), 1)
 check("report: bad period refused", refused_fn(lambda: period_report({"period": "2030-13"})), "refused")

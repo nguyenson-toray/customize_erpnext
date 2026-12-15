@@ -56,7 +56,7 @@ Employee Portal Settings. Sinh bằng `scripts/build_navigation.py` (đừng s�
 | `employee_portal/payslip_admin.py` | Desk: file mẫu (tháng / NV nghỉ việc), preview, nhập Draft, phát hành, thu hồi |
 | `employee_portal/page/payslip_upload/` | trang Payslip Upload |
 | `employee_portal/doctype/tiqn_payslip/tiqn_payslip_list.js` | list TIQN Payslip: màu trạng thái + nút **Download PDF** (import / publish chỉ ở trang Payslip Upload, 27/10) |
-| `employee_portal/report/payslip_period_summary/` | 1 kỳ: phát hành / đã xem / chưa xem + bảng các khoản chính (cột `basic_pay`… theo Report Column) |
+| `employee_portal/report/payslip_period_summary/` | 1 kỳ: phát hành / đã xem / chưa xem / xác nhận — chỉ trạng thái, không có số tiền (15/12/2026); CnB + HR User (ref_doctype = TIQN Portal Account, HR không có quyền trên TIQN Payslip; link phiếu + chữ ký chỉ CnB) |
 | `employee_portal/report/payslip_detail/` | 1 kỳ: mọi dòng của mọi phiếu, cột động theo dòng của kỳ (đọc `lines_json`) ; chỉ để xem (không có cột Period → không upload lại được). Filter Pay Period của 2 report = Select từ `payslip_admin.get_report_periods` (kỳ đã có phiếu) |
 | `employee_portal/doctype/tiqn_portal_link_request/` | yêu cầu liên kết hồ sơ, nút Approve / Reject |
 | `employee_portal/notify.py` | tạo thông báo trong app (không gửi gì ra ngoài) |
@@ -140,8 +140,8 @@ Employee Portal Settings. Sinh bằng `scripts/build_navigation.py` (đừng s�
    Draft + Withdrawn của kỳ (Published không bao giờ bị xoá — Withdraw trước); hộp xác nhận nêu số phiếu Withdrawn và
    số đã được NV mở. Bản xoá nằm ở Deleted Document (System Manager khôi phục được). > 150 phiếu chạy nền
    (`payslip_delete_done` realtime). Trước 28/10 nút là "Delete Drafts", chỉ xoá nháp chưa từng phát hành.
-5. Theo dõi: report **Payslip Period Summary** (Published / Viewed / Not Viewed, lương cơ bản / tăng ca / tổng /
-   khấu trừ / thực lĩnh theo Report Column, ngày xem đầu); **Payslip Detail** = mọi dòng của kỳ (xuất Excel).
+5. Theo dõi: report **Payslip Period Summary** (Published / Viewed / Not Viewed / Employee Response, ngày xem đầu,
+   ngày xác nhận — từ 15/12/2026 không còn cột tiền, HR User mở được); **Payslip Detail** = mọi dòng của kỳ (xuất Excel).
 6. **In phiếu** (27/10, `payslip_print.py` + `payslip_print.html`): nút **Download PDF** trên form và trên list. Chỉ **A4** (khổ A5 thì C&B chọn trên máy in). 1 phiếu → PDF; nhiều
    phiếu → ZIP mỗi phiếu 1 PDF, tên `{employee}_{employee_name}_{Period}_{section}_{group}.pdf` (từ 07/12/2026) (bỏ ký tự cấm, bỏ
    phần rỗng). Bố cục = phiếu giấy (`phiếu lương.png`): song ngữ English/label Mini App, đủ 44 dòng (0 = "-"), dưới

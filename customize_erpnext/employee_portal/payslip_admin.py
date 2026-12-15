@@ -143,8 +143,8 @@ def get_template_periods():
 @frappe.whitelist(methods=["GET"])
 def get_report_periods():
 	"""Pay Period filter of the payslip reports: the periods that have payslips, newest
-	first. Default = the newest one."""
-	_check_role()
+	first. Default = the newest one. HR User too: Payslip Period Summary (status only)."""
+	frappe.only_for((*ROLES, "HR User"))
 	periods = sorted(frappe.get_all("TIQN Payslip", pluck="period", distinct=True), reverse=True)
 	out = []
 	for p in periods:
