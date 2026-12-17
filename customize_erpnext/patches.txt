@@ -37,3 +37,6 @@ customize_erpnext.patches.salary_component_in_insurance_salary
 # post_model_sync: dashboard "Labor Contract" - delete the old Number Cards "Compliance High" and
 # "Overdue 30 Days" (replaced by "Overdue"). Idempotent.
 customize_erpnext.patches.labor_contract_dashboard_drop_old_cards
+# post_model_sync: "Door Alert Setting" + "Door Sensor Settings" -> one Single "Door Settings"
+# (values, child rows, Bot Token, firmware File, Version, Comment). Idempotent.
+customize_erpnext.patches.merge_door_settings

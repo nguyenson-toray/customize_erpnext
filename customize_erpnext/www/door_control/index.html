@@ -7,7 +7,6 @@
     <meta name="theme-color" content="#0f172a">
     <title>Door Control</title>
     <link rel="icon" href="/assets/customize_erpnext/images/door_control.svg?v=20261009">
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=JetBrains+Mono:wght@400;500&display=swap">
     <style>
         /* Layout: phone = one column + bottom tab bar (Doors / Access log);
            >= 1024px = door grid left, access log right. Palette follows /biometric_sync. */
@@ -22,9 +21,15 @@
             /* whole-card tint from the door sensor: closed = green, open = yellow */
             --card-closed: #e2f5eb; --card-closed-line: #a3d9bf;
             --card-open: #fff4c2; --card-open-line: #ecc94b;
+            /* PIR motion: violet, distinct from door open (amber) */
+            --motion: #6d28d9; --motion-ring: #8b5cf6; --card-motion: #ece4ff; --card-motion-line: #8b5cf6;
+            --motion-solid: #6d28d9; --motion-glow: rgba(139, 92, 246, .45);
+            /* top bar: after hours = night (indigo, not the violet of motion) */
+            --night: #312e81; --on-night: #ffffff; --day-soft: #dcf3ea;
             --scrim: rgba(15, 23, 42, .45);
-            --f-ui: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            --f-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            /* system fonts only (nothing to download): Roboto on Android, SF on iPhone, Segoe UI on Windows */
+            --f-ui: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            --f-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
             color-scheme: light;
         }
         @media (prefers-color-scheme: dark) {
@@ -36,6 +41,9 @@
                 --bad: #ff7b7b; --bad-soft: #3b1719; --on-bad: #0b1220; --idle: #8b97aa; --idle-soft: #202a3a;
                 --card-closed: #10281e; --card-closed-line: #1f5a41;
                 --card-open: #2d2709; --card-open-line: #6f5c12;
+                --motion: #c4b5fd; --motion-ring: #a78bfa; --card-motion: #2a1f4d; --card-motion-line: #8b5cf6;
+                --motion-solid: #7c3aed; --motion-glow: rgba(167, 139, 250, .45);
+                --night: #312e81; --on-night: #ffffff; --day-soft: #123227;
                 --scrim: rgba(0, 0, 0, .6);
                 color-scheme: dark;
             }
@@ -87,6 +95,57 @@
         .pill.bad { background: var(--bad-soft); color: var(--bad); }
         .summary .upd { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--fg-3); }
 
+        /* B1: working-hours bar under the top bar (outside the scrolling area, so always visible) */
+        .hours { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px 8px; padding: 6px 16px; min-height: 40px; font-size: 13.5px; font-weight: 600; border-bottom: 1px solid var(--line); }
+        .hours[hidden] { display: none; }
+        .hours.is-day { background: var(--day-soft); color: var(--ok); }
+        .hours.is-night { background: var(--night); color: var(--on-night); border-bottom-color: transparent; }
+        /* phone: the text keeps its own line, the buttons wrap under it (right aligned) */
+        .hours .txt { flex: 1 1 210px; min-width: 0; display: inline-flex; align-items: center; gap: 7px; }
+        .hours .txt svg { flex: none; }
+        .hours .txt span { overflow-wrap: anywhere; }      /* wraps on narrow phones: the "until" time must stay visible */
+        .hours .hb { min-height: 36px; padding: 0 12px; border-radius: 10px; font-size: 13.5px; background: rgba(255, 255, 255, .14); color: var(--on-night); border: 1px solid rgba(255, 255, 255, .35); white-space: nowrap; }
+        .hours .hb:hover { background: rgba(255, 255, 255, .24); }
+        /* B2/B3: door groups */
+        .grp { display: flex; align-items: center; gap: 8px; margin: 4px 2px -4px; font-size: 13px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--fg-2); }
+        .grp .n { font-weight: 600; color: var(--fg-3); }
+        .grp.attn { color: var(--bad); }
+        /* B4: summary pills are filters */
+        button.pill { font-family: inherit; border: 1px solid transparent; cursor: pointer; min-height: 32px; }
+        button.pill[aria-pressed="true"] { border-color: currentColor; box-shadow: 0 0 0 1px currentColor inset; }
+        button.pill .x { font-weight: 700; margin-left: 2px; }
+        .pill.motion { background: var(--card-motion); color: var(--motion); }
+        .pill.muted { background: var(--idle-soft); color: var(--fg-2); }
+        .iconbtn.sm { width: 34px; height: 34px; border-radius: 10px; }
+        /* phone: doors outside "Needs attention" as one-line rows; tap to expand (one at a time) */
+        .door.row { flex-direction: row; align-items: center; gap: 8px; padding: 0 10px 0 0; border-radius: 14px; border-left-width: 5px; }
+        .door.row::before { display: none; }
+        .door.row.is-closed { border-left-color: var(--ok); }
+        .door.row.is-open { border-left-color: var(--open-ring); }
+        .door.row.is-off { border-left-color: var(--idle); background: var(--surface); }
+        .door.row.is-idle { border-left-color: var(--accent); background: var(--surface); }
+        .door.row.is-motion { border: 1px solid var(--card-motion-line); border-left: 5px solid var(--motion-ring); animation: none; }
+        .row-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 6px 0 6px 10px; background: none; border: 0; color: inherit; text-align: left; cursor: pointer; }
+        .row-ico { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; flex: none; background: var(--surface); color: var(--ok); }
+        .door.row.is-open .row-ico { color: var(--open); }
+        .door.row.is-off .row-ico { background: var(--idle-soft); color: var(--idle); }
+        .door.row.is-idle .row-ico { background: var(--accent-soft); color: var(--accent); }
+        .door.row.is-motion .row-ico { color: var(--motion); }
+        .row-txt { min-width: 0; flex: 1; display: flex; flex-direction: column; line-height: 1.25; }
+        .row-txt b { font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .row-st { font-size: 13.5px; font-weight: 600; color: var(--ok); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .door.row.is-open .row-st { color: var(--open); }
+        .door.row.is-off .row-st { color: var(--idle); }
+        .door.row.is-idle .row-st { color: var(--accent); }
+        .row-chev { color: var(--fg-3); flex: none; }
+        .door.row .btn.unl { min-height: 44px; padding: 0 12px; font-size: 14.5px; flex: none; }
+        .door.expanded .door-top { padding-right: 40px; }
+        .collapse { position: absolute; top: 10px; right: 8px; width: 40px; height: 40px; border-radius: 10px; border: 0; background: transparent; color: var(--fg-2); display: grid; place-items: center; cursor: pointer; z-index: 1; }
+        /* B5: legend (bottom sheet on phones) */
+        .legend { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+        .legend li { display: flex; align-items: center; gap: 10px; font-size: 14.5px; }
+        .legend .sw { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; flex: none; }
+
         /* door card — the stripe on top is the at-a-glance state */
         .door { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 18px; display: flex; flex-direction: column; gap: 14px; position: relative; overflow: hidden; }
         .door::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 5px; background: var(--ok); }
@@ -127,6 +186,38 @@
         .emergency { border: 1px dashed var(--bad); border-radius: 16px; padding: 14px; display: flex; gap: 12px; align-items: center; background: var(--surface); }
         .emergency p { margin: 0; font-size: 13px; color: var(--fg-2); flex: 1; min-width: 0; }
         .emergency b { color: var(--fg); display: block; font-size: 14.5px; }
+        /* ESP32 buzzers: same layout as the emergency bar, neutral border */
+        .facts .muted { color: var(--fg); font-weight: 600; }
+        .facts .sounding { color: var(--motion); font-weight: 700; }
+        /* PIR motion zones (17/12: shown apart from the doors — a PIR may watch another area than its door) */
+        @keyframes pir-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.7); } }
+        .door.zone .state-ico { background: var(--card-motion); color: var(--motion); }
+        .door.zone.is-zone-idle::before { background: var(--line-2); }
+        .door.zone.is-zone-idle .state-line { color: var(--fg-2); }
+        .door.zone.is-zone-on::before { background: var(--motion-ring); }
+        .door.zone.is-zone-on .state-line, .door.zone.is-motion .state-line { color: var(--motion); }
+        .door.zone.is-off .state-ico { background: var(--idle-soft); color: var(--idle); }
+        .door-name h3 .pin { display: inline-flex; vertical-align: -2px; margin-right: 3px; color: var(--motion); }
+        .door.row.zone .row-main { cursor: default; }
+        .door.zone .door-name .meta { font-family: var(--f-ui); font-size: 12.5px; }
+        .row-txt b .pin { display: inline-flex; vertical-align: -2px; margin-right: 2px; color: var(--motion); }
+        .door.row.is-zone-idle { border-left-color: var(--line-2); background: var(--surface); }
+        .door.row.is-zone-on { border-left-color: var(--motion-ring); background: var(--surface); }
+        .door.row.is-zone-on .row-st { color: var(--motion); }
+        .door.row.is-zone-idle .row-st { color: var(--fg-2); font-weight: 500; }
+        .door.row.zone .row-ico { background: var(--card-motion); color: var(--motion); }
+        .door.row.zone.is-off .row-ico { background: var(--idle-soft); color: var(--idle); }
+        .motion-tag { display: inline-flex; vertical-align: middle; margin: 0 0 4px; align-items: center; gap: 6px;
+            background: var(--motion-solid); color: #fff; font-size: 13px; font-weight: 800; letter-spacing: .05em;
+            text-transform: uppercase; padding: 5px 12px 5px 10px; border-radius: 999px; box-shadow: 0 2px 10px var(--motion-glow); }
+        .motion-tag .dot { width: 9px; height: 9px; border-radius: 50%; background: #fff; animation: pir-pulse 1.2s ease-in-out infinite; }
+        .actions.single { grid-template-columns: minmax(0, 1fr); }
+        /* motion OUTSIDE working hours: whole card violet, thick stripe, pulsing glow */
+        .door.is-motion { background: var(--card-motion); border: 2px solid var(--card-motion-line); animation: motion-glow 1.6s ease-in-out infinite; }
+        .door.is-motion::before { height: 8px; background: var(--motion-ring); }
+        .door.is-motion .state-ico { background: var(--surface); color: var(--motion); }
+        @keyframes motion-glow { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 50% { box-shadow: 0 0 0 7px var(--motion-glow); } }
+        .dlg .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
         .empty { background: var(--surface); border: 1px dashed var(--line-2); border-radius: 18px; padding: 28px 20px; text-align: center; color: var(--fg-2); }
         .empty h3 { margin: 0 0 6px; color: var(--fg); }
@@ -151,6 +242,7 @@
         .switch[aria-checked="true"] i::after { left: 19px; }
         .legend-mini { display: inline-flex; gap: 10px; align-items: center; color: var(--fg-3); }
         .legend-mini span { display: inline-flex; gap: 4px; align-items: center; }
+        .chip.type .cnt { font-weight: 500; opacity: .75; }
         .log-list { overflow: auto; padding: 0 16px calc(96px + env(safe-area-inset-bottom, 0px)); flex: 1; min-height: 0; }
         .day { font-size: 11.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--fg-3); padding: 14px 0 6px; position: sticky; top: 0; background: var(--surface); }
         .ev { display: grid; grid-template-columns: 64px 34px 1fr; gap: 10px; align-items: start; padding: 9px 0; border-bottom: 1px solid var(--line); }
@@ -160,6 +252,10 @@
         .ev.erp .ico { background: var(--open-soft); color: var(--open); }
         .ev.failed .ico { background: var(--bad-soft); color: var(--bad); }
         .ev.sensor .ico { background: var(--ok-soft); color: var(--ok); }
+        /* B5: sensor events take the colour of their state */
+        .ev.sensor.st-open .ico { background: var(--open-soft); color: var(--open); }
+        .ev.sensor.st-fault .ico { background: var(--bad-soft); color: var(--bad); }
+        .ev.sensor.st-motion .ico { background: var(--card-motion); color: var(--motion); }
         .ev .what { min-width: 0; }
         .ev .who { font-weight: 600; font-size: 14.5px; overflow-wrap: anywhere; }
         .ev .sub { font-size: 12.5px; color: var(--fg-3); overflow-wrap: anywhere; }
@@ -191,6 +287,7 @@
         }
         /* phone: compact cards so three doors fit on one screen; Open / Hold / Close share one row */
         @media (max-width: 639px) {
+            .hours { padding: 5px 12px; font-size: 13px; }
             .bar { padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 10px; }
             .doors { padding: 12px 12px calc(84px + env(safe-area-inset-bottom, 0px)); gap: 10px; }
             .doors-grid { gap: 10px; }
@@ -256,21 +353,23 @@
                 <div><b>{{ _('Door Control') }}</b><small id="door-count">&nbsp;</small></div>
             </a>
             <span class="sp"></span>
-            <a class="iconbtn" href="/app/door-alert-setting" target="_blank" rel="noopener" aria-label="{{ _('Door alert settings') }}" title="{{ _('Door alert settings') }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></a>
+            <a class="iconbtn" href="/app/door-settings" target="_blank" rel="noopener" aria-label="{{ _('Door settings') }}" title="{{ _('Door settings') }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></a>
             <button class="iconbtn" id="btn-refresh" data-act="refresh" aria-label="{{ _('Refresh status') }}" title="{{ _('Refresh status') }}"></button>
         </header>
+        <div class="hours" id="hours-bar" role="status" hidden></div>
 
         <main class="main" id="main" data-tab="doors">
             <section class="doors" id="doors-panel" aria-label="{{ _('Doors') }}">
                 <div class="doors-grid"><div class="skeleton"></div><div class="skeleton"></div></div>
             </section>
-            <aside class="log" id="log-panel" aria-label="{{ _('Access log') }}">
+            <aside class="log" id="log-panel" aria-label="{{ _('Logs') }}">
                 <div class="log-head">
                     <div class="log-title">
-                        <h2>{{ _('Access log') }}</h2>
+                        <h2>{{ _('Logs') }}</h2>
                         <button class="btn ghost" style="min-height:40px" id="btn-fetch" data-act="fetch"></button>
                     </div>
                     <div class="chips" id="chips"></div>
+                    <div class="chips" id="type-chips" aria-label="{{ _('Event type') }}"></div>
                     <div class="log-tools">
                         <button class="switch" role="switch" aria-checked="false" id="sw-auto" data-act="auto"><i></i>{{ _('Auto refresh 30s') }}</button>
                         <span class="sp"></span>
@@ -350,6 +449,15 @@
             grid: s => svg('<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>', s),
             sensor: s => svg('<circle cx="12" cy="12" r="2"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4"/>', s),
             clock: s => svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', s),
+            motion: s => svg('<circle cx="12" cy="12" r="1.5"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/>', s),
+            chevDown: s => svg('<path d="M6 9l6 6 6-6"/>', s),
+            chevUp: s => svg('<path d="M6 15l6-6 6 6"/>', s),
+            pin: s => svg('<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>', s),
+            sun: s => svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>', s),
+            moon: s => svg('<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>', s),
+            info: s => svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>', s),
+            bell: s => svg('<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/>', s),
+            bellOff: s => svg('<path d="M8.7 3A6 6 0 0 1 18 8a21 21 0 0 0 .6 5M17 17H3s3-2 3-9a4.7 4.7 0 0 1 .3-2M10.3 21a1.94 1.94 0 0 0 3.4 0M2 2l20 20"/>', s),
         };
         const CIRC = 2 * Math.PI * 32;
 
@@ -359,9 +467,17 @@
             openUntil: {},          // device_name -> Date.now() ms when the lock closes again
             events: [], filter: 'all', newestKey: null, unseen: 0,
             tab: 'doors', auto: false, fetching: false, refreshing: false,
+            buzzerMute: false,      // server: Allow Muting Buzzers on AND outside working hours
+            afterHours: false,      // server: outside working hours (PIR motion highlights the whole card)
+            hours: null,            // server: {after_hours, until} for the top bar (null: hours not set)
+            doorFilter: null,       // summary pill pressed: online / open / motion / fault / offline / muted
+            pirBuzzer: false,       // server: Door Settings > Motion Sounds the Buzzer
+            expanded: null,         // phone: the one compact row shown as a full card
         };
         try { S.auto = localStorage.getItem('doorControl.auto') === '1'; } catch (e) { /* storage blocked */ }
         try { S.filter = localStorage.getItem('doorControl.filter') || 'all'; } catch (e) { /* storage blocked */ }
+        S.typeFilter = 'all';
+        try { S.typeFilter = localStorage.getItem('doorControl.type') || 'all'; } catch (e) { /* storage blocked */ }
 
         const $ = id => document.getElementById(id);
         const pad = n => String(n).padStart(2, '0');
@@ -425,7 +541,22 @@
                 : (esc(fault ? __('Sensor fault') : open ? __('Door open') : closed ? __('Door closed') : __('No reading yet')))
                     + `<span class="src">${I.sensor(14)}${__('From the door sensor')}</span>`;
             const ico = off ? I.off(30) : fault ? I.warn(30) : open ? I.doorOpen(30) : I.door(30);
-            const facts = fault ? `<div class="facts"><span class="warn">${I.warn(15)}${__('The sensor reports a wiring fault. Check the sensor wire.')}</span></div>` : '';
+            // buzzer controls only while muting is allowed (Door Settings) and outside working hours
+            const muted = S.buzzerMute && !!d.buzzer_muted_until;
+            const factList = [];
+            if (fault) factList.push(`<span class="warn">${I.warn(15)}${__('The sensor reports a wiring fault. Check the sensor wire.')}</span>`);
+            if (muted) factList.push(`<span class="muted">${I.bellOff(15)}${esc(d.buzzer_muted_by
+                ? __('Buzzer muted until {0} · {1}', [shortWhen(d.buzzer_muted_until), d.buzzer_muted_by])
+                : __('Buzzer muted until {0}', [shortWhen(d.buzzer_muted_until)]))}</span>`);
+            // the buzzer of this board sounds now: say why when it is motion (zones are shown apart)
+            const sounding = buzzerSounding(d);
+            const moving = (d.pirs || []).filter(p => p.motion).map(p => p.location || __('PIR {0}', [p.slot]));
+            if (sounding && !open && moving.length) factList.push(`<span class="sounding">${I.bell(15)}${esc(__('Buzzer sounding: motion in {0}', [moving.join(', ')]))}</span>`);
+            const facts = factList.length ? `<div class="facts">${factList.join('')}</div>` : '';
+            // "Mute buzzer" only while the buzzer sounds (user 17/12/2026); every other board: "Mute all"
+            const acts = !S.buzzerMute ? '' : !muted && !sounding ? '' : muted
+                ? `<button class="btn ghost" data-act="unmute" data-id="${esc(d.device_name)}">${I.bell(18)}${__('Unmute buzzer')}</button>`
+                : `<button class="btn ghost" data-act="ask-mute" data-id="${esc(d.device_name)}">${I.bellOff(18)}${__('Mute buzzer')}</button>`;
             const when = off
                 ? (d.last_seen ? __('Last seen {0}', [shortWhen(d.last_seen)]) : __('No report received yet'))
                 : (d.last_state_change ? __('Since {0}', [shortWhen(d.last_state_change)]) : '');
@@ -436,6 +567,7 @@
                     <div class="door-name"><h3 title="${n}">${esc(label(d))}</h3><div class="state-line">${state}</div>${meta ? `<div class="meta">${meta}</div>` : ''}</div>
                 </div>
                 ${facts}
+                ${acts ? `<div class="actions single">${acts}</div>` : ''}
                 ${when ? `<div class="last">${I.clock(15)}<span>${esc(when)}</span></div>` : ''}
             </article>`;
         }
@@ -477,7 +609,7 @@
                 facts.push(`<span>${I.sensor(15)}${esc(__('Last reading: {0} · {1}', [ls.state === 'open' ? __('Door open') : __('Door closed'), at]))}</span>`);
             }
             if (needless) facts.push(`<span>${I.doorOpen(15)}${__('Door is open — no need to unlock')}</span>`);
-            // Door Alert Setting > Unlock Permissions: the door stays visible, its lock buttons do not work
+            // Door Settings > Unlock Permissions: the door stays visible, its lock buttons do not work
             const denied = !d.can_unlock;
             if (denied && !off) facts.push(`<span>${I.warn(15)}${__('You do not have permission to unlock this door')}</span>`);
             const n = esc(d.device_name);
@@ -508,6 +640,177 @@
             </article>`;
         }
 
+        // ─── B1: working-hours bar ─────────────────────────────────────────────────────
+        const WEEKDAYS = () => [__('Sun'), __('Mon'), __('Tue'), __('Wed'), __('Thu'), __('Fri'), __('Sat')];
+        function untilText(ts) {
+            const p = parts(ts); if (!p) return '';
+            const d = new Date(+p.y, +p.mo - 1, +p.d), today = new Date(), tom = new Date();
+            tom.setDate(today.getDate() + 1);
+            const ymd = localYmd(d), t = `${p.h}:${p.mi}`;
+            if (ymd === localYmd(today)) return t;
+            if (ymd === localYmd(tom)) return __('{0} tomorrow', [t]);
+            return `${t} ${WEEKDAYS()[d.getDay()]} ${p.d}/${p.mo}`;
+        }
+        function renderHours() {
+            const bar = $('hours-bar'), h = S.hours;
+            if (!S.loaded || !h) { bar.hidden = true; return; }
+            bar.hidden = false;
+            bar.className = `hours ${h.after_hours ? 'is-night' : 'is-day'}`;
+            const until = h.until ? untilText(h.until) : '';
+            if (!h.after_hours) {
+                bar.innerHTML = `<span class="txt">${I.sun(16)}<span>${esc(until ? __('Working hours · until {0}', [until]) : __('Working hours'))}</span></span>`;
+                return;
+            }
+            // ESP32 buzzers: Mute all / Unmute all live here (only after hours and when muting is allowed)
+            const boards = S.doors.filter(d => d.kind === 'sensor');
+            const muted = S.buzzerMute ? boards.filter(d => d.buzzer_muted_until).length : 0;
+            const btns = S.buzzerMute && boards.length
+                ? (muted ? `<button class="btn hb" data-act="unmute-all">${I.bell(16)}${esc(__('Unmute all ({0})', [muted]))}</button>` : '')
+                    + (muted < boards.length ? `<button class="btn hb" data-act="ask-mute-all">${I.bellOff(16)}${__('Mute all')}</button>` : '')
+                : '';
+            bar.innerHTML = `<span class="txt">${I.moon(16)}<span>${esc(until ? __('After working hours · alarms on · until {0}', [until]) : __('After working hours · alarms on'))}</span></span>${btns}`;
+        }
+
+        // ─── B2/B3: attention level, groups ───────────────────────────────────────────
+        // motion zones: one per enabled PIR, taken from the ESP32 boards (kind "zone")
+        function zones() {
+            return S.doors.filter(d => d.kind === 'sensor').flatMap(b => (b.pirs || []).map(p => ({
+                kind: 'zone', key: `${b.device_name}#${p.slot}`, board: b, slot: p.slot,
+                location: p.location || __('PIR {0}', [p.slot]), motion: b.online && p.motion, last_motion: p.last_motion,
+            }))).sort((x, y) => x.location.localeCompare(y.location));
+        }
+        const doorIsOpen = d => d.kind === 'sensor' ? d.online && d.sensor === 'open' : isOpenNow(d);
+        // same rule as the board: after hours, not muted, and the door open or (motion + Motion Sounds the Buzzer)
+        function buzzerSounding(d) {
+            if (d.kind !== 'sensor' || !d.online || !S.afterHours) return false;
+            if (S.buzzerMute && d.buzzer_muted_until) return false;
+            return d.sensor === 'open' || (S.pirBuzzer && (d.pirs || []).some(p => p.motion));
+        }
+        // 1 alarm (after hours: open door, or motion in a zone) · 2 sensor fault · 3 offline · 4 open · 5 the rest
+        function level(d) {
+            if (d.kind === 'zone') return d.motion && S.afterHours ? 1 : 5;
+            if (!d.online) return 3;
+            if (d.kind === 'sensor' && d.fault) return 2;
+            if (S.afterHours && doorIsOpen(d)) return 1;
+            if (buzzerSounding(d)) return 1;       // its buzzer sounds for motion: the Mute button must be at hand
+            return doorIsOpen(d) ? 4 : 5;
+        }
+        // B4: summary pills = filters
+        const FILTERS = {
+            online: d => d.kind !== 'zone' && d.online,
+            open: d => d.kind !== 'zone' && doorIsOpen(d),
+            motion: z => z.kind === 'zone' && z.motion,
+            fault: d => d.kind === 'sensor' && d.online && d.fault,
+            offline: d => d.kind !== 'zone' && !d.online,
+            muted: d => d.kind === 'sensor' && S.buzzerMute && !!d.buzzer_muted_until,
+        };
+        function pill(key, cls, text) {
+            const on = S.doorFilter === key;
+            return `<button class="pill ${cls}" data-act="sfilter" data-id="${key}" aria-pressed="${on}">${esc(text)}${on ? '<span class="x" aria-hidden="true">✕</span>' : ''}</button>`;
+        }
+        const card = x => x.kind === 'zone' ? zoneCard(x) : doorCard(x);
+        const grid = list => `<div class="doors-grid">${list.map(card).join('')}</div>`;
+        function zoneCard(z) {
+            const b = z.board, off = !b.online, on = z.motion, alarm = on && S.afterHours;
+            const cls = off ? 'is-off' : alarm ? 'is-motion' : on ? 'is-zone-on' : 'is-zone-idle';
+            const state = off ? __('Offline') : on ? __('Motion') : __('No motion');
+            // a zone only says whether its area has motion: no buzzer controls here (user 17/12/2026;
+            // the buzzer belongs to the board -- "Mute all" in the top bar)
+            const when = z.last_motion ? __('Last motion {0}', [shortWhen(z.last_motion)]) : __('No motion recorded yet');
+            return `<article class="door zone ${cls}" data-zone="${esc(z.key)}">
+                <div class="door-top">
+                    <div class="state-ico">${off ? I.off(30) : I.motion(30)}</div>
+                    <div class="door-name">${on ? `<span class="motion-tag"><i class="dot" aria-hidden="true"></i>${__('Motion')}</span>` : ''}<h3><span class="pin">${I.pin(18)}</span>${esc(z.location)}</h3><div class="state-line">${esc(state)}</div><div class="meta">${esc(__('PIR {0} · board {1}', [z.slot, label(b)]))}</div></div>
+                </div>
+                <div class="last">${I.clock(15)}<span>${esc(when)}</span></div>
+            </article>`;
+        }
+        function zoneRow(z) {
+            const off = !z.board.online, on = z.motion;
+            const st = off ? __('Offline') : on ? __('Motion {0}', [shortWhen(z.last_motion)])
+                : z.last_motion ? __('No motion · last {0}', [shortWhen(z.last_motion)]) : __('No motion');
+            return `<article class="door row zone ${off ? 'is-off' : on ? 'is-zone-on' : 'is-zone-idle'}" data-zone="${esc(z.key)}">
+                <div class="row-main">
+                    <span class="row-ico">${off ? I.off(20) : I.motion(20)}</span>
+                    <span class="row-txt"><b><span class="pin">${I.pin(15)}</span>${esc(z.location)}</b><span class="row-st">${esc(st)}</span></span>
+                </div>
+            </article>`;
+        }
+        // B: phones show the calm doors as one-line rows (Needs attention keeps full cards)
+        const phone = window.matchMedia('(max-width: 639px)');
+        phone.addEventListener('change', () => { S.expanded = null; renderDoors(); });
+        function rowState(d) {
+            const off = !d.online;
+            if (off) return { cls: 'is-off', ico: I.off(20), text: __('Offline') };
+            if (d.kind === 'sensor') {
+                const open = d.sensor === 'open';
+                const text = d.fault ? __('Sensor fault') : open ? __('Door open') : d.sensor === 'closed' ? __('Door closed') : __('No reading yet');
+                return { cls: open ? 'is-open' : d.sensor === 'closed' ? 'is-closed' : 'is-idle',
+                         ico: open ? I.doorOpen(20) : I.door(20), text };
+            }
+            const left = remaining(d);
+            if (isOpen(d)) return { cls: 'is-open', ico: I.unlock(20), text: `${d.hold ? __('Held open') : __('Unlocked')} · <span class="cd" data-cd="${esc(d.device_name)}">${fmtLeft(left)}</span>`, html: true };
+            if (sensorKnown(d)) return d.sensor === 'open' ? { cls: 'is-open', ico: I.doorOpen(20), text: __('Door open') }
+                : { cls: 'is-closed', ico: I.door(20), text: __('Door closed') };
+            return { cls: 'is-idle', ico: I.lock(20), text: __('Ready') };
+        }
+        function compactRow(d) {
+            const st = rowState(d), n = esc(d.device_name);
+            const unlock = d.kind !== 'sensor' && d.online && d.can_unlock && !isOpen(d)
+                ? `<button class="btn primary unl" data-act="ask-open" data-id="${n}">${I.unlock(18)}${__('Unlock')}</button>` : '';
+            return `<article class="door row ${st.cls}" data-door="${n}">
+                <button class="row-main" data-act="expand" data-id="${n}" aria-expanded="false">
+                    <span class="row-ico">${st.ico}</span>
+                    <span class="row-txt"><b>${esc(label(d))}</b><span class="row-st">${st.html ? st.text : esc(st.text)}</span></span>
+                    ${unlock ? '' : `<span class="row-chev">${I.chevDown(20)}</span>`}
+                </button>${unlock}
+            </article>`;
+        }
+        function calmCard(d) {
+            if (d.kind === 'zone') return phone.matches ? zoneRow(d) : zoneCard(d);
+            if (!phone.matches) return doorCard(d);
+            if (S.expanded !== d.device_name) return compactRow(d);
+            // expanded: the full card + a collapse button
+            return doorCard(d).replace(/^(\s*<article class="door )([^"]*)("[^>]*>)/,
+                `$1$2 expanded$3<button class="collapse" data-act="collapse" aria-expanded="true" aria-label="${esc(__('Collapse'))}">${I.chevUp(20)}</button>`);
+        }
+        const calmGrid = list => `<div class="doors-grid">${list.map(calmCard).join('')}</div>`;
+        function groups() {
+            const zs = zones(), all = S.doors.concat(zs);
+            if (S.doorFilter) return grid(all.filter(FILTERS[S.doorFilter]));
+            const idx = new Map(all.map((d, i) => [d.key || d.device_name, i]));
+            const attn = all.filter(d => level(d) <= 3)
+                .sort((a, b) => level(a) - level(b) || idx.get(a.key || a.device_name) - idx.get(b.key || b.device_name));
+            const calmZones = zs.filter(z => level(z) > 3);
+            const rest = S.doors.filter(d => level(d) > 3);
+            const locks = rest.filter(d => d.kind !== 'sensor'), watched = rest.filter(d => d.kind === 'sensor');
+            const bothKinds = S.doors.some(d => d.kind === 'sensor') && S.doors.some(d => d.kind !== 'sensor');
+            const head = (t, n, cls = '') => `<h2 class="grp ${cls}">${esc(t)} <span class="n">${n}</span></h2>`;
+            const titled = bothKinds || attn.length > 0 || zs.length > 0;
+            let html = '';
+            if (attn.length) html += head(__('Needs attention'), attn.length, 'attn') + grid(attn);
+            if (S.expanded && !rest.some(d => d.device_name === S.expanded)) S.expanded = null;
+            if (locks.length) html += (titled ? head(__('Doors with lock'), locks.length) : '') + calmGrid(locks);
+            if (watched.length) html += (titled ? head(__('Monitored doors'), watched.length) : '') + calmGrid(watched);
+            if (calmZones.length) html += head(__('Motion zones'), calmZones.length) + calmGrid(calmZones);
+            return html;
+        }
+        function legend() {
+            const row = (bg, fg, ico, text) => `<li><span class="sw" style="background:var(${bg});color:var(${fg})">${ico}</span>${esc(text)}</li>`;
+            modal(`<div class="dlg" role="dialog" aria-modal="true"><div class="grab"></div>
+                <h4>${__('Colours')}</h4>
+                <ul class="legend">
+                    ${row('--card-closed', '--ok', I.door(18), __('Door closed'))}
+                    ${row('--card-open', '--open', I.doorOpen(18), __('Door open'))}
+                    ${row('--card-motion', '--motion', I.motion(18), __('Motion in a zone (PIR)'))}
+                    ${row('--bad-soft', '--bad', I.warn(18), __('Sensor fault'))}
+                    ${row('--idle-soft', '--idle', I.off(18), __('Offline'))}
+                    ${row('--accent-soft', '--accent', I.lock(18), __('Lock state unknown (no door sensor)'))}
+                </ul>
+                <p>${__('Outside working hours an open door or motion is an alarm: the card moves to Needs attention.')}</p>
+                <button class="btn ghost" data-act="cancel" data-focus>${__('Close')}</button></div>`);
+        }
+
         function renderDoors() {
             const panel = $('doors-panel');
             $('door-count').textContent = S.loaded ? __('{0} doors', [S.doors.length]) : ' ';
@@ -520,18 +823,22 @@
                 panel.innerHTML = `<div class="empty"><h3>${__('No door controller yet')}</h3><p>${__('Tick "Is Door Control" on a device in Attendance Machine Setting, then refresh this page.')}</p><p><a href="/app/attendance-machine-setting">${__('Open Attendance Machine Setting')}</a></p></div>`;
                 return;
             }
-            const online = S.doors.filter(d => d.online).length;
-            const open = S.doors.filter(isOpenNow).length;
-            const offline = S.doors.length - online;
+            const zs = zones();
+            const n = k => S.doors.concat(zs).filter(FILTERS[k]).length;
+            // a filter whose doors are all gone (state changed) clears itself
+            if (S.doorFilter && !n(S.doorFilter)) S.doorFilter = null;
             const now = new Date();
             panel.innerHTML = `
                 <div class="summary">
-                    <span class="pill ok">${__('{0}/{1} online', [online, S.doors.length])}</span>
-                    ${open ? `<span class="pill open">${__('{0} open', [open])}</span>` : ''}
-                    ${offline ? `<span class="pill bad">${__('{0} offline', [offline])}</span>` : ''}
-                    <span class="sp"></span><span class="upd" title="${esc(__('Updated {0}', [`${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`]))}">${I.clock(13)}${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}</span>
+                    ${pill('online', 'ok', __('{0}/{1} online', [n('online'), S.doors.length]))}
+                    ${n('open') ? pill('open', 'open', __('{0} open', [n('open')])) : ''}
+                    ${n('motion') ? pill('motion', 'motion', __('{0} motion', [n('motion')])) : ''}
+                    ${n('fault') ? pill('fault', 'bad', __('{0} fault', [n('fault')])) : ''}
+                    ${n('offline') ? pill('offline', 'bad', __('{0} offline', [n('offline')])) : ''}
+                    ${n('muted') ? pill('muted', 'muted', __('{0} muted', [n('muted')])) : ''}
+                    <span class="sp"></span><button class="iconbtn sm" data-act="legend" aria-label="${esc(__('Colours'))}" title="${esc(__('Colours'))}">${I.info(16)}</button><span class="upd" title="${esc(__('Updated {0}', [`${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`]))}">${I.clock(13)}${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}</span>
                 </div>
-                <div class="doors-grid">${S.doors.map(doorCard).join('')}</div>
+                ${groups()}
                 <div class="emergency">
                     <p><b>${__('Open all doors')}</b>${__('For emergencies such as a fire alarm. Needs two confirmation steps.')}</p>
                     <button class="btn danger-o" data-act="ask-all" ${S.doors.some(d => d.online && d.can_unlock) ? '' : 'disabled'}>${__('Open all')}</button>
@@ -545,10 +852,43 @@
             if (!opts.some(o => o[0] === S.filter)) S.filter = 'all';
             $('chips').innerHTML = opts.map(([k, v]) => `<button class="chip ${S.filter === k ? 'on' : ''}" data-act="filter" data-id="${esc(k)}">${esc(v)}</button>`).join('');
         }
+        // access log: event types (user 17/12/2026)
+        const TYPES = [
+            ['all', () => __('All events'), () => true],
+            ['opened', () => __('Opened'), e => e.kind === 'fingerprint' || (e.kind === 'erp' && e.action !== 'Close')
+                || (e.kind === 'sensor' && e.state === 'open')],
+            ['closed', () => __('Closed'), e => (e.kind === 'sensor' && e.state === 'closed') || (e.kind === 'erp' && e.action === 'Close')],
+            ['motion', () => __('Motion'), e => e.kind === 'sensor' && e.state === 'motion'],
+            ['fingerprint', () => __('Fingerprint'), e => e.kind === 'fingerprint'],
+            ['erp', () => __('From ERP'), e => e.kind === 'erp' || e.kind === 'failed'],
+            ['problem', () => __('Problems'), e => e.kind === 'failed' || (e.kind === 'sensor' && e.state === 'fault')
+                || (e.kind === 'fingerprint' && !e.matched)],
+        ];
+        function renderTypeChips() {
+            if (!TYPES.some(t => t[0] === S.typeFilter)) S.typeFilter = 'all';
+            $('type-chips').innerHTML = TYPES.map(([k, t]) => {
+                const n = k === 'all' ? '' : S.events.filter(e => (S.filter === 'all' || e.device_name === S.filter) && TYPES.find(x => x[0] === k)[2](e)).length;
+                return `<button class="chip type ${S.typeFilter === k ? 'on' : ''}" data-act="type" data-id="${k}" aria-pressed="${S.typeFilter === k}">${esc(t())}${n !== '' ? ` <span class="cnt">${n}</span>` : ''}</button>`;
+            }).join('');
+            // the chosen chip may sit past the right edge of the scrolling row: bring it into view
+            for (const id of ['chips', 'type-chips']) {
+                const on = $(id).querySelector('.chip.on'), row = $(id);
+                if (on && (on.offsetLeft < row.scrollLeft || on.offsetLeft + on.offsetWidth > row.scrollLeft + row.clientWidth))
+                    row.scrollLeft = on.offsetLeft - 16;
+            }
+        }
         function renderLog(flashKeys) {
             renderChips();
-            const rows = S.events.filter(e => S.filter === 'all' || e.device_name === S.filter);
-            if (!rows.length) { $('log-list').innerHTML = `<div class="log-empty">${__('No log for this door yet. Press "Get logs" to read the device.')}</div>`; return; }
+            renderTypeChips();
+            const typeOk = TYPES.find(t => t[0] === S.typeFilter)[2];
+            const rows = S.events.filter(e => (S.filter === 'all' || e.device_name === S.filter) && typeOk(e));
+            if (!rows.length) {
+                $('log-list').innerHTML = `<div class="log-empty">${S.typeFilter === 'all'
+                    ? __('No log for this door yet. Press "Get logs" to read the device.')
+                    : esc(__('No "{0}" event in the loaded log.', [TYPES.find(t => t[0] === S.typeFilter)[1]()]))
+                        + (S.typeFilter === 'motion' ? '<br>' + esc(__('Motion is logged outside working hours only.')) : '')}</div>`;
+                return;
+            }
             let day = null, html = '';
             rows.forEach(e => {
                 const dl = dayLabel(e.timestamp);
@@ -556,8 +896,14 @@
                 let ico, who = e.who, sub;
                 if (e.kind === 'sensor') {
                     ico = I.sensor(18);
-                    who = e.state === 'open' ? __('Door opened') : e.state === 'closed' ? __('Door closed') : __('Sensor fault');
-                    sub = __('Sensor');
+                    if (e.state === 'motion') {
+                        ico = I.motion(18);
+                        who = e.pir_location ? __('Motion · {0}', [e.pir_location]) : __('Motion');
+                        sub = __('PIR');
+                    } else {
+                        who = e.state === 'open' ? __('Door opened') : e.state === 'closed' ? __('Door closed') : __('Sensor fault');
+                        sub = __('Sensor');
+                    }
                 } else if (e.kind === 'fingerprint') {
                     ico = I.fp(18);
                     if (!e.matched) who = __('ID {0}', [e.user_id]);
@@ -567,7 +913,8 @@
                     sub = e.kind === 'erp' ? actionText(e) : __('{0} failed: {1}', [actionText(e), e.error || '']);
                 }
                 const isNew = flashKeys && flashKeys.has(evKey(e));
-                html += `<div class="ev ${e.kind}${isNew ? ' new' : ''}"><time title="${esc(e.timestamp)}">${hhmmss(e.timestamp)}</time><div class="ico">${ico}</div>
+                const st = e.kind === 'sensor' ? ` st-${esc(e.state)}` : '';
+                html += `<div class="ev ${e.kind}${st}${isNew ? ' new' : ''}"><time title="${esc(e.timestamp)}">${hhmmss(e.timestamp)}</time><div class="ico">${ico}</div>
                     <div class="what"><div class="who">${esc(who)}</div><div class="sub">${esc(sub)} · ${esc(doorLabel(e.device_name))}</div></div></div>`;
             });
             $('log-list').innerHTML = html;
@@ -578,12 +925,12 @@
             $('btn-fetch').innerHTML = `${I.dl(18)}${S.fetching ? __('Reading…') : __('Get logs')}`;
             $('btn-fetch').classList.toggle('busy', S.fetching);
             $('sw-auto').setAttribute('aria-checked', S.auto ? 'true' : 'false');
-            $('legend-mini').innerHTML = `<span>${I.fp(14)}${__('Fingerprint')}</span><span>${I.erp(14)}ERP</span><span>${I.sensor(14)}${__('Sensor')}</span>`;
+            $('legend-mini').innerHTML = `<span>${I.fp(14)}${__('Fingerprint')}</span><span>${I.erp(14)}ERP</span><span>${I.sensor(14)}${__('Sensor')}</span><span>${I.motion(14)}${__('Motion')}</span>`;
             $('main').dataset.tab = S.tab;
             $('tab-doors').setAttribute('aria-selected', S.tab === 'doors');
             $('tab-log').setAttribute('aria-selected', S.tab === 'log');
             $('tab-doors').innerHTML = `${I.grid(22)}${__('Doors')}`;
-            $('tab-log').innerHTML = `${I.list(22)}${__('Access log')}${S.unseen && S.tab !== 'log' ? `<span class="badge">${S.unseen > 99 ? '99+' : S.unseen}</span>` : ''}`;
+            $('tab-log').innerHTML = `${I.list(22)}${__('Logs')}${S.unseen && S.tab !== 'log' ? `<span class="badge">${S.unseen > 99 ? '99+' : S.unseen}</span>` : ''}`;
         }
 
         // ─── data ─────────────────────────────────────────────────────────────────────
@@ -613,6 +960,10 @@
                 const r = await call('get_doors', { force: force ? 1 : 0 });
                 const prevHold = Object.fromEntries(S.doors.map(d => [d.device_name, d._holdTotal]));
                 S.doors = r.doors || [];
+                S.buzzerMute = !!r.buzzer_mute;
+                S.afterHours = !!r.after_hours;
+                S.hours = r.hours || null;
+                S.pirBuzzer = !!r.pir_buzzer;
                 S.doors.forEach(d => { if (d.hold) d._holdTotal = prevHold[d.device_name]; applyDoor(d); });
                 S.loadError = null;
             } catch (e) {
@@ -620,7 +971,7 @@
                 if (S.loaded) toast(e.message, true);
             } finally {
                 S.loaded = true; S.refreshing = false;
-                renderDoors(); renderChrome();
+                renderDoors(); renderHours(); renderChrome();
             }
         }
         async function loadTimeline() {
@@ -750,6 +1101,28 @@
             });
         }
 
+        // buzzer mute: one board (d) or all boards (d = null)
+        const MUTE_CHOICES = [['30m', () => __('30 minutes')], ['1h', () => __('1 hour')], ['2h', () => __('2 hours')],
+            ['next_work_start', () => __('Until work starts')]];
+        function askMute(d) {
+            const id = d ? esc(d.device_name) : '';
+            modal(`<div class="dlg" role="dialog" aria-modal="true"><div class="grab"></div>
+                <div class="ico-big">${I.bellOff(28)}</div>
+                <h4>${esc(d ? __('Mute the buzzer of {0}?', [label(d)]) : __('Mute all door sensor buzzers?'))}</h4>
+                <p>${__('The board stays silent until the chosen time; it takes effect within 1 minute. Telegram alerts still go out. Logged under your name.')}</p>
+                <div class="choices">${MUTE_CHOICES.map(([k, t], i) => `<button class="btn xl ${i === 3 ? 'primary' : 'ghost'}" data-act="do-mute" data-id="${id}" data-dur="${k}"${i === 0 ? ' data-focus' : ''}>${t()}</button>`).join('')}</div>
+                <button class="btn ghost" data-act="cancel">${__('Cancel')}</button></div>`);
+        }
+        async function buzzer(method, args, okText) {
+            try {
+                const r = await call(method, args, true);
+                toast(okText(r));
+            } catch (e) {
+                toast(e.message, true);
+            }
+            await loadDoors(false);
+        }
+
         let toastTimer = null;
         function toast(msg, isErr) {
             document.querySelectorAll('.toast').forEach(n => n.remove());
@@ -775,12 +1148,28 @@
                 case 'do-hold': closeModal(); command('hold_open', id); break;
                 case 'close': command('close_door', id, b); break;
                 case 'ask-all': askAll(1); break;
+                case 'ask-mute': if (d) askMute(d); break;
+                case 'sfilter': S.doorFilter = S.doorFilter === id ? null : id; renderDoors(); break;
+                case 'legend': legend(); break;
+                case 'expand': S.expanded = S.expanded === id ? null : id; renderDoors(); break;
+                case 'collapse': S.expanded = null; renderDoors(); break;
+                case 'ask-mute-all': askMute(null); break;
+                case 'do-mute':
+                    closeModal();
+                    if (id) buzzer('mute_buzzer', { sensor_id: id, duration: b.dataset.dur }, r => __('{0}: buzzer muted until {1}', [doorLabel(id), shortWhen(r.muted_until)]));
+                    else buzzer('mute_all_buzzers', { duration: b.dataset.dur }, r => __('{0} buzzer(s) muted until {1}', [r.count, shortWhen(r.muted_until)]));
+                    break;
+                case 'unmute': buzzer('unmute_buzzer', { sensor_id: id }, () => __('{0}: buzzer on again', [doorLabel(id)])); break;
+                case 'unmute-all': buzzer('unmute_all_buzzers', {}, r => __('{0} buzzer(s) on again', [r.count])); break;
                 case 'all-step2': askAll(2); break;
                 case 'cancel': closeModal(); break;
                 case 'retry': case 'refresh': loadDoors(true); break;
                 case 'fetch': fetchLogs(false); break;
                 case 'filter':
                     S.filter = id; try { localStorage.setItem('doorControl.filter', id); } catch (err) { /* ignore */ }
+                    renderLog(); break;
+                case 'type':
+                    S.typeFilter = id; try { localStorage.setItem('doorControl.type', id); } catch (err) { /* ignore */ }
                     renderLog(); break;
                 case 'auto':
                     S.auto = !S.auto; try { localStorage.setItem('doorControl.auto', S.auto ? '1' : '0'); } catch (err) { /* ignore */ }

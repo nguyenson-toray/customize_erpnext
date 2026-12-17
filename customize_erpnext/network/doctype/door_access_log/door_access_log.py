@@ -5,10 +5,18 @@
 
 import frappe
 from frappe.model.document import Document
+from frappe.query_builder import Interval
+from frappe.query_builder.functions import Now
 
 
 class DoorAccessLog(Document):
-    pass
+    @staticmethod
+    def clear_old_logs(days=365):
+        """Log Settings (daily job) deletes punches older than `days` by punch time;
+        registered through hooks.default_log_clearing_doctypes. "Get logs" reads the
+        last 30 days only, so deleted punches do not come back from the device."""
+        table = frappe.qb.DocType("Door Access Log")
+        frappe.db.delete(table, filters=(table.timestamp < (Now() - Interval(days=days))))
 
 
 def on_doctype_update():

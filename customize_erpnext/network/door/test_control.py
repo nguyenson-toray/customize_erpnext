@@ -23,7 +23,7 @@ TEST_IP = "10.0.1.50"
 
 
 def _sensor_flag(on):
-    """Door Alert Setting.use_lock_sensor without writing the DB."""
+    """Door Settings.use_lock_sensor without writing the DB."""
     from unittest.mock import patch as _p
     return _p.object(dc, "lock_sensor_enabled", lambda: on)
 FAKE_IP = "192.0.2.1"

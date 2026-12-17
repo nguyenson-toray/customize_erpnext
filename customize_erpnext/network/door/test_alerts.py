@@ -16,6 +16,7 @@ import frappe
 from frappe.utils import now_datetime
 
 import customize_erpnext.network.door.alerts as da
+import customize_erpnext.network.door.hours as dh
 
 frappe.set_user("Administrator")
 ok = fail = 0
@@ -51,7 +52,7 @@ def hm(dt):
 
 
 def make_settings(now, after_hours=True):
-    s = frappe.new_doc("Door Alert Setting")
+    s = frappe.new_doc("Door Settings")
     s.enabled = 1
     s.bot_token = TOKEN
     s.append("recipients", {"label": "Group 1", "chat_id": "-1001", "enabled": 1})
@@ -99,6 +100,7 @@ def run(settings, now, probes=None, tg_ok=True, force=False, doors=None):
     with patch.object(da, "_settings", lambda: settings), \
          patch.object(da, "_set_status", set_status), \
          patch.object(da.dc, "_doors", lambda: doors if doors is not None else DOORS), \
+         patch.object(da.ds, "get_sensors", lambda *a, **k: []), \
          patch("requests.post", return_value=tg_response(tg_ok)) as post:
         out = da.run_checks(now=now, probe=lambda ds: probes, read_punches=lambda ds: None, force=force)
     texts = [c.kwargs["json"]["text"] for c in post.call_args_list]
@@ -108,6 +110,9 @@ def run(settings, now, probes=None, tg_ok=True, force=False, doors=None):
 
 cache_keys = [f"door_alerts:{k}:{d['device_name']}" for d in DOORS for k in ("offline", "not_locked")] \
     + [da.dc._key("last_sensor", d["device_name"]) for d in DOORS]
+# kết quả không phụ thuộc hôm chạy test là Chủ nhật / ngày lễ (mục 1b test riêng ngày nghỉ)
+day_off = patch.object(dh, "is_day_off", return_value=False)
+day_off.start()
 try:
     print("1. Giờ làm việc")
     check("06–22: 10:00 trong giờ", da.in_work_hours("2026-10-09 10:00:00", "06:00:00", "22:00:00"))
@@ -116,6 +121,29 @@ try:
     check("qua nửa đêm 22–06: 23:00 trong giờ", da.in_work_hours("2026-10-09 23:00:00", "22:00:00", "06:00:00"))
     check("qua nửa đêm 22–06: 12:00 ngoài giờ", not da.in_work_hours("2026-10-09 12:00:00", "22:00:00", "06:00:00"))
     check("nhận timedelta từ DB", da.in_work_hours("2026-10-09 07:00:00", timedelta(hours=6), timedelta(hours=22)))
+
+    print("1b. Ngày nghỉ (Chủ nhật / lễ theo Holiday List) = ngoài giờ cả ngày")
+    from datetime import date as _date
+    with patch.object(dh, "is_day_off", side_effect=lambda d: d == _date(2026, 12, 20)):
+        check("ngày nghỉ 10:00 (06–22) = ngoài giờ", not da.in_work_hours("2026-12-20 10:00:00", "06:00:00", "22:00:00"))
+        check("ngày thường 10:00 = trong giờ", da.in_work_hours("2026-12-21 10:00:00", "06:00:00", "22:00:00"))
+        check("ca đêm 22–06 của ngày nghỉ: 23:00 ngoài giờ", not da.in_work_hours("2026-12-20 23:00:00", "22:00:00", "06:00:00"))
+        check("ca đêm 22–06 của ngày nghỉ: 02:00 hôm sau ngoài giờ", not da.in_work_hours("2026-12-21 02:00:00", "22:00:00", "06:00:00"))
+        check("ca đêm hôm trước ngày nghỉ: 02:00 ngày nghỉ vẫn trong giờ", da.in_work_hours("2026-12-20 02:00:00", "22:00:00", "06:00:00"))
+    day_off.stop()
+    frappe.local.door_days_off = {}
+    check("Holiday List thật: CN 20/12/2026 là ngày nghỉ", dh.is_day_off("2026-12-20"))
+    check("Holiday List thật: T5 17/12/2026 không nghỉ", not dh.is_day_off("2026-12-17"))
+    check("không có Holiday List phủ ngày -> không nghỉ", not dh.is_day_off("2001-01-07"))
+    check("CN có chấm công (15/11/2026, tăng ca) = ngày làm bình thường", not dh.is_day_off("2026-11-15"))
+    check("CN không ai chấm công (13/12/2026) = ngày nghỉ", dh.is_day_off("2026-12-13"))
+    with patch.object(dh, "has_checkins", return_value=True):
+        frappe.local.door_days_off = {}
+        check("ngày nghỉ có chấm công: giờ hành chính = trong giờ (buzzer tắt)",
+              da.in_work_hours("2026-12-20 10:00:00", "06:00:00", "22:00:00"))
+        check("ngày nghỉ có chấm công: tối = vẫn ngoài giờ", not da.in_work_hours("2026-12-20 23:00:00", "06:00:00", "22:00:00"))
+    frappe.local.door_days_off = {}
+    day_off.start()
 
     print("2. Validate Setting")
     base = now_datetime()
@@ -129,7 +157,7 @@ try:
     for r in s.recipients:
         r.enabled = 0
     check("bật mà không có người nhận bị chặn", raises(s.validate, frappe.ValidationError))
-    check("mặc định của DocType: TẮT", frappe.get_meta("Door Alert Setting").get_field("enabled").default == "0")
+    check("mặc định của DocType: TẮT", frappe.get_meta("Door Settings").get_field("enabled").default == "0")
 
     print("3. Tắt thì không làm gì")
     s = make_settings(base)
@@ -160,13 +188,15 @@ try:
     body = texts[0] if texts else ""
     check("1 tin / người nhận đang bật (2 group, bỏ group tắt)", sorted(chats) == ["-1001", "-1002"], str(chats))
     check("cùng nội dung cho mọi người nhận", len(set(texts)) == 1)
-    check("có: mở từ ERP ngoài giờ", "Opened from ERP after hours" in body or "Mở từ ERP ngoài giờ" in body)
+    check("có: mở từ ERP ngoài giờ (1 dòng 🟠, không ghi 'after hours' ở chế độ After Hours)",
+          "🟠 <b>ZZ Test Door A</b>: Opened from ERP" in body and "after hours" not in body, body[:300])
+    check("1 sự kiện = 1 dòng, không tiêu đề", len(body.split("\n")) == out["events"] and "Door alert" not in body, body[:300])
     check("có: lệnh mở thất bại", "timed out" in body)
-    check("Mở tất cả gộp 1 sự kiện, ghi cửa lỗi", body.count("ZZ Test Door B") >= 1 and (body.count("Open all doors used") + body.count("Mở tất cả cửa")) == 1)
-    open_all_line = body.split("Open all doors used</b>\n")[1].split("\n")[0] if "Open all doors used" in body else ""
-    check("Mở tất cả: ghi số cửa, chỉ nêu cửa lỗi", "1/2 doors opened" in open_all_line and "ZZ Test Door B" in open_all_line
+    check("Mở tất cả gộp 1 sự kiện, ghi cửa lỗi", body.count("ZZ Test Door B") >= 1 and body.count("Open all doors") == 1)
+    open_all_line = next((ln for ln in body.split("\n") if "Open all doors" in ln), "")
+    check("Mở tất cả: ghi số cửa, chỉ nêu cửa lỗi", "1/2" in open_all_line and "ZZ Test Door B" in open_all_line
           and "ZZ Test Door A" not in open_all_line, open_all_line.strip())
-    check("có: quẹt ngoài giờ kèm mã NV + họ tên", f"{emp.name} {emp.employee_name}"[:40] in body)
+    check("có: quẹt ngoài giờ kèm họ tên (mã NV)", f"{emp.employee_name} ({emp.name})" in body, body[:400])
     check("có: ID lạ", "ID 990002" in body)
     check("không báo log tồn đọng (timestamp cũ)", "990003" not in body)
     # ERP after hours + failed + open-all (grouped) + after-hours punch + unknown ID
@@ -182,7 +212,7 @@ try:
     out, texts, _c, _p = run(s, now + timedelta(seconds=1))
     body = texts[0] if texts else ""
     check("trong giờ: KHÔNG báo quẹt của nhân viên", emp.name not in body)
-    check("trong giờ: KHÔNG báo mở từ ERP", "after hours" not in body and "ngoài giờ" not in body)
+    check("trong giờ: KHÔNG báo mở từ ERP", "Opened from ERP" not in body)
     check("trong giờ: VẪN báo ID lạ + lệnh lỗi + mở tất cả", "ID 990002" in body and "timed out" in body)
 
     print("6b. Báo mọi lần mở (tuỳ chọn any time)")
@@ -192,11 +222,11 @@ try:
     s.erp_open_alert = s.fingerprint_alert = "Always"
     out, texts, _c, _p = run(s, now + timedelta(seconds=1))
     body = texts[0] if texts else ""
-    check("trong giờ: báo mở từ ERP", "Opened from ERP" in body and "after hours" not in body, str(out["events"]))
+    check("trong giờ: báo mở từ ERP", "🔓 <b>ZZ Test Door A</b>: Opened from ERP" in body and "after hours" not in body, body[:300])
     check("trong giờ: báo quẹt của nhân viên", emp.name in body)
     check("trong giờ: ID lạ vẫn báo (thuộc 'mọi lượt quẹt')", "ID 990002" in body)
-    check("Mở tất cả vẫn báo khi chỉ bật 'mọi lần mở ERP'", "Open all doors used" in body)
-    check("lệnh lỗi KHÔNG báo (không phải lần mở)", "timed out" not in body.split("Open all doors used")[0])
+    check("Mở tất cả vẫn báo khi chỉ bật 'mọi lần mở ERP'", "Open all doors" in body)
+    check("lệnh lỗi KHÔNG báo (không phải lần mở)", "timed out" not in body.split("Open all doors")[0])
     s2 = make_settings(now, after_hours=True)
     for f in ("alert_unlock_all", "alert_command_failed", "alert_unknown_user", "alert_device_offline"):
         s2.set(f, 0)
@@ -204,7 +234,7 @@ try:
     out2, texts2, _c, _p = run(s2, now + timedelta(seconds=1))
     body2 = texts2[0] if texts2 else ""
     check("ngoài giờ: ghi 'after hours', mỗi lần mở chỉ 1 dòng",
-          body2.count("Opened from ERP after hours") == 1 and "🔓" not in body2 and body2.count(emp.name) == 1)
+          body2.count("Opened from ERP") == 1 and "(after working hours)" in body2 and "🔓" not in body2 and body2.count(emp.name) == 1)
     check("cùng số sự kiện trong giờ và ngoài giờ", out["events"] == out2["events"], f'{out["events"]} vs {out2["events"]}')
 
     print("7. Mất kết nối")
@@ -227,7 +257,7 @@ try:
     out, texts, _c, _p = run(s, T0 + timedelta(minutes=10), probes=off, force=True)
     check("sau clear-cache: vẫn không báo lặp", out["events"] == 0, str(out))
     out, texts, _c, _p = run(s, T0 + timedelta(minutes=12))
-    check("có lại: báo kết nối lại", out["events"] == 1 and ("back online" in texts[0] or "kết nối lại" in texts[0]))
+    check("có lại: báo kết nối lại", out["events"] == 1 and "<b>ZZ Test Door B</b>: Back online" in texts[0], texts[0] if texts else "")
 
     print("7b. Người nhận theo loại (Door Alerts / Device Alerts)")
     s = make_settings(now)
@@ -298,7 +328,7 @@ try:
             frappe._dict(timestamp=edge + timedelta(milliseconds=200), action="Unlock All", result="Success", device_name=DOORS[1]["device_name"], user="Administrator", user_full_name="Administrator")]
     with patch.object(da.frappe.db, "sql", return_value=rows):
         ev = da._action_events(s, DOORS, now - timedelta(minutes=5), now)
-    check("1 lần bấm qua 2 phút vẫn là 1 sự kiện", len(ev) == 1 and "2/2 doors opened" in ev[0][2], str(ev))
+    check("1 lần bấm qua 2 phút vẫn là 1 sự kiện", len(ev) == 1 and "2/2" in ev[0][1], str(ev))
 
     print("9c. Get Chat ID")
     s = make_settings(now)
@@ -349,13 +379,13 @@ try:
     out, body = step(1, 0, 1)
     check("mới 1 phút: chưa báo", out["events"] == 0)
     out, body = step(2, 0, 1)
-    check("2 phút: báo 'cửa mở' 1 cửa", out["events"] == 1 and "Door left open after hours" in body and "ZZ Test Door A" in body, body[-120:])
+    check("2 phút: báo 'cửa mở' 1 cửa", out["events"] == 1 and "<b>ZZ Test Door A</b>: Open since" in body, body[-120:])
     out, body = step(20, 0, 1)
     check("trong 30 phút: không nhắc lại", out["events"] == 0)
     out, body = step(33, 0, 1)
-    check("30 phút sau: nhắc lại", out["events"] == 1 and "Door still open" in body and "33 minutes" in body, body[-120:])
+    check("30 phút sau: nhắc lại", out["events"] == 1 and "Still open · 33 min" in body, body[-120:])
     out, body = step(40, 1, 1)
-    check("đã đóng: 1 tin 'đã đóng'", out["events"] == 1 and "Door closed" in body and "40 minutes" in body, body[-120:])
+    check("đã đóng: 1 tin 'đã đóng'", out["events"] == 1 and "Closed · open 40 min" in body, body[-120:])
     out, body = step(42, 1, 1)
     check("sau khi đóng: im lặng", out["events"] == 0)
     # short release (fingerprint / ERP open) never alerts
@@ -370,7 +400,7 @@ try:
     step(70, 0, 1); out, body = step(72, 0, 1, tg_ok=False)
     check("gửi lỗi: có sự kiện", out["events"] == 1)
     out, body = step(74, 0, 1)
-    check("gửi lỗi thì lần sau gửi lại tin đầu", out["events"] == 1 and "Door left open after hours" in body)
+    check("gửi lỗi thì lần sau gửi lại tin đầu", out["events"] == 1 and "Open since" in body)
     # mismatch / offline keep state, no event
     s = nl_settings(T + timedelta(minutes=80)); s.last_check_at = T + timedelta(minutes=75)
     bad = {DOORS[0]["device_name"]: {"online": True, "sensor_raw": 0, "device_sensor_mode": "NC"}, DOORS[1]["device_name"]: {"online": False}}
@@ -394,7 +424,7 @@ try:
     t0 = now_datetime()
     da._offline_events(make_settings(t0), sdoors, off_probes, t0)
     ev = da._offline_events(make_settings(t0), sdoors, off_probes, t0 + timedelta(minutes=6))
-    check("offline: tin Telegram ghi trạng thái cuối DOOR OPEN", len(ev) == 1 and "DOOR OPEN" in ev[0][2], str(ev)[:160])
+    check("offline: tin Telegram ghi trạng thái cuối DOOR OPEN", len(ev) == 1 and "DOOR OPEN" in ev[0][1], str(ev)[:160])
     full = dict(sdoors[0], location="", model="", unlock_seconds=5, allow_hold_close=False)   # _door_payload shape
     pl = da.dc._door_payload(full, {"online": False})
     check("offline: payload có last_sensor = open", (pl["last_sensor"] or {}).get("state") == "open", str(pl["last_sensor"]))
@@ -418,13 +448,13 @@ try:
     s.only_staff_user_ids, s.staff_user_id_limit = 1, 6000
     until11 = now_datetime() + timedelta(seconds=1)   # sau khi insert: lọc theo creation <= until
     ev = da._punch_events(s, DOORS, t11 - timedelta(minutes=2), until11)
-    lines = " ".join(e[2] for e in ev)
+    lines = " ".join(e[1] for e in ev)
     check("bật lọc: KHÔNG báo ID 6001", "ID 6001" not in lines, lines[:120])
     check("bật lọc: VẪN báo ID 5999", "ID 5999" in lines)
     check("ID không phải số không bị coi là đối tác", not da._is_partner_id(s, "abc"))
     s.only_staff_user_ids = 0
     ev = da._punch_events(s, DOORS, t11 - timedelta(minutes=2), until11)
-    check("tắt lọc: báo cả ID 6001", "ID 6001" in " ".join(e[2] for e in ev))
+    check("tắt lọc: báo cả ID 6001", "ID 6001" in " ".join(e[1] for e in ev))
     s.only_staff_user_ids = 1
     summary = da.build_daily_summary(s, DOORS[:1], t11.date())
     s.only_staff_user_ids = 0
@@ -434,6 +464,7 @@ try:
     n_off = int(_re.search(r"(\d+) punches", summary_all).group(1))
     check("báo cáo ngày: bật lọc đếm ít hơn tắt lọc (bỏ ID ≥ 6000)", n_on < n_off, f"{n_on} vs {n_off}")
 finally:
+    day_off.stop()
     frappe.db.rollback()
     for k in cache_keys:
         frappe.cache.delete_value(k)

@@ -1,4 +1,4 @@
-"""Hồi quy Door Alert Setting > Unlock Permissions — chạy tay, KHÔNG phải unittest.
+"""Hồi quy Door Settings > Unlock Permissions — chạy tay, KHÔNG phải unittest.
 
     cd ~/frappe-bench/sites
     ../env/bin/python -c "import frappe; frappe.init(site='erp.tiqn.local'); frappe.connect(); \
@@ -6,7 +6,7 @@
 
 KHÔNG kết nối máy cửa nào: `dc._run` bị thay bằng hàm chỉ ghi lại lệnh, `_probe_all`
 trả {} (mọi cửa "offline"). Dòng phân quyền / Door Control Action ghi trong test đều
-rollback ở cuối; Door Alert Setting / Attendance Machine Setting không được save.
+rollback ở cuối; Door Settings / Attendance Machine Setting không được save.
 """
 
 from unittest.mock import patch
@@ -84,8 +84,8 @@ try:
     check("Administrator always", dc.can_unlock(A, user="Administrator", rules=rules))
 
     # ── 3. validate (in memory, no save) ────────────────────────────────────
-    print("3. Door Alert Setting validation")
-    s = frappe.get_doc("Door Alert Setting")
+    print("3. Door Settings validation")
+    s = frappe.get_doc("Door Settings")
     loc_a = next(d["location"] for d in doors if d["device_name"] == A)
     unique_loc = loc_a and sum(1 for d in dc.get_machines(door_only=True) if d["location"].strip().lower() == loc_a.strip().lower()) == 1
     s.set("unlock_permissions", [])
@@ -108,7 +108,7 @@ try:
     # ── 4. permlevel: a Door Control user cannot change the table ───────────
     print("4. permlevel")
     frappe.set_user(TESTER)
-    s = frappe.get_doc("Door Alert Setting")
+    s = frappe.get_doc("Door Settings")
     before = [(r.door, r.users) for r in s.unlock_permissions]
     s.append("unlock_permissions", {"door": A, "users": TESTER})
     s.validate_higher_perm_levels()
@@ -118,11 +118,11 @@ try:
 
     # ── 5. endpoints, rules written in the DB (rolled back) ─────────────────
     print("5. endpoints")
-    frappe.db.delete("Door Unlock Permission", {"parenttype": "Door Alert Setting"})
+    frappe.db.delete("Door Unlock Permission", {"parenttype": "Door Settings"})
     for idx, (door, users) in enumerate([(A, OTHER), (B, f"{OTHER}, {TESTER.upper()}")], 1):
         frappe.get_doc({
-            "doctype": "Door Unlock Permission", "parent": "Door Alert Setting",
-            "parenttype": "Door Alert Setting", "parentfield": "unlock_permissions",
+            "doctype": "Door Unlock Permission", "parent": "Door Settings",
+            "parenttype": "Door Settings", "parentfield": "unlock_permissions",
             "idx": idx, "door": door, "users": users,
         }).db_insert()
 
@@ -143,10 +143,10 @@ try:
     check("unlock_all opens B", B in [x["device_name"] for x in r["results"] if x["success"]])
     check("unlock_all sent only to allowed doors", len(sent) == len(r["results"]))
 
-    frappe.db.delete("Door Unlock Permission", {"parenttype": "Door Alert Setting", "door": B})
+    frappe.db.delete("Door Unlock Permission", {"parenttype": "Door Settings", "door": B})
     frappe.get_doc({
-        "doctype": "Door Unlock Permission", "parent": "Door Alert Setting",
-        "parenttype": "Door Alert Setting", "parentfield": "unlock_permissions",
+        "doctype": "Door Unlock Permission", "parent": "Door Settings",
+        "parenttype": "Door Settings", "parentfield": "unlock_permissions",
         "idx": 2, "door": B, "users": OTHER,
     }).db_insert()
     # every other enabled door is still open to everyone -> only refused when ALL are denied

@@ -67,9 +67,9 @@ def _default_range(from_date, to_date):
 
 
 def _partner_user_id_from():
-    """Ngưỡng ID đối tác (từ số này trở lên) nếu Door Alert Setting bật `only_staff_user_ids`,
+    """Ngưỡng ID đối tác (từ số này trở lên) nếu Door Settings bật `only_staff_user_ids`,
     ngược lại None. Cùng tuỳ chọn mà door_alerts dùng để bỏ qua cảnh báo."""
-    setting = "Door Alert Setting"
+    setting = "Door Settings"
     if not frappe.db.get_single_value(setting, "only_staff_user_ids"):
         return None
     return cint(frappe.db.get_single_value(setting, "staff_user_id_limit")) or 6000
@@ -108,7 +108,7 @@ def store_door_punches(attendances, device_ip, d_from, d_to):
 
     for att in in_range:
         user_id = str(att.user_id).strip()
-        # ID đối tác (Door Alert Setting → Only Staff Fingerprint IDs): KHÔNG lưu. Máy giữ nguyên
+        # ID đối tác (Door Settings → Only Staff Fingerprint IDs): KHÔNG lưu. Máy giữ nguyên
         # lịch sử nên lần đọc sau gặp lại và lại bỏ qua — không mất gì, chỉ không vào ERP.
         if partner_from and user_id.isdigit() and int(user_id) >= partner_from:
             counts["partner_skipped"] += 1

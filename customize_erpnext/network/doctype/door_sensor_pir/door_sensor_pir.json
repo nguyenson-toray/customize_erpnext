@@ -1,0 +1,84 @@
+{
+ "actions": [],
+ "creation": "2026-12-17 16:00:00",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "istable": 1,
+ "field_order": [
+  "slot",
+  "gpio",
+  "location",
+  "enabled",
+  "last_state",
+  "last_motion"
+ ],
+ "fields": [
+  {
+   "fieldname": "slot",
+   "fieldtype": "Select",
+   "label": "Slot",
+   "options": "1\n2\n3",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "PIR input of the board: 1, 2 or 3"
+  },
+  {
+   "fieldname": "gpio",
+   "fieldtype": "Int",
+   "label": "GPIO",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "Fixed by the slot (standard pin map of every board: slot 1 = GPIO21, 2 = GPIO22, 3 = GPIO23)"
+  },
+  {
+   "fieldname": "location",
+   "fieldtype": "Data",
+   "label": "Location",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 3,
+   "description": "Area watched, e.g. Kitchen. Shown on /door_control and in Telegram"
+  },
+  {
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Enabled",
+   "default": "1",
+   "in_list_view": 1,
+   "columns": 1,
+   "description": "Off = the board does not read this input and reports from it are ignored"
+  },
+  {
+   "fieldname": "last_state",
+   "fieldtype": "Select",
+   "label": "Last State",
+   "options": "\nidle\nmotion",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "last_motion",
+   "fieldtype": "Datetime",
+   "label": "Last Motion",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 2
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-17 16:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Network",
+ "name": "Door Sensor PIR",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

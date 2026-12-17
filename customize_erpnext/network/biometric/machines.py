@@ -56,7 +56,7 @@ def _row_to_dict(row, settings):
         # a sensor counts only on doors where one is really wired (Sensor Installed)
         "has_door_sensor": bool(row.get("sensor_installed")) and (row.sensor_type or "None") in ("NO", "NC"),
         "allow_hold_close": bool(row.allow_hold_close),
-        # Door Alert Setting watches this door (default on)
+        # Door Settings watches this door (default on)
         "send_door_alerts": bool(row.send_door_alerts) if row.get("send_door_alerts") is not None else True,
     }
 

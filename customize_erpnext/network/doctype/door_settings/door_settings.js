@@ -1,9 +1,9 @@
 // Copyright (c) 2026, IT Team - TIQN and contributors
-// Door Alert Setting: buttons + status panel. Server side: customize_erpnext.network.door.alerts
+// Door Settings: buttons + status panel. Server side: customize_erpnext.network.door.alerts
 
 const DA_API = "customize_erpnext.network.door.alerts.";
 
-frappe.ui.form.on("Door Alert Setting", {
+frappe.ui.form.on("Door Settings", {
 	refresh(frm) {
 		set_door_options(frm);
 		render_status(frm);

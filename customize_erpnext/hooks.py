@@ -278,6 +278,12 @@ data_import_before_import = [
 # last door-sensor reading per door, quoted in the Telegram "device offline" alert
 persistent_cache_keys = ["door_control:last_sensor:", "biometric_device_log_sync:"]
 
+# Log Settings (daily run_log_clean_up) adds these to its table on its own and deletes older rows
+# through each DocType's clear_old_logs (user 17/12/2026): ESP32 sensor events 60 days; fingerprint
+# punches + ERP door commands (who entered / who opened remotely) 365 days. The days that apply
+# are the ones in Log Settings (a changed default here does not change an existing row).
+default_log_clearing_doctypes = {"Door Sensor Event": [60], "Door Access Log": [365], "Door Control Action": [365]}
+
 # Scheduler Events
 scheduler_events = {
     "hourly": [
@@ -290,7 +296,7 @@ scheduler_events = {
          # Chạy mỗi phút - Giải phóng RAM rembg sau 30 phút không dùng rembg để edit ảnh thẻ
         "* * * * *": [
             "customize_erpnext.api.employee.employee_utils.cleanup_rembg_sessions",
-            # Telegram door alerts — no-op while Door Alert Setting is off; the
+            # Telegram door alerts — no-op while Door Settings is off; the
             # check interval itself is configured in the setting
             "customize_erpnext.network.door.alerts.tick",
         ],

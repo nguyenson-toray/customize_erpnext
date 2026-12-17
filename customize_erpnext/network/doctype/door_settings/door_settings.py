@@ -1,14 +1,28 @@
 # -*- coding: utf-8 -*-
-# Settings of the Telegram door alerts (customize_erpnext.network.door.alerts).
-# Created switched OFF with no recipients on purpose: an admin fills in the
-# chats and turns it on (same rule as every alert/e-mail feature of this app).
+# Door Settings (Single; was "Door Alert Setting" + "Door Sensor Settings", merged 17/12/2026):
+# - Telegram alerts (customize_erpnext.network.door.alerts). Created switched OFF with
+#   no recipients on purpose: an admin fills in the chats and turns it on (same rule
+#   as every alert/e-mail feature of this app).
+# - Door sensor, Unlock Permissions (permlevel 1, read-only for Door Control).
+# - Firmware (OTA) of the ESP32 sensors (permlevel 2, System Manager only), served to
+#   the boards by customize_erpnext.network.door.sensor.firmware. The file must be
+#   Private: the build holds the Wi-Fi password and the API token.
+
+import hashlib
+import re
+from pathlib import Path
 
 import frappe
 from frappe import _
 from frappe.model.document import Document
 
+VERSION_RE = re.compile(r"^\d{1,3}\.\d{1,3}\.\d{1,3}$")
+ESP_IMAGE_MAGIC = 0xE9            # first byte of every ESP32 app image
+MAX_FIRMWARE_BYTES = 4 * 1024 * 1024
+OTA_FIELDS = ("target_firmware_version", "firmware_file")
 
-class DoorAlertSetting(Document):
+
+class DoorSettings(Document):
 	def onload(self):
 		# options of Unlock Permissions > Door (a Select filled by the form script):
 		# doors are rows of a Single, not documents, so a Link field cannot point at them
@@ -28,6 +42,7 @@ class DoorAlertSetting(Document):
 		for row in self.recipients or []:
 			row.chat_id = (row.chat_id or "").strip()
 		self._validate_unlock_permissions()
+		self._validate_firmware()
 		if self.enabled:
 			if not self.get_password("bot_token", raise_exception=False):
 				frappe.throw(_("Enter the Bot Token before enabling door alerts"))
@@ -93,3 +108,47 @@ class DoorAlertSetting(Document):
 				indicator="orange",
 				alert=True,
 			)
+
+	def _validate_firmware(self):
+		"""Firmware (OTA) tab. Checked only when it changed, so a Door Control user saving
+		the alert settings (no access to permlevel 2) is never blocked by the firmware."""
+		if not self.has_permlevel_access_to("firmware_file", permission_type="write"):
+			return
+		before = self.get_doc_before_save()
+		if before and all(before.get(f) == self.get(f) for f in OTA_FIELDS) and self.firmware_md5:
+			return
+
+		self.target_firmware_version = (self.target_firmware_version or "").strip() or None
+		version = self.target_firmware_version
+		if version and not VERSION_RE.match(version):
+			frappe.throw(_("Target Firmware Version must look like 1.0.2 (x.y.z)"))
+		if version and not self.firmware_file:
+			frappe.throw(_("Attach the Firmware File of version {0}").format(version))
+		if not self.firmware_file:
+			self.firmware_size = None
+			self.firmware_md5 = None
+			return
+		data = firmware_bytes(self.firmware_file)
+		self.firmware_size = len(data)
+		self.firmware_md5 = hashlib.md5(data).hexdigest()
+
+
+def firmware_bytes(file_url):
+	"""Content of the private .bin at file_url; throws if it is not one."""
+	if not file_url.startswith("/private/files/"):
+		frappe.throw(_("The Firmware File must be Private: it contains the Wi-Fi password and the API token. "
+		               "Remove it, delete the public file and upload it again with Private ticked."))
+	if not file_url.lower().endswith(".bin"):
+		frappe.throw(_("The Firmware File must be the .bin of the build"))
+	name = frappe.db.get_value("File", {"file_url": file_url}, "name")
+	if not name:
+		frappe.throw(_("File {0} not found").format(file_url))
+	path = Path(frappe.get_doc("File", name).get_full_path())
+	if not path.is_file():
+		frappe.throw(_("File {0} is missing on disk").format(file_url))
+	data = path.read_bytes()
+	if not data or data[0] != ESP_IMAGE_MAGIC:
+		frappe.throw(_("{0} is not an ESP32 firmware image").format(file_url))
+	if len(data) > MAX_FIRMWARE_BYTES:
+		frappe.throw(_("The Firmware File is larger than {0} MB").format(MAX_FIRMWARE_BYTES // (1024 * 1024)))
+	return data

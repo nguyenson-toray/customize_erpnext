@@ -12,6 +12,8 @@
   "column_break_main",
   "event_time",
   "event",
+  "pir_slot",
+  "pir_location",
   "received_at"
  ],
  "fields": [
@@ -32,7 +34,7 @@
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "State",
-   "options": "open\nclosed\nfault",
+   "options": "open\nclosed\nfault\nmotion",
    "read_only": 1,
    "reqd": 1
   },
@@ -62,8 +64,22 @@
    "fieldname": "event",
    "fieldtype": "Select",
    "label": "Event",
-   "options": "boot\nchange\nheartbeat",
+   "options": "boot\nchange\nheartbeat\nmotion",
    "read_only": 1
+  },
+  {
+   "fieldname": "pir_slot",
+   "fieldtype": "Int",
+   "label": "PIR Slot",
+   "read_only": 1,
+   "depends_on": "eval:doc.state=='motion'"
+  },
+  {
+   "fieldname": "pir_location",
+   "fieldtype": "Data",
+   "label": "PIR Location",
+   "read_only": 1,
+   "depends_on": "eval:doc.state=='motion'"
   },
   {
    "fieldname": "received_at",
@@ -74,7 +90,7 @@
  ],
  "in_create": 1,
  "links": [],
- "modified": "2026-11-03 10:16:50.431580",
+ "modified": "2026-12-17 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "Network",
  "name": "Door Sensor Event",

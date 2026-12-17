@@ -7,7 +7,7 @@ Door controllers are rows of Attendance Machine Setting with `is_door_control`
 ticked. They are kept apart from attendance (see network/biometric/machines.py):
 this module is the only place that talks to them besides the fingerprint push
 dialog. Every endpoint requires the `Door Control` role; unlocking a door also
-requires Door Alert Setting > Unlock Permissions to allow the user (can_unlock).
+requires Door Settings > Unlock Permissions to allow the user (can_unlock).
 
 Facts measured on a real F21Lite (fw 6.60, ZMM220_TFT) on 2026-10-08:
 - pyzk only has `unlock(seconds)`: it pulses the lock relay for N seconds.
@@ -39,6 +39,7 @@ lock's re-lock delay). With the sensor, the page shows Door open / closed.
 import hashlib
 import re
 import time
+from datetime import datetime, timedelta
 from concurrent.futures import ThreadPoolExecutor
 
 import frappe
@@ -67,11 +68,15 @@ HOLD_OPEN_SECONDS = 15 * 60  # "Hold open" = one long unlock; firmware maximum n
 HOLD_CLOSE_ENABLED = False
 FETCH_RANGE_DAYS = 30
 TIMELINE_LIMIT = 150
+# all-doors timeline: at most this many ESP32 sensor events, so a busy door (canteen: hundreds of
+# open/close a day) cannot push the fingerprint punches / ERP commands of the F21 doors out of the
+# list. Filtering on one sensor shows it in full (up to `limit`).
+SENSOR_TIMELINE_CAP = 30     # door state changes; motion events have their own cap of the same size
 
 # Raw CMD_DOORSTATE_RRQ byte -> door state: the byte meaning "closed" is Door Alert
 # Setting.sensor_locked_value (0 on Production .50, 19/10/2026; devices with nothing
 # wired answer 0x01). Calibrate with "Read Sensors Now" when a sensor is wired.
-# Every sensor feature is off unless Door Alert Setting.use_lock_sensor is ticked,
+# Every sensor feature is off unless Door Settings.use_lock_sensor is ticked,
 # and per door unless its row has Sensor Installed.
 SENSOR_SETTLE_S = 0.8        # let the door / bolt move before reading the sensor after a command
 # last door state read from the sensor: shown on the offline card and in the Telegram
@@ -107,7 +112,7 @@ def mask_ip(text):
     return _IP_RE.sub("•••", str(text))
 
 
-# Who may unlock which door: Door Alert Setting > Unlock Permissions (29/10/2026).
+# Who may unlock which door: Door Settings > Unlock Permissions (29/10/2026).
 # Every Door Control user still SEES every door; only the commands that release a
 # lock (Unlock, Hold open, Close, Open all) are refused. A door with no row, or a row
 # whose Users is empty, is unlockable by everyone with the role. The table is
@@ -129,7 +134,7 @@ def unlock_rules():
     Read from the DB on every call (one small query): never stale after a save."""
     rows = frappe.get_all(
         "Door Unlock Permission",
-        filters={"parenttype": "Door Alert Setting", "parentfield": "unlock_permissions"},
+        filters={"parenttype": "Door Settings", "parentfield": "unlock_permissions"},
         fields=["door", "users"],
     )
     return {r.door: (set(split_users(r.users)) or None) for r in rows}
@@ -156,9 +161,9 @@ def _require_unlock(door):
 
 
 def lock_sensor_enabled():
-    """Door Alert Setting → Use Door Sensor: master switch of every sensor feature."""
+    """Door Settings → Use Door Sensor: master switch of every sensor feature."""
     try:
-        return bool(frappe.db.get_single_value("Door Alert Setting", "use_lock_sensor"))
+        return bool(frappe.db.get_single_value("Door Settings", "use_lock_sensor"))
     except Exception:
         return False
 
@@ -172,8 +177,8 @@ def _apply_sensor_flag(doors):
 
 
 def sensor_closed_value():
-    """Door Alert Setting → Sensor Value When Closed: the raw byte meaning "door closed"."""
-    value = frappe.db.get_single_value("Door Alert Setting", "sensor_locked_value")
+    """Door Settings → Sensor Value When Closed: the raw byte meaning "door closed"."""
+    value = frappe.db.get_single_value("Door Settings", "sensor_locked_value")
     return 1 if value in (None, "") else frappe.utils.cint(value)
 
 
@@ -482,6 +487,13 @@ def get_doors(force=0):
     return {
         "doors": [_door_payload(d, probes.get(d["device_name"], {}), rules) for d in doors]
         + door_sensor.page_cards(show_ip=can_see_ip()),
+        "buzzer_mute": door_sensor.buzzer_mute_available(),
+        # top bar "Working hours until … / After hours until …" (None: hours not set); PIR motion is
+        # highlighted on the whole card only outside working hours (same rule as the buzzer)
+        "hours": (banner := hours_banner(now_datetime())),
+        "after_hours": bool(banner and banner["after_hours"]),
+        # Door Settings > Motion Sounds the Buzzer: the page offers "Mute buzzer" only where it sounds
+        "pir_buzzer": bool(frappe.db.get_single_value("Door Settings", "pir_motion_buzzer")),
         "server_time": str(now_datetime()),
     }
 
@@ -682,9 +694,123 @@ def get_timeline(device_name=None, limit=TIMELINE_LIMIT):
             "error": mask_ip(a.error),
         }
         for a in actions
-    ] + door_sensor.timeline_events(sensors, limit)
+    ] + door_sensor.timeline_events(sensors, limit if device_name else min(limit, SENSOR_TIMELINE_CAP))
     events.sort(key=lambda e: e["timestamp"], reverse=True)
     events = events[:limit]
     for e in events:
         e["timestamp"] = str(e["timestamp"])
     return {"events": events}
+
+
+# ---------------------------------------------------------------------------
+# ESP32 buzzer mute (17/12/2026): any /door_control user; the board learns it at its
+# next heartbeat (<= 60 s). Telegram alerts are not affected (they have Mute Until).
+# ---------------------------------------------------------------------------
+
+MUTE_CHOICES = {"30m": timedelta(minutes=30), "1h": timedelta(hours=1), "2h": timedelta(hours=2)}
+NEXT_WORK_START = "next_work_start"
+
+
+def _mute_until(duration, now):
+    if duration in MUTE_CHOICES:
+        return now + MUTE_CHOICES[duration]
+    if duration == NEXT_WORK_START:
+        return next_work_start(now)
+    frappe.throw(_("Unknown mute duration {0}").format(repr(str(duration))[:40]))
+
+
+def hours_banner(now):
+    """{"after_hours": bool, "until": "YYYY-MM-DD HH:MM:SS" | None} for the page's top bar;
+    None when Door Settings has no working hours. until = end of the current working period,
+    or the next work start (days off skipped) when outside."""
+    from customize_erpnext.network.door import hours
+
+    start, end = (frappe.db.get_single_value("Door Settings", f) for f in ("work_start_time", "work_end_time"))
+    if not (start and end):
+        return None
+    after = door_sensor.out_of_hours(now)
+    if after:
+        until = next_work_start(now)
+    else:
+        start, end = hours.to_time(start), hours.to_time(end)
+        if start == end:
+            until = None                                         # round the clock
+        elif start < end or now.time() < end:
+            until = datetime.combine(now.date(), end)
+        else:                                                    # overnight, before midnight
+            until = datetime.combine(now.date() + timedelta(days=1), end)
+    return {"after_hours": after, "until": str(until) if until else None}
+
+
+def next_work_start(now):
+    """Start of the next working period after `now`, skipping days off (Sundays and
+    holidays nobody checked in on). Fallback: 12 h."""
+    from customize_erpnext.network.door import hours
+
+    start = frappe.db.get_single_value("Door Settings", "work_start_time")
+    if start:
+        start = hours.to_time(start)
+        for i in range(15):
+            day = now.date() + timedelta(days=i)
+            at = datetime.combine(day, start)
+            if at > now and not hours.is_day_off(day):
+                return at
+    return now + timedelta(hours=12)
+
+
+def _require_mute_available():
+    if not frappe.db.get_single_value("Door Settings", "allow_buzzer_mute"):
+        frappe.throw(_("Muting buzzers is switched off in Door Settings"))
+    if not door_sensor.buzzer_mute_available():
+        frappe.throw(_("Buzzers are silent during working hours: nothing to mute"))
+
+
+def _set_mute(names, until):
+    user = frappe.session.user
+    text = (_("Buzzer muted until {0}").format(frappe.utils.format_datetime(until, "dd/MM HH:mm"))
+            if until else _("Buzzer unmuted"))
+    for name in names:
+        frappe.db.set_value("Door Sensor", name, {"buzzer_muted_until": until, "buzzer_muted_by": user if until else None},
+                            update_modified=False)
+        frappe.get_doc({"doctype": "Comment", "comment_type": "Info", "reference_doctype": "Door Sensor",
+                        "reference_name": name, "content": text}).insert(ignore_permissions=True)
+
+
+def _enabled_sensor(sensor_id):
+    if not frappe.db.get_value("Door Sensor", {"name": sensor_id, "enabled": 1}):
+        frappe.throw(_("Door sensor {0} not found").format(sensor_id), frappe.DoesNotExistError)
+    return sensor_id
+
+
+@frappe.whitelist(methods=["POST"])
+def mute_buzzer(sensor_id, duration):
+    _check_access()
+    _require_mute_available()
+    until = _mute_until(duration, now_datetime())
+    _set_mute([_enabled_sensor(sensor_id)], until)
+    return {"muted_until": str(until)}
+
+
+@frappe.whitelist(methods=["POST"])
+def unmute_buzzer(sensor_id):
+    _check_access()
+    _set_mute([_enabled_sensor(sensor_id)], None)
+    return {"muted_until": None}
+
+
+@frappe.whitelist(methods=["POST"])
+def mute_all_buzzers(duration):
+    _check_access()
+    _require_mute_available()
+    until = _mute_until(duration, now_datetime())
+    names = [s.name for s in door_sensor.get_sensors()]
+    _set_mute(names, until)
+    return {"muted_until": str(until), "count": len(names)}
+
+
+@frappe.whitelist(methods=["POST"])
+def unmute_all_buzzers():
+    _check_access()
+    names = [s.name for s in door_sensor.get_sensors() if door_sensor.is_muted(s.buzzer_muted_until)]
+    _set_mute(names, None)
+    return {"count": len(names)}

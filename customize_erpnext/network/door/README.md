@@ -17,7 +17,7 @@ và xem nhật ký ra vào. Chạy thật từ 08/10/2026.
 |---|---|
 | URL | `/door_control` (trang `www`, không phải Desk Page) |
 | Quyền | Role **`Door Control`** — trang + mọi API đều `frappe.only_for("Door Control")`. Role không gán cho ai ⇒ mặc định chỉ Administrator (Administrator có mọi role). Người không có role: trang 403, API `PermissionError` |
-| Quyền mở từng cửa (29/10/2026) | Door Alert Setting › tab **Unlock Permissions** (bảng con `Door Unlock Permission`: Door = Select máy cửa, options do `onload` gửi + JS đổ vào; Users = User ID gõ tay, cách nhau dấu phẩy). Ai có role vẫn **thấy mọi cửa**; chỉ chặn Unlock / Hold open / Close (server `_require_unlock`, nút bị tắt trên trang). Mở tất cả **bỏ qua** cửa không có quyền (trả `skipped`). Cửa không có dòng hoặc Users trống = mọi user Door Control. Administrator luôn được. Bảng ở **permlevel 1**: chỉ System Manager sửa, Door Control chỉ xem (Door Control vốn SỬA được Door Alert Setting). Lưu sẽ chuẩn hoá: Door nhận cả Location (nếu duy nhất) → Device Name, user không tồn tại → throw, user thiếu role → cảnh báo. Đổi Device Name trong Attendance Machine Setting tự cập nhật bảng (`on_update`), nếu không cửa đổi tên sẽ im lặng mở cho tất cả. Test: `test_unlock_permission.py` (không kết nối máy) |
+| Quyền mở từng cửa (29/10/2026) | Door Settings › tab **Unlock Permissions** (bảng con `Door Unlock Permission`: Door = Select máy cửa, options do `onload` gửi + JS đổ vào; Users = User ID gõ tay, cách nhau dấu phẩy). Ai có role vẫn **thấy mọi cửa**; chỉ chặn Unlock / Hold open / Close (server `_require_unlock`, nút bị tắt trên trang). Mở tất cả **bỏ qua** cửa không có quyền (trả `skipped`). Cửa không có dòng hoặc Users trống = mọi user Door Control. Administrator luôn được. Bảng ở **permlevel 1**: chỉ System Manager sửa, Door Control chỉ xem (Door Control vốn SỬA được Door Settings). Lưu sẽ chuẩn hoá: Door nhận cả Location (nếu duy nhất) → Device Name, user không tồn tại → throw, user thiếu role → cảnh báo. Đổi Device Name trong Attendance Machine Setting tự cập nhật bảng (`on_update`), nếu không cửa đổi tên sẽ im lặng mở cho tất cả. Test: `test_unlock_permission.py` (không kết nối máy) |
 | Shortcut Desk | `desktop_icon/door_control.json` (roles: Door Control) **+** `workspace_sidebar/door_control.json` |
 
 🔴 Desktop Icon kiểu `Link` (v16) chỉ hiện khi có **Workspace Sidebar CÙNG TÊN** và sidebar có ≥1 item
@@ -95,7 +95,7 @@ Service chấm công tự động `erpnext-sync-all` (`apps/biometric-attendance
 | `unlock_door(device_name)` | POST | `conn.unlock(unlock_seconds)` + ghi Door Control Action |
 | `hold_open` / `close_door` | POST | **Tạm tắt** (`HOLD_CLOSE_ENABLED = False`) — throw |
 | `unlock_all()` | POST | Mở mọi cửa song song (cửa offline không làm chậm cửa khác) |
-| `fetch_logs(device_name=None, force=0)` | POST | Đọc log máy → Door Access Log (30 ngày gần nhất). So số record với lần trước, không đổi thì bỏ qua. Không xoá log trên máy. `access.store_door_punches` chỉ lưu ID **khớp nhân viên** (từ 29/10/2026: ID không khớp = đối tác chấm công, bỏ qua như ID ≥ ngưỡng đối tác ⇒ "Unknown Fingerprint ID" của Door Alert Setting không còn tác dụng, đã ẩn) và ghi `device_name` theo IP lúc lưu (IP vẫn permlevel 1, chỉ Administrator thấy) |
+| `fetch_logs(device_name=None, force=0)` | POST | Đọc log máy → Door Access Log (30 ngày gần nhất). So số record với lần trước, không đổi thì bỏ qua. Không xoá log trên máy. `access.store_door_punches` chỉ lưu ID **khớp nhân viên** (từ 29/10/2026: ID không khớp = đối tác chấm công, bỏ qua như ID ≥ ngưỡng đối tác ⇒ "Unknown Fingerprint ID" của Door Settings không còn tác dụng, đã ẩn) và ghi `device_name` theo IP lúc lưu (IP vẫn permlevel 1, chỉ Administrator thấy) |
 | `get_timeline(device_name=None, limit=150)` | GET | Gộp Door Access Log + Door Control Action + Door Sensor Event (`kind: "sensor"`), mới nhất trước |
 
 Lệnh lỗi **không throw** mà trả `{success: False}` — để dòng Failed của Door Control Action vẫn được
@@ -194,7 +194,7 @@ cho đúng file JSON); `index.html` không cần restart.
 
 Plan + quyết định: `.claude/plans/door_alerts.md`.
 
-- **Setting:** Single `Door Alert Setting` (module Network) — tạo **TẮT**, bảng `recipients`
+- **Setting:** Single `Door Settings` (module Network) — tạo **TẮT**, bảng `recipients`
   (`Door Alert Recipient`: label, chat_id, enabled); bot token là field Password.
   Nút: **Send Test Message** (gửi được cả khi tắt) · **Get Chat ID** (đọc `getUpdates`, cần gõ
   `/start@<bot>` trong group trước vì bot ở privacy mode; group nâng cấp supergroup → id mới) ·
@@ -243,7 +243,7 @@ Plan + quyết định: `.claude/plans/door_alerts.md`.
 
 Plan: `.claude/plans/door_sensor.md`.
 
-- **Cờ tổng** `Door Alert Setting.use_lock_sensor` (mặc định TẮT): tắt ⇒ `door_control._apply_sensor_flag`
+- **Cờ tổng** `Door Settings.use_lock_sensor` (mặc định TẮT): tắt ⇒ `door_control._apply_sensor_flag`
   ép `has_door_sensor = False` ⇒ không đọc sensor/DSM, trang + form + Telegram không hiện gì về sensor.
 - **Ánh xạ**: `sensor_locked_value` (Select 1/0, mặc định 1) thay hằng `SENSOR_STATES`.
   `door_control.sensor_reading(door, probe)` → ("locked"/"unlocked"/None, mismatch) — dùng chung cho
@@ -346,6 +346,7 @@ Content-Type: application/json
 | Sự kiện | Điều kiện | kind |
 |---|---|---|
 | Door opened / Door opened after hours | Door Sensor Event `open` tạo trong cửa sổ, `sensor_open_alert` = After Hours / Always | door |
+| Door closed after hours (16/12/2026) | Event `open → closed` ngoài giờ, `sensor_open_alert` ≠ Off; kèm "open for X" (từ Event `open` trước đó). Không bao giờ trong giờ, kể cả Always. Bỏ qua nếu cùng lượt đã có "Door closed" của luồng left-open (`skip_closed`) | door |
 | Door left open after hours / still open / closed | `alert_not_locked_after_hours` (không cần Use Door Sensor), mở ≥ 2 phút ngoài giờ tính từ `last_state_change`, nhắc mỗi `not_locked_repeat_minutes` | door |
 | Door sensor fault / working again | Event `fault` hoặc `previous_state = fault`, `alert_sensor_fault` | device |
 | Door sensor offline / back online | `now − last_seen > offline_after_minutes`, `alert_device_offline`; tin offline kèm trạng thái cuối | device |
@@ -407,19 +408,157 @@ Lưu ý: lệnh test ghi dữ liệu thật (Event + IP giả trên Door Sensor)
 - Cảnh báo cho cửa đông người: để `sensor_open_alert = Off`, dùng "Door Open After Hours" (chỉ báo khi bị bỏ mở quá N phút
   ngoài giờ); không muốn cảnh báo gì ⇒ bỏ tick *Send Door Alerts* trên Door Sensor.
 
+### Cửa Canteen (16/12/2026)
+
+- Board ESP32-C6-DevKitC-1-N8 + cảm biến từ 2 dây NC (~1 m) + 3 LED (Vf 3,6/3,6/3,9 V ⇒ cấp 5 V qua transistor) +
+  UPS mini (adapter 5 V cấp board, 18650 dự phòng). Firmware: Claude Desktop trên máy Windows của user (VS Code +
+  PlatformIO); spec + bản tham khảo fw 2.0.0 ở `apps/customize_erpnext/firmware/door_sensor_esp32c6/`.
+- Door Sensor `production_canteen` (giữ id), Location **Canteen**. Door Settings: `sensor_open_alert = After Hours`
+  (user: chỉ cảnh báo đóng/mở ngoài giờ), giữ `alert_not_locked_after_hours` + offline.
+- Nhật ký "tất cả cửa": tối đa `SENSOR_TIMELINE_CAP` = 30 sự kiện cảm biến (`control.get_timeline`); lọc 1 cảm biến thì đủ `limit`.
+- Door Sensor Event tự xoá sau 90 ngày: `hooks.default_log_clearing_doctypes` + `DoorSensorEvent.clear_old_logs`;
+  job hằng ngày `run_log_clean_up` tự thêm vào Log Settings (không cần migrate, cần restart).
+- Chuỗi Let's Encrypt đổi sang thế hệ Y (16/12/2026): `erp.tiqn.com.vn` ← YE1 ← Root YE ← ISRG Root X2 ← ISRG Root X1
+  (cross-sign) ⇒ board tin cả X1 + X2.
+- GĐ2 (sau): mất điện / pin yếu — board gửi `power` + `battery_mv` (server hiện bỏ qua trường lạ).
+
+### OTA — cập nhật firmware qua mạng (16/12/2026)
+
+- **Door Settings → tab Firmware (OTA)** (permlevel 2, chỉ System Manager; Door Control không thấy tab):
+  `target_firmware_version` (x.y.z) + `firmware_file` (Attach) + `firmware_size`/`firmware_md5` tự tính khi Save
+  (chỉ khi 2 field OTA đổi ⇒ Door Control lưu phần cảnh báo không bị chặn). Save chặn: version sai dạng, có version mà thiếu file, file
+  **Public**, không phải `.bin`, byte đầu ≠ `0xE9` (không phải ảnh app ESP32), > 4 MB. Target trống = tắt OTA.
+- `report`: chỉ **heartbeat** của sensor enabled (ok=true), `fw` khác target (so "khác", không phải "mới hơn" ⇒ hạ
+  cấp được) ⇒ thêm `"ota": {"version", "url", "size", "md5"}`. Không có OTA ⇒ response y như cũ.
+- `url` = `https://erp.tiqn.com.vn:8888/api/method/customize_erpnext.network.door.sensor.firmware?version=x.y.z`
+  (`get_url`, lấy `host_name` của site). Endpoint GET, role Door Sensor (board gửi cùng header token), chỉ trả đúng
+  version đang là target (khác ⇒ 404), header `x-MD5` (HTTPUpdate Arduino tự kiểm) + `Cache-Control: no-store`.
+- **Vì sao không `/files/`**: nginx serve `/files/` thẳng, không đăng nhập, ra Internet; file `.bin` chứa nguyên văn
+  mật khẩu Wi-Fi + API token (`secrets.h` biên dịch vào).
+- Vòng lặp rollback (bản mới lỗi → quay về bản cũ → server lại offer): **firmware** lưu version đã rollback vào NVS và
+  bỏ qua nó tới khi target đổi sang version khác. Server không theo dõi việc này.
+- Quy trình: build → upload `.pio/build/<env>/firmware.bin` vào Door Settings → Firmware (OTA) (tick **Private**) → nhập version
+  = `FW_VERSION` của bản build → Save. Board cập nhật ở heartbeat kế tiếp (≤ 60 s), Door Sensor > Firmware đổi sang
+  version mới. Xong có thể xoá target để tắt OTA.
+- ⚠ File đính vào Door Settings ⇒ ai đọc được Door Settings (role Door Control) cũng mở được firmware.bin ở khung
+  Attachments (`File.has_permission` theo quyền đọc doc cha, không xét permlevel). User chấp nhận 17/12.
+
+### Gộp DocType: Door Settings (17/12/2026)
+
+`Door Alert Setting` + `Door Sensor Settings` → 1 Single **Door Settings**, 4 tab: Telegram Alerts · Door Sensor ·
+Unlock Permissions (permlevel 1) · Firmware (OTA) (permlevel 2). Patch `customize_erpnext.patches.merge_door_settings`
+(post_model_sync, idempotent): chuyển tabSingles, dòng con (Door Alert Recipient, Door Unlock Permission), Bot Token
+(`__Auth`), File, Version, Comment rồi xoá 2 DocType cũ. Trên erp.tiqn.local chạy riêng bằng `run_single` (không
+`bench migrate`: cây làm việc có DocType JSON chưa commit của session khác). Sidebar Devices and Security: Door Settings
++ Door Sensor.
+
+Bố trí lại 17/12 (chỉ đổi thứ tự/tab/nhãn, fieldname giữ nguyên): **Overview** (Enabled, Mute Until, Status, Working
+Hours, Runtime) · **Telegram** (Bot, Recipients, Schedule) · **Alert Rules** (Door Opened: ERP / vân tay / ESP32 / bỏ
+mở ngoài giờ; Other Events: mở tất cả, lệnh lỗi, offline, lỗi cảm biến) · **Devices** (F21 Door Sensor, Fingerprint
+IDs) · Unlock Permissions · Firmware (OTA). `offline_after_minutes` bỏ depends_on (cũng là ngưỡng offline của ESP32).
+
+### Tin Telegram: 1 sự kiện = 1 dòng (17/12/2026)
+
+Bỏ tiêu đề "🚪 Door alert — …" (Telegram đã hiện giờ), không giây, không IP. Mẫu `icon <b>Office Door</b>: Việc HH:MM · chi tiết`
+(user chốt 17/12: thêm chữ "Door" sau Location, bỏ nếu tên đã có "door"); "(after working hours)" chỉ ghi khi chế độ là Always (đổi từ "(after hours)" 17/12, cả "N after working hours" / "N motion after working hours" trong tổng hợp ngày).
+Ngôn ngữ vẫn theo System Settings (đang `en`, user giữ tiếng Anh).
+
+| Sự kiện | Tin |
+|---|---|
+| Cửa bỏ mở / nhắc / đã đóng | 🔴 **Production Door**: Open since 20:10 · 🔴 **Production Door**: Still open · 1 h 0 min · 🟢 **Production Door**: Closed · open 1 h 15 min |
+| Mất kết nối / có lại (F21 + ESP32) | 🔴 **Office Door**: Offline since 17:25 · last: door closed · 🟢 **Office Door**: Back online · offline 40 min |
+| Mở từ ERP | 🟠 **IT Door**: Opened from ERP 21:00 · Nguyen Van A (🔓 trong giờ khi Always) |
+| Lệnh mở lỗi / mở tất cả | ⚠️ **IT Door**: Open failed 21:00 · Nguyen Van A · timed out · 🔴 Open all doors 21:00 · Nguyen Van A · 2/3 · failed: IT |
+| Vân tay | 🟠 **IT Door**: Fingerprint 08:24 · Nguyen Van A (TIQN-0148) · 🟠 **IT Door**: Unknown fingerprint 21:00 · ID 512 |
+| Cảm biến ESP32 | 🟠 **Canteen Door**: Opened 21:04 · 🟢 **Canteen Door**: Closed 21:06 · open 2 min · ⚠️ **Canteen Door**: Sensor fault 21:00 · check the wiring |
+
+### Buzzer: `alarm` trong heartbeat + ngày nghỉ (17/12/2026)
+
+- `report` heartbeat **và change** (sensor enabled) trả thêm `"alarm": true|false` = ngoài / trong giờ làm. boot, sensor
+  tắt: không có field. Buzzer kêu ⇒ board heartbeat mỗi 10 s (không có rate limit nào ở nginx / Frappe cho method này). Board chỉ kêu khi cửa mở và alarm cuối = true; không có field = không kêu.
+- Giờ làm chung 1 chỗ: `network/door/hours.py` (`in_work_hours`, `is_day_off`), dùng cho cả Telegram lẫn buzzer.
+  **Chủ nhật + ngày lễ = ngoài giờ cả ngày** (user chọn 17/12, áp cho cả Telegram). Ngày nghỉ lấy từ Holiday List
+  phủ ngày đó (ưu tiên list mặc định của Company; không list nào phủ = không nghỉ). Ca qua nửa đêm tính theo ngày
+  bắt đầu ca. Chưa đặt giờ làm ⇒ alarm false.
+- Ngày nghỉ mà **có ≥ 1 Employee Checkin** trong ngày (tăng ca; bảo vệ không chấm công) = ngày làm bình thường
+  (user 17/12). `has_checkins` cache Redis 5 phút (không có index bắt đầu bằng `time`: ngày trống quét ~0,2 s).
+  Chấm công về theo chu kỳ auto pull ⇒ sáng CN tăng ca có thể kêu tới lần pull đầu tiên.
+- **Tắt buzzer từ /door_control** (17/12): thẻ ESP32 có nút Mute buzzer / Unmute buzzer; thanh "Door sensor buzzers"
+  dưới lưới thẻ: Mute all / Unmute all. Thời gian: 30 phút · 1 giờ · 2 giờ · tới đầu giờ làm kế tiếp (bỏ ngày nghỉ không
+  ai chấm công; `control.next_work_start`). Ai vào được trang (role Door Control) đều bấm được. Lưu ở Door Sensor
+  `buzzer_muted_until` + `buzzer_muted_by` (read-only), mỗi lần bấm 1 Comment Info trên Door Sensor; hết giờ tự bật lại.
+  Board nhận ở heartbeat kế tiếp (≤ 60 s). Không ảnh hưởng Telegram. Endpoint: `control.mute_buzzer(sensor_id, duration)`,
+  `unmute_buzzer`, `mute_all_buzzers(duration)`, `unmute_all_buzzers` (duration = 30m / 1h / 2h / next_work_start).
+- Door Settings → Devices → **Allow Muting Buzzers** (mặc định bật). Nút/thanh tắt buzzer CHỈ hiện khi setting bật **và
+  đang ngoài giờ làm** (`sensor.buzzer_mute_available`, cờ `buzzer_mute` trong `get_doors`): trong giờ cửa được mở,
+  buzzer vốn tắt (user 17/12). Setting tắt ⇒ ẩn nút, API mute báo lỗi, mọi lệnh tắt đang chạy bị bỏ qua (alarm theo giờ).
+- ⚠ Holiday List 2027 (17/12) mới có Chủ nhật, chưa có ngày lễ; Company vẫn gắn list 2026 (hết 25/12) — code tự lấy
+  list phủ ngày nên vẫn chạy, nhưng HR cần nhập lễ 2027.
+
+### PIR + định danh board bằng MAC (17/12/2026)
+Plan: `.claude/plans/door_sensor_pir.md` (bản 5). Firmware: HANDOFF.md mục "Firmware 1.0.0". Bản phát hành đầu tiên = **1.0.0** (user 17/12: đánh số lại;
+  các bản test 1.0.x/1.1.x trước đó bỏ). Target Firmware Version trên ERP phải giống hệt FW_VERSION trong .bin.
+- **Bảng chân chuẩn** cho mọi board (1 firmware, OTA cả loạt): cửa 2, LED 18/19/20, buzzer 10, PIR 21/22/23
+  (`sensor.BOARD_PINS`, `sensor.PIR_GPIO`). ERP không cấu hình chân.
+- **Door Sensor → PIR Motion Sensors** (child `Door Sensor PIR`, ≤ 3 dòng): Slot 1/2/3 (GPIO tự điền), Location,
+  Enabled, Last State / Last Motion (server ghi; Last State về `idle` nhờ `"pir"` BẮT BUỘC trong mọi heartbeat
+  của firmware — user 17/12; trang /door_control hiện "Motion" khi Last State = motion VÀ Last Motion ≤ 2 phút — board báo yên là Idle ngay;
+  firmware gửi heartbeat ngay khi khe hết chuyển động). Board chỉ đọc khe Enabled (`pirs` trong response boot/heartbeat).
+- **Board MAC** (unique, read-only): report có `mac` ⇒ tìm theo MAC; `door_id` + `mac` ⇒ gắn MAC vào bản ghi chưa
+  có MAC; MAC lạ ⇒ Door Sensor TẮT `c6-ddeeff` + Error Log. Bản ghi đã gắn MAC khác ⇒ không dùng chung.
+- **Motion**: trong giờ làm chỉ cập nhật Last Motion; ngoài giờ ghi Door Sensor Event (state/event `motion`,
+  `pir_slot`, `pir_location`; ≤ 1 / PIR / 50 s) ⇒ `alerts._sensor_motion_events`: 🟠 `Canteen Door: Motion ·
+  Kitchen 21:04` (17/12 đổi thành `🟠 📍 Kitchen: Motion 21:04 (board Canteen)`), 1 tin / PIR / đợt (đợt hết khi yên 15 phút, `MOTION_QUIET_MINUTES`), KHÔNG nhắc lại (user:
+  xem /door_control). Tổng hợp ngày: "N motion after working hours". Response `motion` có `alarm`.
+- Door Settings → Alert Rules → **Motion (PIR)**: Motion Alert (Off / After Hours), Motion Sounds the Buzzer
+  (`pir_buzzer` trong response). Không có tamper (user bỏ).
+- /door_control: thẻ ESP32 mỗi PIR 1 dòng (`Kitchen · Motion 21:04` nếu ≤ 2 phút, `Idle · last motion …`);
+  nhật ký có "Motion · Kitchen".
+
+### UI ưu tiên 1 cho bảo vệ dùng điện thoại (17/12/2026)
+Plan: `.claude/plans/door_control_ui_p1.md` (bản 2). Chưa dịch (user: để sau).
+- Font hệ thống (bỏ Google Fonts). Màu: đóng xanh lá · mở cam · chuyển động tím · lỗi đỏ · offline xám; nút ⓘ = chú thích.
+- Thanh giờ làm dưới thanh đầu (`get_doors.hours` = `control.hours_banner`): trong giờ "Working hours · until 22:20";
+  ngoài giờ nền chàm "After working hours · alarms on · until 07:30 tomorrow" + Mute all / Unmute all (thay thanh buzzer cũ).
+- Nhóm **Needs attention** (mức 1 báo động ngoài giờ: cửa mở / chuyển động, cả cửa F21 mở ngoài giờ · 2 lỗi cảm
+  biến · 3 offline) rồi **Doors with lock** / **Monitored doors**. Nhãn tóm tắt bấm để lọc (online / open / motion /
+  fault / offline / muted), lọc tự bỏ khi không còn cửa nào.
+- Kiểm hình: `chromium/chrome-linux/headless_shell --screenshot` trên bản HTML đã thay Jinja + giả `fetch`.
+- Nhiều cửa trên điện thoại (17/12, plan `door_control_ui_compact.md`): < 640 px, cửa ngoài Needs attention là 1 dòng
+  (F21 có nút Unlock ngay trên dòng; chạm dòng = thẻ đầy đủ, 1 thẻ mỗi lần, nút ⌃ thu lại). "Mute buzzer" chỉ trên
+  thẻ có buzzer đang kêu (ngoài giờ: cửa mở, hoặc chuyển động khi Motion Sounds the Buzzer bật — `get_doors.pir_buzzer`);
+  thẻ đang tắt vẫn có Unmute. 10 cửa: ~2 màn hình thay vì ~4.
+- **Motion zones tách khỏi cửa** (17/12, user: vùng PIR giám sát có thể khác khu vực cửa): mỗi PIR bật = 1 thẻ vùng
+  (📍 Location, Motion / No motion, "PIR n · board X", Last motion), dựng ở trình duyệt từ `pirs` của thẻ ESP32.
+  Chuyển động ngoài giờ ⇒ thẻ vùng vào Needs attention (tím); còn lại ở nhóm **Motion zones** (điện thoại: 1 dòng).
+  Thẻ vùng KHÔNG có nút buzzer (user: chỉ cần biết vùng có chuyển động hay không) — tắt buzzer bằng Mute all.
+  Telegram theo vùng: `🟠 📍 Line 8: Motion 21:04 (board Canteen)`; tổng hợp ngày `• 📍 Line 8: 5 motion after working hours`.
+- Thẻ cửa ESP32 có **Mute buzzer** khi buzzer board đang kêu (ngoài giờ, chưa tắt: cửa mở, hoặc chuyển động khi Motion
+  Sounds the Buzzer) + dòng "Buzzer sounding: motion in Line 8"; thẻ đó lên Needs attention (`buzzerSounding()`).
+- Tab/khối nhật ký đổi tên **Logs**; thêm hàng lọc loại sự kiện (có số đếm): All events · Opened (vân tay, ERP mở,
+  cảm biến mở) · Closed · Motion · Fingerprint · From ERP · Problems (ERP lỗi, lỗi cảm biến, vân tay lạ); lưu
+  localStorage `doorControl.type`. Motion chỉ được ghi ngoài giờ làm (thông báo khi lọc trống).
+- Rà soát 17/12: PIR tắt không lên trang (server chỉ gửi khe enabled), không ghi Event, không có trong `pirs` gửi
+  board. Logs: sự kiện cửa và chuyển động lấy RIÊNG mỗi loại tối đa `SENSOR_TIMELINE_CAP` (một đêm nhiều chuyển
+  động không đẩy mất mở/đóng cửa). Lọc "online/open" không tính thẻ vùng. Thẻ cửa ESP32 không còn PIR; Mute trên thẻ cửa chỉ khi
+  cửa mở ngoài giờ. Nhãn "N motion" = số vùng có chuyển động.
+
 ### Còn treo (làm khi có board thật)
 
-- Nhật ký "tất cả cửa" chỉ lấy 150 sự kiện mới nhất ⇒ một cửa cảm biến đông người sẽ đẩy mất log vân tay/ERP của cửa F21.
-  Hướng sửa: ở chế độ tất cả cửa giới hạn sự kiện cảm biến (vd. tối đa 30), lọc riêng cửa thì hiện đủ.
-- Door Sensor Event không tự xoá (~2.000 dòng/ngày với cửa đông). Hướng sửa: `default_log_clearing_doctypes`
-  (`hooks.py`, giữ 90 ngày) + `clear_old_logs` trên controller ⇒ Log Settings tự dọn; cần migrate + restart.
-- Chưa dịch vi.po các chuỗi mới (trang `/door_control`, Door Alert Setting, tin Telegram).
+- Chưa dịch vi.po các chuỗi mới (trang `/door_control`, Door Settings, tin Telegram).
 - Xác nhận Wi-Fi nhà máy cấp DNS `10.0.1.3`/`10.0.1.6` (xem "URL cho board").
 
 ### Test
 
-`network/door/test_sensor.py` — 56 assert, chạy tay như các test khác (không kết nối máy cửa, `requests.post` mock, user +
+`network/door/test_sensor.py` — 158 assert (17/12/2026: OTA, buzzer + mute, MAC + PIR mục 7; test_alerts 98), chạy tay như các test khác (không kết nối máy cửa, `requests.post` mock, user +
 sensor test tạo trong transaction rồi rollback): quyền (Door Control / Guest bị chặn, user Door Sensor không vào /door_control),
 report (boot/change/heartbeat, trùng, age_ms, dữ liệu sai, sensor tắt, door_id lạ, modified không đổi), get_doors/timeline/unlock_all,
-và `run_checks` (mở ngoài giờ, Always/Off, fault, offline + unknown, có lại, mở quá lâu, Send Door Alerts tắt).
+và `run_checks` (mở ngoài giờ, Always/Off, fault, offline + unknown, có lại, mở quá lâu, Send Door Alerts tắt), OTA
+(validate Settings, offer chỉ heartbeat, endpoint firmware: quyền, 404, x-MD5). File test trên đĩa được xoá ở cuối.
 
+## Tự xoá log (Log Settings, 17/12/2026)
+- `default_log_clearing_doctypes`: Door Sensor Event 60 ngày, Door Access Log 365, Door Control Action 365
+  (mỗi DocType có `clear_old_logs`; vân tay + lệnh ERP xoá theo `timestamp`). Số ngày thật nằm ở Log Settings
+  (DB) — đổi hooks không đổi dòng đã có.
+- Door Access Log có 3.252 lần quẹt 2022–2025 của máy .49 (nhập 10/09/2026): user chốt 365 ngày (17/12) → lần
+  chạy đầu xoá chúng; máy .49 vẫn giữ lịch sử nếu cần tải lại (tải lại khoảng cũ thì hôm sau bị xoá tiếp).

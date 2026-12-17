@@ -24,3 +24,20 @@ class DoorSensor(Document):
 			frappe.throw(_("{0} is already the Device Name of a machine in Attendance Machine Setting").format(self.sensor_id))
 		if not self.last_state:
 			self.last_state = "unknown"
+		self._validate_pirs()
+
+	def _validate_pirs(self):
+		from customize_erpnext.network.door.sensor import PIR_GPIO
+
+		if len(self.pirs) > len(PIR_GPIO):
+			frappe.throw(_("A board has at most {0} PIR inputs").format(len(PIR_GPIO)))
+		seen = set()
+		for row in self.pirs:
+			slot = int(row.slot or 0)
+			if slot not in PIR_GPIO:
+				frappe.throw(_("Row {0}: PIR slot must be 1, 2 or 3").format(row.idx))
+			if slot in seen:
+				frappe.throw(_("Row {0}: PIR slot {1} is used twice").format(row.idx, slot))
+			seen.add(slot)
+			row.gpio = PIR_GPIO[slot]
+			row.location = (row.location or "").strip()

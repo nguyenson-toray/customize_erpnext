@@ -19,6 +19,13 @@
   "sensor_ip",
   "sensor_rssi",
   "sensor_fw",
+  "board_mac",
+  "pir_section",
+  "pirs",
+  "buzzer_section",
+  "buzzer_muted_until",
+  "column_break_buzzer",
+  "buzzer_muted_by",
   "section_break_note",
   "note"
  ],
@@ -117,6 +124,50 @@
    "read_only": 1
   },
   {
+   "fieldname": "board_mac",
+   "fieldtype": "Data",
+   "label": "Board MAC",
+   "unique": 1,
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "Identifies the board: the firmware reports its MAC, not a Sensor ID. Set automatically"
+  },
+  {
+   "fieldname": "pir_section",
+   "fieldtype": "Section Break",
+   "label": "PIR Motion Sensors"
+  },
+  {
+   "fieldname": "pirs",
+   "fieldtype": "Table",
+   "label": "PIR Motion Sensors",
+   "options": "Door Sensor PIR",
+   "description": "Up to 3 PIR detectors on this board. Motion outside working hours: Telegram (Door Settings > Alert Rules > Motion) and the buzzer. Inside working hours only Last Motion is updated"
+  },
+  {
+   "fieldname": "buzzer_section",
+   "fieldtype": "Section Break",
+   "label": "Buzzer"
+  },
+  {
+   "fieldname": "buzzer_muted_until",
+   "fieldtype": "Datetime",
+   "label": "Buzzer Muted Until",
+   "read_only": 1,
+   "description": "Set from /door_control (Mute buzzer). Until then every heartbeat answers alarm = false"
+  },
+  {
+   "fieldname": "column_break_buzzer",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "buzzer_muted_by",
+   "fieldtype": "Link",
+   "label": "Muted By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
    "fieldname": "section_break_note",
    "fieldtype": "Section Break"
   },
@@ -132,7 +183,7 @@
    "link_fieldname": "door_sensor"
   }
  ],
- "modified": "2026-11-03 10:18:35.357538",
+ "modified": "2026-12-17 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "Network",
  "name": "Door Sensor",

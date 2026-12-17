@@ -2,7 +2,7 @@
 """
 Telegram alerts for the door controllers of /door_control.
 
-Settings: Single DocType "Door Alert Setting" (created OFF, no recipients).
+Settings: Single DocType "Door Settings" (created OFF, no recipients).
 Plan + decisions: see network/door/README.md (section "Telegram alerts").
 
 How it runs
@@ -38,7 +38,7 @@ migrate, ...) deletes every site cache key, and on 21/10/2026 that re-armed the
 
 import html
 import json
-from datetime import datetime, time as dtime, timedelta
+from datetime import timedelta
 
 import frappe
 from frappe import _
@@ -47,9 +47,10 @@ from frappe.utils.file_lock import LockTimeoutError
 from frappe.utils.synchronization import filelock
 
 from customize_erpnext.network.door import control as dc
+from customize_erpnext.network.door import hours
 from customize_erpnext.network.door import sensor as ds
 
-SETTING = "Door Alert Setting"
+SETTING = "Door Settings"
 TELEGRAM_URL = "https://api.telegram.org/bot{token}/sendMessage"
 SEND_TIMEOUT_S = 8
 MAX_MESSAGE_CHARS = 3800      # Telegram hard limit is 4096
@@ -99,24 +100,9 @@ def _state_put(key, value):
     _set_status(alert_state=json.dumps(state, sort_keys=True))
 
 
-def _to_time(value):
-    """Time field values come back as timedelta from the DB, str from a form."""
-    if isinstance(value, dtime):
-        return value
-    if isinstance(value, timedelta):
-        secs = int(value.total_seconds()) % 86400
-        return dtime(secs // 3600, (secs % 3600) // 60, secs % 60)
-    return datetime.strptime(str(value or "00:00:00").split(".")[0], "%H:%M:%S").time()
-
-
-def in_work_hours(dt, start, end):
-    """True when `dt` falls in the working period; end < start = past midnight."""
-    t, start, end = get_datetime(dt).time(), _to_time(start), _to_time(end)
-    if start == end:
-        return True
-    if start < end:
-        return start <= t < end
-    return t >= start or t < end
+# working hours + days off (Sunday / holidays of the Holiday List): shared with sensor.report
+_to_time = hours.to_time
+in_work_hours = hours.in_work_hours
 
 
 def _esc(value):
@@ -129,8 +115,33 @@ def _fmt_time(dt, with_seconds=False):
 
 def _who(employee, employee_name, user_id):
     if employee:
-        return f"{employee} {employee_name or ''}".strip()
+        return f"{employee_name} ({employee})" if employee_name else employee
     return _("ID {0}").format(user_id)
+
+
+# Message style (17/12/2026): one line per event, "<icon> <b>Office Door</b>: What HH:MM · detail".
+# No header (Telegram shows the time), no seconds, no IP. "(after hours)" only when the
+# alert is set to Always: with After Hours every line is after hours anyway.
+
+def _b(label):
+    """Bold door name, "<b>Office Door</b>" (no second "Door" when the label has one);
+    `label` is already escaped."""
+    name = label if "door" in label.lower() else _("{0} Door").format(label)
+    return f"<b>{name}</b>"
+
+
+def _since(dt, now):
+    dt = get_datetime(dt)
+    return dt.strftime("%H:%M" if dt.date() == get_datetime(now).date() else "%d/%m %H:%M")
+
+
+def _after_tag(mode):
+    return " " + _("(after working hours)") if mode == "Always" else ""
+
+
+def _last_state(state):
+    return {"open": "<b>" + _esc(_("DOOR OPEN")) + "</b>", "closed": _esc(_("door closed")),
+            "fault": _esc(_("sensor fault"))}.get(state)
 
 
 def _use_site_language():
@@ -231,15 +242,11 @@ def _record_send_errors(results):
 
 @frappe.whitelist(methods=["POST"])
 def send_test_message():
-    """Button on Door Alert Setting. Works even while alerts are switched off."""
+    """Button on Door Settings. Works even while alerts are switched off."""
     _check_role()
     _use_site_language()
     settings = _settings()
-    text = "✅ <b>{0}</b>\n{1}".format(
-        _esc(_("Door alerts: test message")),
-        _esc(_("Sent from ERP at {0} by {1}").format(
-            f"{now_datetime():%d/%m/%Y %H:%M}", frappe.utils.get_fullname(frappe.session.user))),
-    )
+    text = "✅ " + _esc(_("Door alerts test message · {0}").format(frappe.utils.get_fullname(frappe.session.user)))
     results = send_telegram(settings, text)
     _record_send_errors(results)
     return {"results": results}
@@ -262,22 +269,17 @@ def _offline_events(settings, doors, probes, now):
             if not state:
                 state = {"since": str(now), "alerted": False}
             if not state["alerted"] and now - since >= threshold:
-                minutes = int((now - since).total_seconds() // 60)
-                detail = f"{_esc(_label(door))} ({_esc(door['ip_address'])})"
+                text = _("{0}: Offline since {1}").format(_b(_esc(_label(door))), _since(since, now))
                 last = dc.last_sensor(door)
                 if last:
-                    at = get_datetime(last["at"])
-                    detail += " · " + _("last reading: {0} at {1}").format(
-                        _("<b>DOOR OPEN</b>") if last["state"] == "open" else _("door closed"),
-                        at.strftime("%H:%M" if at.date() == now.date() else "%d/%m %H:%M"))
-                events.append(("🔴", _("Door device offline for {0} minutes").format(minutes), detail))
+                    text += " · " + _("last: {0}").format(_last_state("open" if last["state"] == "open" else "closed"))
+                events.append(("🔴", text))
                 state["alerted"] = True
             _state_put(key, state)
         elif state:
             if state.get("alerted"):
-                minutes = int((now - get_datetime(state["since"])).total_seconds() // 60)
-                events.append(("🟢", _("Door device back online"),
-                               _("{0} — offline for {1} minutes").format(_esc(_label(door)), minutes)))
+                events.append(("🟢", _("{0}: Back online · offline {1}").format(
+                    _b(_esc(_label(door))), _duration(now - get_datetime(state["since"])))))
             _state_put(key, None)
     return events
 
@@ -321,19 +323,16 @@ def _left_open_events(settings, items, now):
             first = get_datetime(st["first_seen"])
             if now - first >= confirm:
                 if not st.get("last_sent"):
-                    events.append(("🔴", _("Door left open after hours"),
-                                   _("{0} (since {1})").format(label, _fmt_time(first))))
+                    events.append(("🔴", _("{0}: Open since {1}").format(_b(label), _since(first, now))))
                     to_mark.append(key)
                 elif now - get_datetime(st["last_sent"]) >= repeat:
-                    minutes = int((now - first).total_seconds() // 60)
-                    events.append(("🔴", _("Door still open"),
-                                   _("{0} — for {1} minutes").format(label, minutes)))
+                    events.append(("🔴", _("{0}: Still open · {1}").format(_b(label), _duration(now - first))))
                     to_mark.append(key)
             _state_put(key, st)
         else:
             if st.get("last_sent"):
-                minutes = int((now - get_datetime(st["first_seen"])).total_seconds() // 60)
-                events.append(("🟢", _("Door closed"), _("{0} (after {1} minutes)").format(label, minutes)))
+                events.append(("🟢", _("{0}: Closed · open {1}").format(
+                    _b(label), _duration(now - get_datetime(st["first_seen"])))))
             _state_put(key, None)
     return events, to_mark
 
@@ -376,23 +375,26 @@ def _action_events(settings, doors, since, until):
                 else:
                     g["bad"].append(labels.get(r.device_name) or _esc(r.device_name))
             continue
+        door = _b(labels.get(r.device_name) or _esc(r.device_name))
         if r.result == "Failed":
             if settings.alert_command_failed:
-                events.append(("⚠️", _("Open command failed"),
-                               f"{labels.get(r.device_name) or _esc(r.device_name)} — {_fmt_time(r.timestamp)} · {who}: {_esc((r.error or '')[:120])}"))
+                text = _("{0}: Open failed {1} · {2}").format(door, _fmt_time(r.timestamp), who)
+                if r.error:
+                    text += " · " + _esc(r.error[:120])
+                events.append(("⚠️", text))
             continue
-        detail = f"{labels.get(r.device_name) or _esc(r.device_name)} — {_fmt_time(r.timestamp)} · {who}"
+        text = _("{0}: Opened from ERP {1}").format(door, _fmt_time(r.timestamp))
         after = not in_work_hours(r.timestamp, settings.work_start_time, settings.work_end_time)
         if after and settings.erp_open_alert in ("After Hours", "Always"):
-            events.append(("🟠", _("Opened from ERP after hours"), detail))
+            events.append(("🟠", f"{text}{_after_tag(settings.erp_open_alert)} · {who}"))
         elif settings.erp_open_alert == "Always":
-            events.append(("🔓", _("Opened from ERP"), detail))
+            events.append(("🔓", f"{text} · {who}"))
     for g in all_groups:
         total = g["ok"] + len(g["bad"])
-        detail = f"{_fmt_time(g['t'])} · {g['who']} — " + _("{0}/{1} doors opened").format(g["ok"], total)
+        text = _("Open all doors {0} · {1} · {2}/{3}").format(_fmt_time(g["t"]), g["who"], g["ok"], total)
         if g["bad"]:
-            detail += " · " + _("failed: {0}").format(", ".join(g["bad"]))
-        events.append(("🔴", _("Open all doors used"), detail))
+            text += " · " + _("failed: {0}").format(", ".join(g["bad"]))
+        events.append(("🔴", text))
     return events
 
 
@@ -413,15 +415,17 @@ def _punch_events(settings, doors, since, until):
     for p in rows:
         if _is_partner_id(settings, p.user_id):
             continue
-        door = _esc(ip_to_door.get(p.device_ip, p.device_ip))
-        line = f"{door} — {_fmt_time(p.timestamp, True)} · {_esc(_who(p.employee, p.employee_name, p.user_id))}"
+        door = _b(_esc(ip_to_door.get(p.device_ip, p.device_ip)))
+        at = _fmt_time(p.timestamp)
+        who = _esc(_who(p.employee, p.employee_name, p.user_id))
         after = not in_work_hours(p.timestamp, settings.work_start_time, settings.work_end_time)
         if not p.employee and (settings.alert_unknown_user or settings.fingerprint_alert == "Always"):
-            events.append(("🟠", _("Fingerprint ID matches no employee"), line))
+            events.append(("🟠", _("{0}: Unknown fingerprint {1} · {2}").format(door, at, who)))
         elif after and settings.fingerprint_alert in ("After Hours", "Always"):
-            events.append(("🟠", _("Fingerprint after hours"), line))
+            events.append(("🟠", _("{0}: Fingerprint {1}").format(door, at)
+                           + f"{_after_tag(settings.fingerprint_alert)} · {who}"))
         elif settings.fingerprint_alert == "Always":
-            events.append(("👆", _("Fingerprint"), line))
+            events.append(("👆", _("{0}: Fingerprint {1} · {2}").format(door, at, who)))
     return events
 
 
@@ -460,19 +464,16 @@ def _sensor_offline_events(settings, sensors, now):
             if not st:
                 st = {"since": str(s.last_seen or now), "alerted": False, "last_state": s.last_state}
             if not st["alerted"] and settings.alert_device_offline and s.send_door_alerts:
-                off_for = int((now - get_datetime(st["since"])).total_seconds() // 60)
-                detail = _esc(ds.label(s))
+                text = _("{0}: Offline since {1}").format(_b(_esc(ds.label(s))), _since(st["since"], now))
                 if st.get("last_state") in ("open", "closed", "fault"):
-                    detail += " · " + _("last state: {0}").format(
-                        {"open": _("<b>DOOR OPEN</b>"), "closed": _("door closed"), "fault": _("sensor fault")}[st["last_state"]])
-                events.append(("🔴", _("Door sensor offline for {0} minutes").format(off_for), detail))
+                    text += " · " + _("last: {0}").format(_last_state(st["last_state"]))
+                events.append(("🔴", text))
                 st["alerted"] = True
             _state_put(key, st)
         elif st:
             if st.get("alerted"):
-                off_for = int((now - get_datetime(st["since"])).total_seconds() // 60)
-                events.append(("🟢", _("Door sensor back online"),
-                               _("{0} — offline for {1} minutes").format(_esc(ds.label(s)), off_for)))
+                events.append(("🟢", _("{0}: Back online · offline {1}").format(
+                    _b(_esc(ds.label(s))), _duration(now - get_datetime(st["since"])))))
             _state_put(key, None)
     return events
 
@@ -496,31 +497,104 @@ def _sensor_fault_events(settings, sensors, since, until):
     labels = {s.name: _esc(ds.label(s)) for s in sensors}
     events = []
     for r in _sensor_rows(sensors, since, until, "state = 'fault' or previous_state = 'fault'"):
-        detail = f"{labels.get(r.door_sensor) or _esc(r.door_sensor)} — {_fmt_time(r.event_time)}"
+        door = _b(labels.get(r.door_sensor) or _esc(r.door_sensor))
         if r.state == "fault":
-            events.append(("⚠️", _("Door sensor fault"), detail + " · " + _("check the sensor wiring")))
+            events.append(("⚠️", _("{0}: Sensor fault {1} · check the wiring").format(door, _fmt_time(r.event_time))))
         else:
-            events.append(("🟢", _("Door sensor working again"), detail))
+            events.append(("🟢", _("{0}: Sensor OK {1}").format(door, _fmt_time(r.event_time))))
     return events
 
 
-def _sensor_open_events(settings, sensors, since, until):
-    """Door opened (sensor): sensor_open_alert = Off / After Hours / Always. Door alerts."""
+def _sensor_open_events(settings, sensors, since, until, skip_closed=()):
+    """Door opened (sensor): sensor_open_alert = Off / After Hours / Always. Door alerts.
+
+    With the alert on (After Hours or Always), every open -> closed change OUTSIDE working
+    hours also gives a "Door closed after hours" line (16/12/2026: each after-hours opening
+    reads as an opened/closed pair). Never inside working hours, also not with Always.
+    `skip_closed` = sensors whose closing this run already reported as the end of
+    "door left open after hours" (that line carries the duration): no second line.
+    """
     mode = settings.sensor_open_alert or "Off"
     if mode == "Off":
         return []
     labels = {s.name: _esc(ds.label(s)) for s in sensors}
     events = []
-    for r in _sensor_rows(sensors, since, until, "state = 'open'"):
-        detail = f"{labels.get(r.door_sensor) or _esc(r.door_sensor)} — {_fmt_time(r.event_time, True)}"
+    rows = _sensor_rows(sensors, since, until, "state = 'open' or (state = 'closed' and previous_state = 'open')")
+    for r in rows:
+        door = _b(labels.get(r.door_sensor) or _esc(r.door_sensor))
+        at = _fmt_time(r.event_time)
+        after_hours = not in_work_hours(r.event_time, settings.work_start_time, settings.work_end_time)
+        if r.state == "closed":
+            if after_hours and r.door_sensor not in skip_closed:
+                text = _("{0}: Closed {1}").format(door, at)
+                opened = _opened_at(r.door_sensor, r.event_time)
+                if opened:
+                    text += " · " + _("open {0}").format(_duration(r.event_time - opened))
+                events.append(("🟢", text))
+            continue
+        text = _("{0}: Opened {1}").format(door, at)
+        if after_hours:
+            text += _after_tag(mode)
         if r.previous_state == "unknown":
             # first report after boot / after being offline: it may have been open for a while
-            detail += " · " + _("first report after the sensor was offline or restarted")
-        if not in_work_hours(r.event_time, settings.work_start_time, settings.work_end_time):
-            events.append(("🟠", _("Door opened after hours"), detail))
+            text += " · " + _("first report after reconnect")
+        if after_hours:
+            events.append(("🟠", text))
         elif mode == "Always":
-            events.append(("🚪", _("Door opened"), detail))
+            events.append(("🚪", text))
     return events
+
+
+MOTION_QUIET_MINUTES = 15     # a PIR quiet this long ends a motion episode: the next motion is reported again
+
+
+def _sensor_motion_events(settings, sensors, since, until):
+    """PIR motion outside working hours (sensor.report only logs those): one line per PIR
+    per episode -- no line when the same PIR logged motion in the MOTION_QUIET_MINUTES
+    before (user 17/12/2026: no reminders, /door_control shows whether it goes on)."""
+    if (settings.motion_alert or "Off") == "Off" or not sensors:
+        return []
+    labels = {s.name: _esc(ds.label(s)) for s in sensors}
+    rows = frappe.db.sql(
+        """select e.door_sensor, e.pir_slot, e.pir_location, e.event_time,
+            (select max(p.event_time) from `tabDoor Sensor Event` p
+             where p.door_sensor = e.door_sensor and p.state = 'motion' and p.pir_slot = e.pir_slot
+             and p.event_time < e.event_time) as previous
+        from `tabDoor Sensor Event` e
+        where e.creation > %(since)s and e.creation <= %(until)s and e.state = 'motion'
+        and e.door_sensor in %(names)s
+        order by e.event_time""",
+        {"since": since, "until": until, "names": [s.name for s in sensors]}, as_dict=True,
+    )
+    quiet = timedelta(minutes=MOTION_QUIET_MINUTES)
+    events = []
+    for r in rows:
+        if r.previous and get_datetime(r.event_time) - get_datetime(r.previous) < quiet:
+            continue
+        # the zone first (a PIR may watch another area than its door, user 17/12/2026); the board last
+        zone = f"📍 <b>{_esc(r.pir_location or _('PIR {0}').format(r.pir_slot))}</b>"
+        board = labels.get(r.door_sensor) or _esc(r.door_sensor)
+        events.append(("🟠", _("{0}: Motion {1} (board {2})").format(zone, _fmt_time(r.event_time), board)))
+    return events
+
+
+def _opened_at(sensor, closed_at):
+    """Time of the open event that this closing ends (None if not found)."""
+    value = frappe.db.sql(
+        """select max(event_time) from `tabDoor Sensor Event`
+        where door_sensor = %s and state = 'open' and event_time <= %s""",
+        (sensor, closed_at),
+    )[0][0]
+    return get_datetime(value) if value else None
+
+
+def _duration(delta):
+    seconds = max(int(delta.total_seconds()), 0)
+    if seconds < 60:
+        return _("{0} s").format(seconds)
+    if seconds < 3600:
+        return _("{0} min").format(seconds // 60)
+    return _("{0} h {1} min").format(seconds // 3600, seconds % 3600 // 60)
 
 
 def _sensor_left_open_events(settings, sensors, now):
@@ -532,12 +606,12 @@ def _sensor_left_open_events(settings, sensors, now):
     return _left_open_events(settings, items, now)
 
 
-def _format_events(events, now):
-    head = f"🚪 <b>{_esc(_('Door alert'))}</b> — {now:%d/%m %H:%M}"
-    lines = [f"{icon} <b>{_esc(title)}</b>\n    {detail}" for icon, title, detail in events[:MAX_EVENT_LINES]]
+def _format_events(events, now=None):
+    """One line per (icon, html text) event; no header."""
+    lines = [f"{icon} {text}" for icon, text in events[:MAX_EVENT_LINES]]
     if len(events) > MAX_EVENT_LINES:
-        lines.append(_esc(_("... and {0} more events").format(len(events) - MAX_EVENT_LINES)))
-    return head + "\n" + "\n".join(lines)
+        lines.append(_esc(_("... and {0} more").format(len(events) - MAX_EVENT_LINES)))
+    return "\n".join(lines)
 
 
 # ---------------------------------------------------------------------------
@@ -547,9 +621,10 @@ def _format_events(events, now):
 def build_daily_summary(settings, doors, day):
     start, end = f"{day} 00:00:00", f"{day} 23:59:59"
     names = [d["device_name"] for d in doors]
-    lines = [f"📋 <b>{_esc(_('Door summary'))}</b> — {getdate(day):%d/%m/%Y}"]
+    lines = [f"📋 <b>{_esc(_('Door summary'))}</b> {getdate(day):%d/%m/%Y}"]
+    motion = _motion_summary_lines(day)
     if not doors:
-        return lines[0] + "\n" + _esc(_("No door controller is enabled"))
+        return "\n".join([lines[0], _esc(_("No door controller is enabled"))] + motion)
     for d in doors:
         punches = frappe.db.sql(
             """select timestamp, employee, user_id from `tabDoor Access Log`
@@ -566,16 +641,36 @@ def build_daily_summary(settings, doors, day):
         )
         ok = sum(a.n for a in acts if a.result == "Success")
         bad = sum(a.n for a in acts if a.result == "Failed")
-        lines.append(
-            f"• <b>{_esc(_label(d))}</b>: "
-            + _esc(_("{0} punches ({1} after hours, {2} unknown ID) · {3} ERP opens{4}").format(
-                len(punches), after, unknown, ok, (", " + _("{0} failed").format(bad)) if bad else ""))
-        )
+        parts = [_("{0} punches").format(len(punches))]
+        if after:
+            parts.append(_("{0} after working hours").format(after))
+        if unknown:
+            parts.append(_("{0} unknown ID").format(unknown))
+        if ok:
+            parts.append(_("{0} ERP opens").format(ok))
+        if bad:
+            parts.append(_("{0} failed").format(bad))
+        lines.append(f"• {_b(_esc(_label(d)))}: " + _esc(" · ".join(parts)))
     if names:
         offline = [_label(d) for d in doors if (_state_get(f"door_alerts:offline:{d['device_name']}") or {}).get("alerted")]
         if offline:
             lines.append("🔴 " + _esc(_("Still offline: {0}").format(", ".join(offline))))
-    return "\n".join(lines)
+    return "\n".join(lines + motion)
+
+
+def _motion_summary_lines(day):
+    """• 📍 Line 8: 5 motion after working hours -- per zone (PIR location), only boards with alerts."""
+    sensors = [s for s in ds.get_sensors() if s.send_door_alerts]
+    if not sensors:
+        return []
+    rows = frappe.db.sql(
+        """select pir_slot, pir_location, count(*) n from `tabDoor Sensor Event`
+        where state = 'motion' and event_time between %s and %s and door_sensor in %s
+        group by door_sensor, pir_slot, pir_location order by pir_location""",
+        (f"{day} 00:00:00", f"{day} 23:59:59", [s.name for s in sensors]), as_dict=True,
+    )
+    return [f"• 📍 <b>{_esc(r.pir_location or _('PIR {0}').format(r.pir_slot))}</b>: "
+            + _esc(_("{0} motion after working hours").format(r.n)) for r in rows]
 
 
 # ---------------------------------------------------------------------------
@@ -639,14 +734,21 @@ def run_checks(now=None, probe=None, read_punches=None, commit=False, force=Fals
         watched = [s for s in sensors if s.send_door_alerts]
         device_events += _sensor_offline_events(settings, sensors, now)
         device_events += _sensor_fault_events(settings, watched, since, now)
+        closed_reported = set()
         if settings.alert_not_locked_after_hours:
+            # sensors whose "left open" alert went out: closing now ends it with "Door closed"
+            left_open_sent = {s.name for s in watched
+                              if (_state_get(f"door_alerts:sensor_open:{s.name}") or {}).get("last_sent")}
             # re-read: the offline pass above may just have set last_state "unknown"
             fresh = {s.name: s for s in ds.get_sensors()}
             nl_events, nl_keys = _sensor_left_open_events(
                 settings, [fresh[s.name] for s in watched if s.name in fresh], now)
             events += nl_events
             not_locked_keys += nl_keys
-        events += _sensor_open_events(settings, watched, since, now)
+            closed_reported = {name for name in left_open_sent
+                               if not _state_get(f"door_alerts:sensor_open:{name}")}
+        events += _sensor_open_events(settings, watched, since, now, skip_closed=closed_reported)
+        events += _sensor_motion_events(settings, watched, since, now)
 
         delivered = True
         # muted: events are dropped on purpose (not queued for later)
@@ -693,7 +795,7 @@ def run_checks(now=None, probe=None, read_punches=None, commit=False, force=Fals
 
 
 # ---------------------------------------------------------------------------
-# form buttons + status panel (Door Alert Setting)
+# form buttons + status panel (Door Settings)
 # ---------------------------------------------------------------------------
 
 @frappe.whitelist(methods=["POST"])
@@ -753,7 +855,7 @@ def get_chat_ids():
 
 @frappe.whitelist()
 def get_status():
-    """Data for the status panel on the Door Alert Setting form."""
+    """Data for the status panel on the Door Settings form."""
     _check_role()
     settings = _settings()
     now = now_datetime()
