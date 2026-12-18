@@ -12,6 +12,7 @@ from hrms.hr.doctype.leave_application.leave_application import get_employee_lea
 
 # Every data rule lives in overtime_registration_rules.py (one place, server side)
 from customize_erpnext.customize_erpnext.doctype.overtime_registration.overtime_registration_rules import (
+    OTData,
     collect_ot_issues,
     get_hour_reduction_hours,
     is_legacy_import,
@@ -369,7 +370,7 @@ def get_ot_registered_elsewhere(employees, dates, current_doc_name="new"):
 
 
 # Fields copied row by row when registrations are merged (Overtime Registration Detail)
-MERGE_ROW_FIELDS = ("employee", "employee_name", "group", "date", "begin_time", "end_time", "reason")
+MERGE_ROW_FIELDS = ("employee", "employee_name", "group", "date", "begin_time", "end_time", "shift_type", "reason")
 
 
 @frappe.whitelist(methods=["POST"])
@@ -412,16 +413,18 @@ def merge_ot_registrations(names):
     secs = lambda v: to_seconds(v) if v not in (None, "") else None
     key = lambda r: (r.employee or "", str(getdate(r.date)) if r.date else "",
                      secs(r.begin_time), secs(r.end_time))
-    seen = {key(r) for r in target.ot_employees}
+    seen = {key(r): r for r in target.ot_employees}
     added = skipped = 0
     for src in sources:
         for r in src.ot_employees:
             k = key(r)
             if k in seen:
                 skipped += 1
+                # identical row: keep the shift chosen on the one that is dropped
+                if r.shift_type and not seen[k].shift_type:
+                    seen[k].shift_type = r.shift_type
                 continue
-            seen.add(k)
-            target.append("ot_employees", {f: r.get(f) for f in MERGE_ROW_FIELDS})
+            seen[k] = target.append("ot_employees", {f: r.get(f) for f in MERGE_ROW_FIELDS})
             added += 1
 
     for src in sources:
@@ -431,6 +434,103 @@ def merge_ot_registrations(names):
         ", ".join(s.name for s in sources), added, skipped))
     return {"target": target.name, "deleted": [s.name for s in sources], "added": added, "skipped": skipped,
             "rows": len(target.ot_employees)}
+
+
+def _only_administrator():
+    # Not rolled out to HR yet (user 18/12/2026)
+    if frappe.session.user != "Administrator":
+        frappe.throw(_("Only the Administrator can assign the chosen shifts."), frappe.PermissionError)
+
+
+@frappe.whitelist()
+def get_ot_shifts_to_assign(from_date=None, to_date=None):
+    """List button "Shifts to Assign" (Administrator): rows whose shift was chosen in the
+    registration but has no submitted Shift Assignment yet, or another one (`assigned`).
+    `draft`: Shift Assignment still in Draft on those days. `conflict`: registrations that
+    choose two different shifts for the same day. Consecutive days with the same state are one
+    line (a Sunday ends it: Sundays always use the default shift). Cancelled / rejected
+    registrations are left out. Read only."""
+    _only_administrator()
+    conditions, values = "", {}
+    if from_date:
+        conditions += " AND d.date >= %(from_date)s"
+        values["from_date"] = getdate(from_date)
+    if to_date:
+        conditions += " AND d.date <= %(to_date)s"
+        values["to_date"] = getdate(to_date)
+    rows = frappe.db.sql(f"""
+        SELECT d.employee, d.employee_name, d.`group`, d.date, d.shift_type, d.parent
+        FROM `tabOvertime Registration Detail` d
+        JOIN `tabOvertime Registration` p ON p.name = d.parent
+        WHERE IFNULL(d.shift_type, '') != '' AND d.employee IS NOT NULL AND d.date IS NOT NULL
+          AND WEEKDAY(d.date) != 6
+          AND p.docstatus < 2 AND IFNULL(p.workflow_state, '') != 'Rejected' {conditions}
+        ORDER BY d.employee, d.shift_type, d.date, d.parent
+    """, values, as_dict=1)
+    if not rows:
+        return []
+
+    data = OTData(None, [frappe._dict(employee=r.employee, date=getdate(r.date), shift_type="") for r in rows])
+    drafts = frappe.get_all("Shift Assignment", filters={"docstatus": 0, "employee": ["in", data.employees]},
+                            fields=["name", "employee", "shift_type", "start_date", "end_date"])
+    chosen = {}
+    for r in rows:
+        chosen.setdefault((r.employee, getdate(r.date)), set()).add(r.shift_type)
+
+    lines = []
+    for r in rows:
+        date = getdate(r.date)
+        assigned = data.assigned_shift(r.employee, date)
+        if assigned == r.shift_type or (not assigned and data.default_shift(r.employee) == r.shift_type):
+            continue
+        draft = next((d for d in drafts if d.employee == r.employee and getdate(d.start_date) <= date
+                      and (not d.end_date or date <= getdate(d.end_date))), None)
+        state = {"employee": r.employee, "shift_type": r.shift_type, "assigned": assigned,
+                 "draft": draft.name if draft else None, "draft_shift": draft.shift_type if draft else None,
+                 "conflict": len(chosen[(r.employee, date)]) > 1}
+        last = lines[-1] if lines else None
+        if (last and all(last[k] == v for k, v in state.items()) and (date - last["to_date"]).days <= 1):
+            last["to_date"] = date
+        else:
+            last = dict(state, employee_name=r.employee_name, group=r.group, from_date=date, to_date=date,
+                        registrations=[])
+            lines.append(last)
+        if r.parent not in last["registrations"]:
+            last["registrations"].append(r.parent)
+    for line in lines:
+        line["days"] = (line["to_date"] - line["from_date"]).days + 1
+        line["can_create"] = not (line["assigned"] or line["draft"] or line["conflict"])
+    return sorted(lines, key=lambda x: (x["from_date"], x["group"] or "", x["employee"]))
+
+
+@frappe.whitelist(methods=["POST"])
+def create_draft_shift_assignments(from_date=None, to_date=None):
+    """"Shifts to Assign" > Create Drafts (Administrator): one DRAFT Shift Assignment per line
+    without any Shift Assignment (submitted or draft) on those days. Only the registered days
+    are covered. Never submitted here: attendance counts them once someone submits them."""
+    _only_administrator()
+    created, errors = [], []
+    for line in get_ot_shifts_to_assign(from_date, to_date):
+        if not line["can_create"]:
+            continue
+        frappe.db.savepoint("ot_shift_draft")
+        try:
+            doc = frappe.get_doc({
+                "doctype": "Shift Assignment",
+                "employee": line["employee"],
+                "shift_type": line["shift_type"],
+                "company": frappe.db.get_value("Employee", line["employee"], "company"),
+                "start_date": line["from_date"],
+                "end_date": line["to_date"],
+                "status": "Active",
+            }).insert()
+            doc.add_comment("Info", _("Created from Overtime Registration {0}").format(", ".join(line["registrations"])))
+            created.append(doc.name)
+        except frappe.ValidationError as e:
+            frappe.db.rollback(save_point="ot_shift_draft")
+            frappe.clear_last_message()
+            errors.append({"employee": line["employee"], "error": frappe.utils.strip_html(str(e))})
+    return {"created": created, "errors": errors}
 
 
 @frappe.whitelist()

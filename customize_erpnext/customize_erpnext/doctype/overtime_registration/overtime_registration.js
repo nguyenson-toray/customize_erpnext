@@ -36,6 +36,7 @@ frappe.ui.form.on("Overtime Registration", {
         // render_ot_help_banner(frm);
         render_ot_unsaved_banner(frm);
         render_ot_hours_summary(frm);
+        setup_ot_shift_choice(frm);
         if (!frm._ot_unsaved_bound) {
             // frm is reused for every registration opened: bind once, the banner reads frm.doc.
             // Every change of the rows (grid, dialog, Summary Table delete) marks the form dirty.
@@ -148,8 +149,60 @@ function ot_is_legacy_import(frm) {
 function ot_row_payload(d) {
     return {
         name: d.name, idx: d.idx, employee: d.employee, employee_name: d.employee_name,
-        group: d.group, date: d.date, begin_time: d.begin_time, end_time: d.end_time, reason: d.reason
+        group: d.group, date: d.date, begin_time: d.begin_time, end_time: d.end_time,
+        shift_type: d.shift_type || '', reason: d.reason
     };
+}
+
+// Shift chosen in the form, for employees whose shift HR has not assigned yet (user
+// 18/12/2026). Switched on in Attendance Calculation Setting, which registering users cannot
+// read: the server says whether it is on and gives the shifts with their hours.
+function ot_shift_options(frm) {
+    if (!frm._ot_shift_options) {
+        frm._ot_shift_options = frappe.xcall('customize_erpnext.customize_erpnext.doctype.overtime_registration.overtime_registration_rules.get_ot_shift_options')
+            .then(r => (r && r.enabled ? r.options || [] : []))
+            .catch(() => {
+                frm._ot_shift_options = null;   // asked again at the next refresh
+                return [];
+            });
+    }
+    return frm._ot_shift_options;
+}
+
+// Shift column of the table: hidden in the DocType, shown when the setting is on
+function setup_ot_shift_choice(frm) {
+    ot_shift_options(frm).then(options => {
+        const grid = frm.fields_dict.ot_employees && frm.fields_dict.ot_employees.grid;
+        const df = grid && grid.get_docfield('shift_type');
+        const hidden = options.length ? 0 : 1;
+        if (!df || cint(df.hidden) === hidden) return;
+        if (!grid._ot_shift_column) {
+            // Users who arranged the columns of this table themselves (saved in their user
+            // settings) get the Shift column too, before Reason; their settings stay as they are
+            grid._ot_shift_column = true;
+            const setup = grid.setup_user_defined_columns;
+            grid.setup_user_defined_columns = function () {
+                setup.call(this);
+                const columns = this.user_defined_columns;
+                const shift = this.docfields.find(d => d.fieldname === 'shift_type');
+                if (!columns.length || !shift || shift.hidden || columns.some(d => d.fieldname === 'shift_type')) return;
+                const at = columns.findIndex(d => d.fieldname === 'reason');
+                columns.splice(at < 0 ? columns.length : at, 0, shift);
+            };
+        }
+        grid.update_docfield_property('shift_type', 'hidden', hidden);
+        grid.reset_grid();
+    });
+}
+
+// Shift field of the "Select Employees" dialog: "Shift 1 (06:00–14:00)"
+function setup_ot_dialog_shift(frm, dialog) {
+    ot_shift_options(frm).then(options => {
+        if (!options.length || _get_dialog_state(frm).currentDialog !== dialog) return;
+        dialog.set_df_property('shift_type', 'options', [{ value: '', label: __('As in the system') }]
+            .concat(options.map(o => ({ value: o.shift, label: __(o.shift) + ' (' + o.start + '–' + o.end + ')' }))));
+        dialog.set_df_property('shift_type', 'hidden', 0);
+    });
 }
 
 // The form as it is on screen (unsaved), without the rows in `exclude` (Set of names)
@@ -346,6 +399,7 @@ html[data-theme-mode="dark"] .ot-reg-modal {
 .ot-reg-modal .ot-row-group > [data-fieldname="selected_group"] { flex: 1 1 150px; }
 .ot-reg-modal .ot-row-group > [data-fieldname="week_html"] { flex: 2 1 250px; }
 .ot-reg-modal .ot-row-time > .frappe-control { flex: 1 1 120px; }
+.ot-reg-modal .ot-row-time > [data-fieldname="shift_type"] { flex: 1 1 100%; }
 .ot-reg-modal .ot-row-group .ot-seg { margin-bottom: 0; }
 /* Tablet portrait (and phones): stack the plan pane above the roster so each
    row gets the full dialog width and stays on one line */
@@ -594,6 +648,7 @@ html[data-theme="dark"] .ot-reg-modal .ot-tab-blocked { color: #1c1c1c; }
 .ot-pivot .ot-slot-blocked { border: 1px solid var(--ot-danger); background: var(--ot-danger-wash); color: var(--ot-danger); cursor: pointer; }
 .ot-pivot .ot-slot-warn { box-shadow: inset 0 0 0 2px var(--ot-warn); }
 .ot-pivot .ot-slot-flag { font-weight: 700; margin-left: 3px; }
+.ot-pivot .ot-slot-shift { display: block; font-size: 11px; line-height: 1.3; color: var(--text-muted); }
 .ot-pivot .ot-slot-del, .ot-pivot .ot-emp-del {
     border: none; background: none; color: var(--text-muted); cursor: pointer;
     padding: 0 2px 0 4px; font-size: 14px; line-height: 1; vertical-align: baseline;
@@ -763,6 +818,14 @@ function show_ot_registration_dialog(frm) {
                 onchange: () => refresh_ot_registered_marks(frm)
             },
             {
+                fieldtype: 'Select',
+                fieldname: 'shift_type',
+                label: __('Shift'),
+                options: [],
+                hidden: 1,   // shown by setup_ot_dialog_shift when the setting is on
+                description: __('Choose only when HR has not assigned the shift yet')
+            },
+            {
                 fieldtype: 'Small Text',
                 fieldname: 'reason',
                 label: __('Reason'),
@@ -797,6 +860,7 @@ function show_ot_registration_dialog(frm) {
     inject_ot_ledger(frm);
     arrange_ot_dialog_rows(dialog);
     add_ot_dialog_step_numbers(dialog);
+    setup_ot_dialog_shift(frm, dialog);
     inject_ot_tabs(frm);
     update_ot_session(frm);
 
@@ -1454,6 +1518,7 @@ function save_overtime_registration_native(frm, reloaded) {
 
     const begin_time = dialog.get_value('time_begin');
     const end_time = dialog.get_value('time_end');
+    const shift_type = dialog.get_value('shift_type') || '';
     const begin_minutes = ot_time_to_minutes(begin_time);
     const end_minutes = ot_time_to_minutes(end_time);
     if (begin_minutes === null || end_minutes === null || begin_minutes >= end_minutes) {
@@ -1504,7 +1569,9 @@ function save_overtime_registration_native(frm, reloaded) {
             const matches = existing_rows.filter(d => d.employee === employee.name
                 && d.date === date_str
                 && times_overlap(begin_time, end_time, d.begin_time, d.end_time));
-            if (matches.some(d => same_time(d.begin_time, begin_time) && same_time(d.end_time, end_time))) {
+            // another shift chosen for the same time is a change: ask to replace the row
+            if (matches.some(d => same_time(d.begin_time, begin_time) && same_time(d.end_time, end_time)
+                && (d.shift_type || '') === shift_type)) {
                 skipped_same++;
             } else if (matches.length) {
                 conflicts.push({ employee: employee, date: date_str, matches: matches });
@@ -1538,6 +1605,7 @@ function save_overtime_registration_native(frm, reloaded) {
         date: c.date,
         begin_time: begin_time,
         end_time: end_time,
+        shift_type: shift_type,
         reason: reason,
         replaces: replaces || []
     });
@@ -1582,14 +1650,15 @@ function save_overtime_registration_native(frm, reloaded) {
         return;
     }
 
-    const new_time = String(begin_time).slice(0, 5) + '-' + String(end_time).slice(0, 5);
+    const new_time = String(begin_time).slice(0, 5) + '-' + String(end_time).slice(0, 5)
+        + (shift_type ? ' · ' + __(shift_type) : '');
     const items = conflicts.map(c => c.matches.map(m =>
         '<li><b>' + ot_esc(c.employee.name) + '</b> ' + ot_esc(c.employee.employee_name || '')
         + ' — ' + frappe.datetime.str_to_user(c.date) + ': '
         + __('old row #{0} ({1}-{2}) → new {3}', [
             m.idx,
             String(m.begin_time || '').slice(0, 5),
-            String(m.end_time || '').slice(0, 5),
+            String(m.end_time || '').slice(0, 5) + (m.shift_type ? ' · ' + __(m.shift_type) : ''),
             new_time
         ])
         + '</li>').join('')).join('');
@@ -1609,7 +1678,7 @@ function save_overtime_registration_native(frm, reloaded) {
 }
 
 // Check `cells` with the server, then add the accepted ones to the form.
-// cell = {employee, employee_name, group, date, begin_time, end_time, reason, replaces: [row names]}
+// cell = {employee, employee_name, group, date, begin_time, end_time, shift_type, reason, replaces: [row names]}
 // Resolves {accepted, blocked, replaced, row_names, checked}. A network / server error adds
 // every cell (checked = false): the save is checked again anyway.
 function ot_add_cells(frm, cells) {
@@ -1627,7 +1696,8 @@ function ot_add_cells(frm, cells) {
         exclude: replaced,
         preview: cells.map(c => ({
             name: c.preview_name, employee: c.employee, employee_name: c.employee_name, group: c.group,
-            date: c.date, begin_time: c.begin_time, end_time: c.end_time, reason: c.reason
+            date: c.date, begin_time: c.begin_time, end_time: c.end_time, shift_type: c.shift_type || '',
+            reason: c.reason
         }))
     }).then(issues => ({ issues: issues, checked: true }), err => {
         console.error('precheck_ot failed — cells added without the check', err);
@@ -1665,6 +1735,7 @@ function ot_add_cells(frm, cells) {
             child.date = c.date;
             child.begin_time = c.begin_time;
             child.end_time = c.end_time;
+            child.shift_type = c.shift_type || '';
             child.reason = c.reason;
             row_names.push(child.name);
             c.row_name = child.name;
@@ -1689,7 +1760,8 @@ function ot_add_cells(frm, cells) {
         const checked_days = new Set(cells.map(day_key));
         state.blockedCells = state.blockedCells.filter(c => !checked_days.has(day_key(c))).concat(blocked.map(c => ({
             id: c.preview_name, employee: c.employee, employee_name: c.employee_name, group: c.group,
-            date: c.date, begin_time: c.begin_time, end_time: c.end_time, reason: c.reason, issues: c.issues
+            date: c.date, begin_time: c.begin_time, end_time: c.end_time, shift_type: c.shift_type,
+            reason: c.reason, issues: c.issues
         })));
 
         if (accepted.length || remove.size) {
@@ -1809,7 +1881,8 @@ function ot_delete_rows(frm, names) {
 function ot_row_cell(d) {
     return {
         kind: 'added', row: d.name, employee: d.employee, employee_name: d.employee_name,
-        group: d.group, date: d.date, begin_time: d.begin_time, end_time: d.end_time, reason: d.reason
+        group: d.group, date: d.date, begin_time: d.begin_time, end_time: d.end_time,
+        shift_type: d.shift_type, reason: d.reason
     };
 }
 
@@ -1840,6 +1913,7 @@ function ot_slot_html(c, editable) {
         + (tip ? ' title="' + ot_esc(tip) + '"' : '') + '>' + ot_cell_time(c);
     if (kind === 'blocked') html += '<span class="ot-slot-flag" aria-hidden="true">!</span>';
     else if (c.warn) html += '<span class="ot-slot-flag" aria-hidden="true">⚠</span>';
+    if (c.shift_type) html += '<span class="ot-slot-shift">' + ot_esc(__(c.shift_type)) + '</span>';
     if (editable && kind === 'added' && c.row) {
         html += '<button type="button" class="ot-slot-del" data-row="' + ot_esc(c.row) + '" title="'
             + ot_esc(__('Delete this row')) + '" aria-label="' + ot_esc(__('Delete this row')) + '">×</button>';
@@ -2131,7 +2205,7 @@ function ot_preview_cells(frm) {
         if (ot_registered_on(state, emp.name, date, win).length) return;
         cells.push({
             kind: 'preview', employee: emp.name, employee_name: emp.employee_name, group: emp.custom_group,
-            date: date, begin_time: begin, end_time: end
+            date: date, begin_time: begin, end_time: end, shift_type: dialog.get_value('shift_type') || ''
         });
     }));
     return cells;
@@ -2238,8 +2312,11 @@ function ot_list_issues_html(frm) {
         html += '<div class="ot-issues-title">' + ot_esc(__('Warnings ({0})', [seen.size])) + '</div>';
         seen.forEach(({ issue, rows }) => {
             const single = rows.length === 1 ? rows[0] : null;
+            // a shift warning covers several employees: its own label ("12 employees · 60 rows")
+            const many = new Set(rows.map(d => d.employee)).size > 1;
             html += '<div class="ot-issue">'
                 + '<div class="ot-issue-who">' + (single ? who(single)
+                    : many ? '<b>' + issue.label + '</b>'
                     : '<b>' + ot_esc(issue.employee) + '</b> <span class="ot-muted">' + ot_esc(issue.employee_name || '')
                     + ' · ' + ot_esc(__('{0} row(s)', [rows.length])) + '</span>') + '</div>'
                 + '<div class="ot-issue-msg">' + issue.message + '</div>'
@@ -2261,7 +2338,7 @@ function ot_fix_blocked_cell(frm, id) {
     if (!trim) return;
     const cell = {
         employee: c.employee, employee_name: c.employee_name, group: c.group, date: c.date,
-        begin_time: trim.fix.begin, end_time: trim.fix.end, reason: c.reason, replaces: []
+        begin_time: trim.fix.begin, end_time: trim.fix.end, shift_type: c.shift_type, reason: c.reason, replaces: []
     };
     state.blockedCells = state.blockedCells.filter(x => x.id !== id);
     ot_add_cells(frm, [cell]).then(res => {
@@ -2345,7 +2422,10 @@ function ot_contiguous_chains(frm) {
         items.sort((x, y) => x.b - y.b || x.e - y.e);
         let chain = [items[0]];
         items.slice(1).forEach(it => {
-            if (it.b === chain[chain.length - 1].e) {
+            // two different shifts chosen: not merged, the server refuses them (R20)
+            const shift = (chain.find(c => c.row.shift_type) || { row: {} }).row.shift_type;
+            const same_shift = !shift || !it.row.shift_type || shift === it.row.shift_type;
+            if (it.b === chain[chain.length - 1].e && same_shift) {
                 chain.push(it);
             } else {
                 if (chain.length > 1) chains.push(chain);
@@ -2390,6 +2470,7 @@ function show_ot_contiguous_dialog(frm, chains, go_on) {
             const first = chain[0].row;
             if (mode === 'merge') {
                 first.end_time = chain[chain.length - 1].row.end_time;
+                first.shift_type = (chain.find(c => c.row.shift_type) || chain[0]).row.shift_type || '';
                 const keys = new Set();
                 first.reason = chain.map(c => (c.row.reason || '').trim()).filter(text => {
                     const key = ot_reason_key(text);
@@ -3303,7 +3384,7 @@ function arrange_ot_dialog_rows(dialog) {
         $controls.forEach($c => $row.append($c));
     };
     wrap(['selected_group', 'week_html'], 'ot-row-group');
-    wrap(['time_begin', 'time_end'], 'ot-row-time');
+    wrap(['time_begin', 'time_end', 'shift_type'], 'ot-row-time');
 }
 
 function add_ot_dialog_step_numbers(dialog) {

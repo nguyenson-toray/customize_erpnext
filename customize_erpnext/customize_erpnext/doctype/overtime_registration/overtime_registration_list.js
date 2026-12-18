@@ -25,6 +25,12 @@ frappe.listview_settings["Overtime Registration"] = {
 			listview.page.add_inner_button(__("Merge Registrations"), () => {
 				ot_merge_registrations(listview);
 			});
+			// Shifts chosen in the registrations but not assigned yet; not rolled out to HR (user
+			// 18/12/2026). Only when Allow Choosing Shift on OT Registration is on
+			frappe.xcall("customize_erpnext.customize_erpnext.doctype.overtime_registration.overtime_registration_rules.get_ot_shift_options")
+				.then((r) => {
+					if (r && r.enabled) listview.page.add_inner_button(__("Shifts to Assign"), () => ot_shifts_to_assign());
+				});
 		}
 	}
 };
@@ -79,6 +85,90 @@ customize_erpnext.overtime.CONFIRM_ROLES = ["System Manager", "HR Manager", "HR 
 customize_erpnext.overtime.can_confirm_approved = function () {
 	return frappe.session.user === "Administrator" || frappe.user.has_role(customize_erpnext.overtime.CONFIRM_ROLES);
 };
+
+// "Shifts to Assign" (Administrator; the server checks it too): employees whose shift was chosen
+// in an overtime registration while the system has no submitted Shift Assignment, or another
+// one, for those days. "Create Drafts" makes a Draft Shift Assignment where none exists; a line
+// disappears once its Shift Assignment is submitted.
+function ot_shifts_to_assign() {
+	const esc = frappe.utils.escape_html;
+	const fmt = (d) => frappe.datetime.str_to_user(d);
+	const METHOD = "customize_erpnext.customize_erpnext.doctype.overtime_registration.overtime_registration.";
+	const link = (doctype, n) => `<a href="/app/${doctype}/${encodeURIComponent(n)}" target="_blank">${esc(n)}</a>`;
+	const args = () => ({ from_date: dialog.get_value("from_date") || null, to_date: dialog.get_value("to_date") || null });
+	let seq = 0;
+	let missing = 0;
+	const status = (x) => {
+		if (x.assigned) return `<span class="text-danger">${esc(__("Assigned: {0}", [x.assigned]))}</span>`;
+		if (x.draft) return `${esc(__("Draft: {0}", [x.draft_shift]))}<br>${link("shift-assignment", x.draft)}`;
+		if (x.conflict) return `<span class="text-danger">${esc(__("Two shifts on one day"))}</span>`;
+		return `<span class="text-muted">${esc(__("Not assigned"))}</span>`;
+	};
+	const load = () => {
+		const $body = dialog.get_field("result").$wrapper;
+		const mine = ++seq;   // an older answer never overwrites a newer one
+		dialog.get_primary_btn().prop("disabled", true);
+		$body.html(`<div class="text-muted">${esc(__("Loading..."))}</div>`);
+		return frappe.xcall(METHOD + "get_ot_shifts_to_assign", args()).then((lines) => {
+			if (mine !== seq) return;
+			missing = lines.filter((x) => x.can_create).length;
+			dialog.get_primary_btn().prop("disabled", !missing);
+			if (!lines.length) {
+				$body.html(`<div class="text-muted">${esc(__("Every chosen shift is already assigned."))}</div>`);
+				return;
+			}
+			const rows = lines.map((x) => `<tr>
+				<td><b>${esc(x.employee)}</b> ${esc(x.employee_name || "")}</td>
+				<td>${esc(x.group || "")}</td>
+				<td><b>${esc(x.shift_type)}</b></td>
+				<td>${status(x)}</td>
+				<td>${esc(fmt(x.from_date))}${x.to_date !== x.from_date ? " – " + esc(fmt(x.to_date)) : ""} <span class="text-muted">(${x.days})</span></td>
+				<td>${x.registrations.map((n) => link("overtime-registration", n)).join("<br>")}</td>
+			</tr>`).join("");
+			$body.html(`<p>${esc(__("{0} line(s), {1} without a Shift Assignment. Drafts only count for attendance after they are submitted; then recalculate attendance for days already passed.", [lines.length, missing]))}</p>
+				<div style="max-height: 55vh; overflow: auto;"><table class="table table-bordered table-sm" style="margin: 0;">
+				<thead><tr><th>${esc(__("Employee"))}</th><th>${esc(__("Group"))}</th><th>${esc(__("Chosen shift"))}</th>
+				<th>${esc(__("Shift Assignment"))}</th><th>${esc(__("Dates (days)"))}</th><th>${esc(__("Registrations"))}</th></tr></thead>
+				<tbody>${rows}</tbody></table></div>`);
+		}, () => { if (mine === seq) $body.html(""); });
+	};
+	const create = () => {
+		frappe.confirm(__("Create {0} Draft Shift Assignment(s)?", [missing]), () => {
+			frappe.call({ method: METHOD + "create_draft_shift_assignments", args: args(), type: "POST", freeze: true }).then((r) => {
+				const res = r.message || { created: [], errors: [] };
+				frappe.show_alert({ message: __("Created {0} Draft Shift Assignment(s)", [res.created.length]), indicator: res.created.length ? "green" : "orange" });
+				if (res.errors.length) {
+					frappe.msgprint({ title: __("Could not create"), indicator: "orange",
+						message: "<ul>" + res.errors.map((e) => `<li><b>${esc(e.employee)}</b>: ${esc(e.error)}</li>`).join("") + "</ul>" });
+				}
+				load();
+			});
+		});
+	};
+	let ready = false;   // the default dates fire onchange while the dialog opens
+	const reload = () => { if (ready) load(); };
+	const dialog = new frappe.ui.Dialog({
+		title: __("Shifts to Assign"),
+		size: "extra-large",
+		fields: [
+			{ fieldname: "from_date", fieldtype: "Date", label: __("From Date"),
+				default: frappe.datetime.add_days(frappe.datetime.get_today(), -30), onchange: reload },
+			{ fieldtype: "Column Break" },
+			{ fieldname: "to_date", fieldtype: "Date", label: __("To Date"), onchange: reload },
+			{ fieldtype: "Section Break" },
+			{ fieldname: "result", fieldtype: "HTML" },
+		],
+		primary_action_label: __("Create Drafts"),
+		primary_action: create,
+		secondary_action_label: __("Open Draft Shift Assignments"),
+		secondary_action: () => {
+			dialog.hide();
+			frappe.set_route("List", "Shift Assignment", { docstatus: 0 });
+		},
+	});
+	dialog.show();
+	load().then(() => { ready = true; });
+}
 
 // Deleting a registration that was printed (Frappe writes an Access Log for each Print / PDF):
 // warn first, then go on with Frappe's own delete. Only a warning: whether the paper was really
@@ -853,6 +943,9 @@ function ot_rule_texts(l) {
 		R16: __("A reason is required."),
 		R17: __("Pregnancy / young child: overtime starting at the normal end of the shift. The form offers to move it earlier."),
 		R18: __("Dates more than {0} days in the past: only HR can register them.", [l.backdate_days]),
+		R20: __("One employee can only have one chosen shift a day."),
+		R21: __("The chosen shift differs from the one HR assigned: the assigned shift is used."),
+		R22: __("The chosen shift is not assigned yet: HR must assign it, otherwise this overtime may not be counted."),
 		R19: __("Sending for approval needs an approver (the department's Leave Approver, set by HR)."),
 	};
 }

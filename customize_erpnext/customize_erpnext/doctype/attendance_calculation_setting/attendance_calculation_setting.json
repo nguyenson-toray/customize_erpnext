@@ -12,6 +12,7 @@
   "min_pre_shift_ot_minutes",
   "allow_ot_in_rest_time",
   "include_draft_ot",
+  "allow_shift_choice_on_ot",
   "column_break_hidy",
   "include_draft_leave_application",
   "recalc_triggers_section",
@@ -116,6 +117,13 @@
    "fieldtype": "Check",
    "label": "Include Draft OT Registrations",
    "read_only": 1
+  },
+  {
+   "default": "0",
+   "description": "Show a Shift field (Shift 1 / Shift 2) on Overtime Registration, for employees whose shift HR has not assigned yet. The overtime rules then use the chosen shift instead of the default one; a Shift Assignment always comes first. Attendance still needs the Shift Assignment: without it these overtime hours may count as 0",
+   "fieldname": "allow_shift_choice_on_ot",
+   "fieldtype": "Check",
+   "label": "Allow Choosing Shift on OT Registration"
   },
   {
    "default": "0",
@@ -427,7 +435,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-09 15:16:59.984740",
+ "modified": "2026-12-18 09:00:00.000000",
  "modified_by": "Administrator",
  "module": "Customize Erpnext",
  "name": "Attendance Calculation Setting",

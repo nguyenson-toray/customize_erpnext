@@ -93409,3 +93409,119 @@ msgstr "Mở trong danh sách hợp đồng lao động"
 #. source: tiqn
 msgid "Contract appendix not created: use Create Contract Appendix on this document."
 msgstr "Chưa tạo được phụ lục hợp đồng: bấm Tạo phụ lục hợp đồng trên phiếu này."
+
+#. source: tiqn
+msgid "Allow Choosing Shift on OT Registration"
+msgstr "Cho phép chọn ca khi đăng ký tăng ca"
+
+#. source: tiqn
+msgid "Show a Shift field (Shift 1 / Shift 2) on Overtime Registration, for employees whose shift HR has not assigned yet. The overtime rules then use the chosen shift instead of the default one; a Shift Assignment always comes first. Attendance still needs the Shift Assignment: without it these overtime hours may count as 0"
+msgstr "Hiện ô Ca (Shift 1 / Shift 2) trên phiếu đăng ký tăng ca, dùng cho nhân viên chưa được HR gán ca. Khi đó luật tăng ca kiểm tra theo ca đã chọn thay vì ca mặc định; ca HR đã gán (Shift Assignment) luôn được ưu tiên. Tính công vẫn cần Shift Assignment: nếu chưa gán, số giờ tăng ca này có thể bị tính là 0"
+
+#. source: tiqn
+msgid "Only when HR has not assigned the shift yet. Blank = the employee's shift in the system"
+msgstr "Chỉ chọn khi HR chưa gán ca. Để trống = theo ca của nhân viên trên hệ thống"
+
+#. source: tiqn
+msgid "As in the system"
+msgstr "Theo ca trên hệ thống"
+
+#. source: tiqn
+msgid "Choose only when HR has not assigned the shift yet"
+msgstr "Chỉ chọn khi HR chưa gán ca"
+
+#. source: tiqn
+msgid "{0} employees"
+msgstr "{0} nhân viên"
+
+#. source: tiqn
+msgid "Two different shifts chosen on the same day ({0}). Choose one shift"
+msgstr "Chọn 2 ca khác nhau trong cùng một ngày ({0}). Hãy chọn một ca"
+
+#. source: tiqn
+msgid "{0} is chosen but HR assigned {1}: the overtime is checked and counted with {1}"
+msgstr "Đã chọn {0} nhưng HR đã gán {1}: tăng ca được kiểm tra và tính theo {1}"
+
+#. source: tiqn
+msgid "{0} is not assigned in the system yet. HR must assign it, otherwise attendance uses shift {1} and this overtime may not be counted"
+msgstr "{0} chưa được gán trên hệ thống. HR cần gán ca, nếu không công sẽ tính theo ca {1} và giờ tăng ca này có thể không được tính"
+
+#. source: tiqn
+msgid "Two shifts on one day"
+msgstr "Hai ca trong một ngày"
+
+#. source: tiqn
+msgid "Different from the assigned shift"
+msgstr "Khác ca đã gán"
+
+#. source: tiqn
+msgid "Shift not assigned yet"
+msgstr "Chưa được gán ca"
+
+#. source: tiqn
+msgid "Shifts to Assign"
+msgstr "Ca cần gán"
+
+#. source: tiqn
+msgid "Every chosen shift is already assigned."
+msgstr "Mọi ca đã chọn đều đã được gán."
+
+#. source: tiqn
+msgid "Not assigned"
+msgstr "Chưa gán"
+
+#. source: tiqn
+msgid "Chosen shift"
+msgstr "Ca đã chọn"
+
+#. source: tiqn
+msgid "Dates (days)"
+msgstr "Ngày (số ngày)"
+
+#. source: tiqn
+msgid "One employee can only have one chosen shift a day."
+msgstr "Mỗi nhân viên chỉ được chọn một ca trong một ngày."
+
+#. source: tiqn
+msgid "The chosen shift differs from the one HR assigned: the assigned shift is used."
+msgstr "Ca đã chọn khác ca HR đã gán: hệ thống dùng ca HR đã gán."
+
+#. source: tiqn
+msgid "The chosen shift is not assigned yet: HR must assign it, otherwise this overtime may not be counted."
+msgstr "Ca đã chọn chưa được gán: HR cần gán ca, nếu không giờ tăng ca này có thể không được tính."
+
+#. source: tiqn
+msgid "Only the Administrator can assign the chosen shifts."
+msgstr "Chỉ Administrator được gán các ca đã chọn."
+
+#. source: tiqn
+msgid "Created from Overtime Registration {0}"
+msgstr "Tạo từ phiếu đăng ký tăng ca {0}"
+
+#. source: tiqn
+msgid "Assigned: {0}"
+msgstr "Đã gán: {0}"
+
+#. source: tiqn
+msgid "Draft: {0}"
+msgstr "Bản nháp: {0}"
+
+#. source: tiqn
+msgid "{0} line(s), {1} without a Shift Assignment. Drafts only count for attendance after they are submitted; then recalculate attendance for days already passed."
+msgstr "{0} dòng, trong đó {1} dòng chưa có Shift Assignment. Bản nháp chỉ được tính công sau khi Submit; sau đó tính lại công cho những ngày đã qua."
+
+#. source: tiqn
+msgid "Create {0} Draft Shift Assignment(s)?"
+msgstr "Tạo {0} Shift Assignment dạng nháp?"
+
+#. source: tiqn
+msgid "Created {0} Draft Shift Assignment(s)"
+msgstr "Đã tạo {0} Shift Assignment dạng nháp"
+
+#. source: tiqn
+msgid "Could not create"
+msgstr "Không tạo được"
+
+#. source: tiqn
+msgid "Open Draft Shift Assignments"
+msgstr "Mở Shift Assignment nháp"

@@ -511,6 +511,14 @@ Workflow chỉ nằm trong DB (không có trong fixtures/repo). 4 transition:
 | R17 | Thai sản: tăng ca bắt đầu đúng giờ hết ca thường → gợi ý lùi giờ (trừ CN / lễ) | cảnh báo | bỏ qua | — |
 | R18 | Lùi quá 42 ngày — chỉ HR | chặn | bỏ qua | có |
 | R19 | Chuyển Pending cần người duyệt (`validate_approver_for_workflow`) | chặn | — | có |
+| R20 | 1 NV chọn 2 ca khác nhau trong cùng ngày | chặn | bỏ qua | có |
+| R21 | Ca chọn trong phiếu khác ca HR đã gán → dùng ca HR gán | cảnh báo | bỏ qua | — |
+| R22 | Ca chọn chưa có Shift Assignment → HR cần gán, nếu không công tính theo ca mặc định | cảnh báo | bỏ qua | — |
+
+- **R20–R22 và cột `shift_type`** chỉ hoạt động khi bật Attendance Calculation Setting → *Allow Choosing Shift on OT
+  Registration* (18/12/2026). Thứ tự lấy ca: Shift Assignment → ca chọn trong phiếu → default_shift → Day; CN luôn là ca
+  mặc định. Engine tính công **không** đọc `shift_type`. List → *Shifts to Assign*
+  (chỉ Administrator, chưa mở cho HR): xem ca cần gán và tạo Shift Assignment **Draft** cho ngày chưa có.
 
 - Ngày lễ = Holiday List của NV (HRMS `get_holiday_list_assignments` / `resolve_holiday_list_assignment`,
   không có HRMS thì Company.default_holiday_list): lễ được 12h như CN.

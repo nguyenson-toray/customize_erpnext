@@ -39,7 +39,7 @@ from datetime import time, timedelta
 
 import frappe
 from frappe import _
-from frappe.utils import escape_html, flt, formatdate, get_time, getdate, nowdate
+from frappe.utils import cint, escape_html, flt, formatdate, get_time, getdate, nowdate
 
 from customize_erpnext.customize_erpnext.doctype.attendance_calculation_setting.attendance_calculation_setting import (
     get_attendance_settings,
@@ -167,6 +167,27 @@ def get_shift_config(shift_type):
     return config
 
 
+def shift_choices():
+    """Shifts that can be chosen on a row = options of Overtime Registration Detail.shift_type."""
+    options = frappe.get_meta("Overtime Registration Detail").get_options("shift_type") or ""
+    return [o.strip() for o in options.split("\n") if o.strip()]
+
+
+@frappe.whitelist()
+def get_ot_shift_options():
+    """Shift field of the form / dialog: is it switched on (Attendance Calculation Setting),
+    and the shifts with their hours. Users who register OT cannot read that setting."""
+    if not cint(get_attendance_settings().allow_shift_choice_on_ot):
+        return {"enabled": 0, "options": []}
+    options = []
+    for shift in shift_choices():
+        cfg = get_shift_config(shift)
+        if cfg:
+            options.append({"shift": shift, "start": _hm(_time_secs(cfg["start"])),
+                            "end": _hm(_time_secs(cfg["end"]))})
+    return {"enabled": 1, "options": options}
+
+
 def load_maternity_records(employees):
     """{employee: [Employee Maternity rows]} in the order pick_maternity_phase() needs
     (same columns / ORDER BY as get_employee_maternity_phase)."""
@@ -291,7 +312,8 @@ def _zone(w, b, e):
 class _Row:
     """One child row, times as seconds since midnight."""
 
-    __slots__ = ("child", "name", "idx", "employee", "employee_name", "date", "b", "e", "legacy", "preview")
+    __slots__ = ("child", "name", "idx", "employee", "employee_name", "date", "b", "e", "legacy", "preview",
+                 "shift_type")
 
     def __init__(self, child, legacy=False, preview=False):
         self.child = child
@@ -307,6 +329,7 @@ class _Row:
         self.e = _secs_or_none(child.get("end_time"))
         self.legacy = legacy
         self.preview = preview
+        self.shift_type = (child.get("shift_type") or "").strip()   # chosen in the form
 
     @property
     def complete(self):
@@ -386,12 +409,21 @@ class OTData:
         self._others = None
         self._leaves = None
         self._settings = None
+        self._row_shifts = {}
+        for r in rows:
+            if r.shift_type:
+                self._row_shifts.setdefault((r.employee, r.date), r.shift_type)
 
     @property
     def settings(self):
         if self._settings is None:
             self._settings = get_attendance_settings()
         return self._settings
+
+    @property
+    def shift_choice_on(self):
+        """Attendance Calculation Setting > Allow Choosing Shift on OT Registration."""
+        return bool(cint(self.settings.allow_shift_choice_on_ot))
 
     # employees ------------------------------------------------------------------
     def employee(self, employee):
@@ -409,14 +441,26 @@ class OTData:
 
     # shift + maternity ----------------------------------------------------------
     def shift_type(self, employee, date):
-        """Sunday -> default shift; else Shift Assignment, Employee default shift, default."""
+        """Sunday -> default shift; else Shift Assignment, the shift chosen on the row (when
+        the setting is on), Employee default shift, default."""
         if date.weekday() == 6:
             return self.settings.default_shift
+        return (self.assigned_shift(employee, date) or self.chosen_shift(employee, date)
+                or self.default_shift(employee))
+
+    def assigned_shift(self, employee, date):
+        """Shift Assignment (submitted) covering that date, or None."""
         if self._assignments is None:
             self._load_assignments()
-        info = self.employee(employee) or {}
-        return (self._assignments.get((employee, date)) or info.get("default_shift")
-                or self.settings.default_shift)
+        return self._assignments.get((employee, date))
+
+    def chosen_shift(self, employee, date):
+        """Shift chosen in this registration, None when the setting is off or not a choice."""
+        shift = self._row_shifts.get((employee, date)) if self.shift_choice_on else None
+        return shift if shift and shift in shift_choices() else None
+
+    def default_shift(self, employee):
+        return (self.employee(employee) or {}).get("default_shift") or self.settings.default_shift
 
     def _load_assignments(self):
         self._assignments = {}
@@ -880,6 +924,57 @@ def _r18_backdated(ctx, rows):
                 MAX_BACKDATE_DAYS), fix={"type": "delete", "kind": None})
 
 
+def _rows_label(rows):
+    """Label of an issue about many rows: the row itself, else "N employees · M rows"."""
+    if len(rows) == 1:
+        return _label(rows[0])
+    employees = len({r.employee for r in rows})
+    if employees == 1:
+        return _employee_label(rows)
+    return _("{0} employees").format(employees) + " · " + _("{0} rows").format(len(rows))
+
+
+def _chosen_rows(rows):
+    """Rows with a chosen shift; Sundays always use the default shift, so they are left out."""
+    return [r for r in rows if r.shift_type and r.date.weekday() != 6]
+
+
+def _r20_two_shifts(ctx, rows):
+    """One employee has one shift a day."""
+    for group in _by_emp_date(_chosen_rows(rows)).values():
+        shifts = sorted({r.shift_type for r in group})
+        if len(shifts) > 1:
+            yield _issue(_preview_first(group), _("Two different shifts chosen on the same day ({0}). "
+                                                  "Choose one shift").format(escape_html(", ".join(shifts))))
+
+
+def _r21_shift_not_assigned_one(ctx, rows):
+    """The chosen shift is not the assigned one: the assignment is used."""
+    groups = {}
+    for r in _chosen_rows(rows):
+        assigned = ctx.data.assigned_shift(r.employee, r.date)
+        if assigned and assigned != r.shift_type:
+            groups.setdefault((r.shift_type, assigned), []).append(r)
+    for (chosen, assigned), hit in sorted(groups.items()):
+        yield _issue(hit, _("{0} is chosen but HR assigned {1}: the overtime is checked and counted with {1}").format(
+            escape_html(chosen), escape_html(assigned)), label=_rows_label(hit))
+
+
+def _r22_shift_to_assign(ctx, rows):
+    """Chosen shift without any Shift Assignment: attendance would still use the default shift."""
+    groups = {}
+    for r in _chosen_rows(rows):
+        if ctx.data.assigned_shift(r.employee, r.date):
+            continue
+        default = ctx.data.default_shift(r.employee)
+        if default != r.shift_type:
+            groups.setdefault((r.shift_type, default), []).append(r)
+    for (chosen, default), hit in sorted(groups.items()):
+        yield _issue(hit, _("{0} is not assigned in the system yet. HR must assign it, otherwise attendance uses "
+                            "shift {1} and this overtime may not be counted").format(
+            escape_html(chosen), escape_html(default)), label=_rows_label(hit))
+
+
 def _rule_titles():
     """Short name of each rule (summary of the pre-save check, grouped by rule)."""
     return {
@@ -899,6 +994,9 @@ def _rule_titles():
         "R16": _("Reason is required"),
         "R17": _("Maternity: shift ends early"),
         "R18": _("Too far back"),
+        "R20": _("Two shifts on one day"),
+        "R21": _("Different from the assigned shift"),
+        "R22": _("Shift not assigned yet"),
     }
 
 
@@ -925,15 +1023,23 @@ RULES = (
     # warning showed on almost every registration. Remove the "# " to switch it back on.
     # _Rule("R15", WARN, _r15_period_hours, True, False),
     _Rule("R17", WARN, _r17_maternity_start, True, False),
+    _Rule("R20", BLOCK, _r20_two_shifts, True, False),
+    _Rule("R21", WARN, _r21_shift_not_assigned_one, True, False),
+    _Rule("R22", WARN, _r22_shift_to_assign, True, False),
 )
+
+# Only checked when Attendance Calculation Setting > Allow Choosing Shift on OT Registration is on
+SHIFT_CHOICE_RULES = {"R20", "R21", "R22"}
 
 
 @frappe.whitelist()
 def get_ot_rule_summary():
     """Rules tab of the list's Help dialog: which rules are switched on (RULES, in order) and
     the limits they use, so the help text follows the code (e.g. R15 commented out)."""
+    shift_choice = cint(get_attendance_settings().allow_shift_choice_on_ot)
     return {
-        "rules": [{"code": r.code, "level": r.level} for r in RULES],
+        "rules": [{"code": r.code, "level": r.level} for r in RULES
+                  if shift_choice or r.code not in SHIFT_CHOICE_RULES],
         "limits": {
             "weekday": MAX_OT_HOURS_WEEKDAY,
             "rest_day": MAX_OT_HOURS_SUNDAY,
@@ -960,6 +1066,8 @@ def collect_ot_issues(doc, action="save", include_warnings=True, preview_names=N
         if rule.level == WARN and not include_warnings:
             continue
         if action == "submit" and not rule.on_submit:
+            continue
+        if rule.code in SHIFT_CHOICE_RULES and not ctx.data.shift_choice_on:
             continue
         rows = ctx.rows if rule.imports else ctx.erp_rows
         for issue in rule.check(ctx, rows) or ():

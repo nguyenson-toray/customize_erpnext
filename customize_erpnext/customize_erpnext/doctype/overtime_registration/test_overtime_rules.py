@@ -16,6 +16,7 @@ from frappe.tests import UnitTestCase
 from frappe.utils import getdate
 
 from customize_erpnext.customize_erpnext.doctype.overtime_registration.overtime_registration_rules import (
+    OTData,
     RULES,
     collect_ot_issues,
     throw_blocking_issues,
@@ -53,6 +54,8 @@ def other(parent, date, b, e, employee=EMP, idx=1):
 
 
 class FakeData:
+    shift_choice_on = False
+
     def __init__(self, employees=None, windows=None, holidays=(), others=(), leaves=None):
         self.employees = employees or {
             EMP: frappe._dict(employee_name="Nguyen Van A", relieving_date=None, date_of_joining=None),
@@ -111,6 +114,85 @@ def check(rows, data=None, action="save", is_hr=False, reason="SX", doc=None, pr
 
 def codes(issues, level=None):
     return [i["code"] for i in issues if level is None or i["level"] == level]
+
+
+class ShiftData(OTData):
+    """Real shift resolution (OTData), shifts / assignments / settings given by the test."""
+
+    CONFIG = {
+        "Day": window(),
+        "Shift 1": window(shift_type="Shift 1", start=6 * H, end=14 * H, normal_end=14 * H,
+                          break_start=10 * H, break_end=10 * H),
+        "Shift 2": window(shift_type="Shift 2", start=14 * H, end=22 * H, normal_end=22 * H,
+                          break_start=18 * H, break_end=18 * H),
+    }
+
+    def __init__(self, doc_name, rows, on=True, assigned=None):
+        super().__init__(doc_name, rows)
+        self._settings = frappe._dict(allow_shift_choice_on_ot=int(on), default_shift="Day")
+        self._employees = {e: frappe._dict(employee_name=e, default_shift="Day") for e in (EMP, EMP2)}
+        self._assignments = {(e, getdate(d)): s for (e, d), s in (assigned or {}).items()}
+
+    def window(self, employee, date):
+        return self.CONFIG[self.shift_type(employee, date)]
+
+    def rest_day(self, employee, date):
+        return "Sunday" if date.weekday() == 6 else None
+
+    def others(self, employee, date):
+        return []
+
+    def leaves(self, employee):
+        return []
+
+
+def check_shift(rows, on=True, assigned=None, action="save"):
+    return check(rows, data=lambda name, parsed: ShiftData(name, parsed, on=on, assigned=assigned), action=action)
+
+
+class TestShiftChoice(UnitTestCase):
+    """Attendance Calculation Setting > Allow Choosing Shift on OT Registration."""
+
+    def test_setting_off_ignores_the_chosen_shift(self):
+        self.assertEqual(codes(check_shift([row("14:00", "16:00", shift_type="Shift 1")], on=False)), ["R7"])
+        self.assertEqual(check_shift([row("17:00", "19:00", shift_type="Shift 1")], on=False), [])
+
+    def test_chosen_shift_is_used_when_nothing_is_assigned(self):
+        issues = check_shift([row("14:00", "16:00", shift_type="Shift 1")])
+        self.assertEqual([(i["code"], i["level"]) for i in issues], [("R22", "warn")])
+        # still inside the hours of the chosen shift
+        self.assertEqual(codes(check_shift([row("13:00", "16:00", shift_type="Shift 1")]), "block"), ["R7"])
+        self.assertEqual(codes(check_shift([row("17:00", "19:00", shift_type="Shift 2")]), "block"), ["R7"])
+
+    def test_no_shift_chosen_is_checked_as_before(self):
+        self.assertEqual(codes(check_shift([row("14:00", "16:00")])), ["R7"])
+        self.assertEqual(check_shift([row("17:00", "19:00")]), [])
+
+    def test_assignment_comes_first(self):
+        assigned = {(EMP, MONDAY): "Shift 2"}
+        issues = check_shift([row("14:00", "16:00", shift_type="Shift 1")], assigned=assigned)
+        self.assertEqual(codes(issues), ["R7", "R21"])
+        self.assertEqual(codes(check_shift([row("10:00", "14:00", shift_type="Shift 1")], assigned=assigned)), ["R21"])
+        same = check_shift([row("14:00", "16:00", shift_type="Shift 1")], assigned={(EMP, MONDAY): "Shift 1"})
+        self.assertEqual(same, [])
+
+    def test_two_shifts_on_one_day(self):
+        rows = [row("04:00", "06:00", shift_type="Shift 1"), row("22:00", "23:00", shift_type="Shift 2")]
+        self.assertIn("R20", codes(check_shift(rows), "block"))
+        self.assertIn("R20", codes(check_shift(rows, action="submit"), "block"))
+        rows[1]["date"] = TUESDAY
+        self.assertEqual(codes(check_shift(rows), "block"), [])
+
+    def test_many_rows_give_one_warning(self):
+        issues = check_shift([row("14:00", "16:00", date=d, employee=e, shift_type="Shift 1")
+                              for e in (EMP, EMP2) for d in (MONDAY, TUESDAY)])
+        self.assertEqual(codes(issues), ["R22"])
+        self.assertEqual(len(issues[0]["rows"]), 4)
+
+    def test_sunday_and_unknown_choice(self):
+        self.assertEqual(check_shift([row("09:00", "11:00", date=SUNDAY, shift_type="Shift 1")]), [])
+        # a value that is not a choice never switches the shift rules off
+        self.assertIn("R7", codes(check_shift([row("14:00", "16:00", shift_type="Canteen")]), "block"))
 
 
 class TestOvertimeRules(UnitTestCase):

@@ -25,6 +25,7 @@ DEFAULTS = {
 	"working_hours_decimal_places": 2,
 	"allow_ot_in_rest_time": 0,
 	"include_draft_ot": 0,
+	"allow_shift_choice_on_ot": 0,
 	"include_draft_leave_application": 0,
 	"recalc_attendance_on_ot_change": 0,
 	"recalc_attendance_on_maternity_change": 0,
@@ -50,6 +51,7 @@ MAX_WORKING_HOURS_DECIMAL_PLACES = 2
 ZERO_ALLOWED_FIELDS = {
 	"allow_ot_in_rest_time",
 	"include_draft_ot",
+	"allow_shift_choice_on_ot",
 	"include_draft_leave_application",
 	"recalc_attendance_on_ot_change",
 	"recalc_attendance_on_maternity_change",
