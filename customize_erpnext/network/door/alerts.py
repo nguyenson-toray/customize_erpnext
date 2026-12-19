@@ -478,6 +478,36 @@ def _sensor_offline_events(settings, sensors, now):
     return events
 
 
+BOARD_TEMP_MARGIN = 3        # °C below the limit before "back to normal": no on/off messages around the limit
+
+
+def _board_temp_events(settings, sensors, now):
+    """Chip temperature (Door Sensor > Board Health, firmware 1.2.0+) above board_temp_limit:
+    one event, then one when it is back to normal. Device recipients only, never the door
+    group (user 19/12/2026). No fresh reading (old firmware, board offline) = state kept."""
+    events = []
+    limit = settings.board_temp_limit or 0
+    for s in sensors:
+        key = f"door_alerts:board_temp:{s.name}"
+        st = _state_get(key)
+        if not limit:
+            if st:
+                _state_put(key, None)
+            continue
+        if not s.health_at or now - get_datetime(s.health_at) > timedelta(minutes=ds.offline_after_minutes()):
+            continue
+        temp = s.board_temp or 0
+        door = _b(_esc(ds.label(s)))
+        if temp > limit and not st:
+            events.append(("🌡️", _("{0}: Board is hot {1}°C · limit {2}°C").format(door, f"{temp:.1f}", limit)))
+            _state_put(key, {"since": str(now)})
+        elif st and temp <= limit - BOARD_TEMP_MARGIN:
+            events.append(("🟢", _("{0}: Board temperature normal {1}°C · hot for {2}").format(
+                door, f"{temp:.1f}", _duration(now - get_datetime(st["since"])))))
+            _state_put(key, None)
+    return events
+
+
 def _sensor_rows(sensors, since, until, where):
     if not sensors:
         return []
@@ -734,6 +764,7 @@ def run_checks(now=None, probe=None, read_punches=None, commit=False, force=Fals
         watched = [s for s in sensors if s.send_door_alerts]
         device_events += _sensor_offline_events(settings, sensors, now)
         device_events += _sensor_fault_events(settings, watched, since, now)
+        device_events += _board_temp_events(settings, watched, now)
         closed_reported = set()
         if settings.alert_not_locked_after_hours:
             # sensors whose "left open" alert went out: closing now ends it with "Door closed"

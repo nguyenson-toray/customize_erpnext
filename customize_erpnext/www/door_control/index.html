@@ -64,6 +64,11 @@
         .bar .sp { flex: 1; }
         .iconbtn { width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--fg-2); display: grid; place-items: center; cursor: pointer; text-decoration: none; }
         .iconbtn:hover { background: var(--surface-2); }
+        .langs { display: flex; gap: 2px; padding: 3px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+        .flag { width: 38px; height: 36px; border: 0; border-radius: 9px; background: none; display: grid; place-items: center; cursor: pointer; padding: 0; opacity: .45; filter: grayscale(.6); }
+        .flag svg { border-radius: 3px; box-shadow: 0 0 0 1px rgba(0,0,0,.12); }
+        .flag:hover { opacity: .8; filter: none; }
+        .flag.on { opacity: 1; filter: none; background: var(--accent-soft); }
         .iconbtn.spin svg { animation: spin .8s linear infinite; }
 
         .btn { font-weight: 600; border-radius: 12px; border: 1px solid transparent; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 16px; min-height: 46px; transition: background .15s, transform .05s; }
@@ -126,7 +131,10 @@
         .door.row.is-idle { border-left-color: var(--accent); background: var(--surface); }
         .door.row.is-motion { border: 1px solid var(--card-motion-line); border-left: 5px solid var(--motion-ring); animation: none; }
         .row-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 6px 0 6px 10px; background: none; border: 0; color: inherit; text-align: left; cursor: pointer; }
-        .row-ico { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; flex: none; background: var(--surface); color: var(--ok); }
+        .row-ico { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; flex: none; background: var(--surface); color: var(--ok); position: relative; }
+        /* door kind under the name (user 18/12/2026): "Fingerprint lock" (F21) / "Monitor only" (ESP32) */
+        .door-name .kind { font-size: 12.5px; font-weight: 600; color: var(--fg-2); margin: 1px 0 2px; }
+        .row-st .kind { color: var(--fg-2); font-weight: 500; }
         .door.row.is-open .row-ico { color: var(--open); }
         .door.row.is-off .row-ico { background: var(--idle-soft); color: var(--idle); }
         .door.row.is-idle .row-ico { background: var(--accent-soft); color: var(--accent); }
@@ -243,6 +251,7 @@
         .legend-mini { display: inline-flex; gap: 10px; align-items: center; color: var(--fg-3); }
         .legend-mini span { display: inline-flex; gap: 4px; align-items: center; }
         .chip.type .cnt { font-weight: 500; opacity: .75; }
+        .chip .x { margin-left: 6px; font-size: 11px; opacity: .8; }
         .log-list { overflow: auto; padding: 0 16px calc(96px + env(safe-area-inset-bottom, 0px)); flex: 1; min-height: 0; }
         .day { font-size: 11.5px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--fg-3); padding: 14px 0 6px; position: sticky; top: 0; background: var(--surface); }
         .ev { display: grid; grid-template-columns: 64px 34px 1fr; gap: 10px; align-items: start; padding: 9px 0; border-bottom: 1px solid var(--line); }
@@ -285,10 +294,16 @@
         @media (min-width: 1200px) {
             .doors-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
         }
+        @media (max-width: 379px) { .brand .logo { display: none; } }   /* small phones: room for the flags */
         /* phone: compact cards so three doors fit on one screen; Open / Hold / Close share one row */
         @media (max-width: 639px) {
             .hours { padding: 5px 12px; font-size: 13px; }
             .bar { padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 10px; }
+            .bar { gap: 8px; }
+            .brand b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+            .brand > div { min-width: 0; }
+            .flag { width: 32px; height: 34px; }
+            .flag svg { width: 23px; height: 15px; }
             .doors { padding: 12px 12px calc(84px + env(safe-area-inset-bottom, 0px)); gap: 10px; }
             .doors-grid { gap: 10px; }
             .summary { font-size: 12.5px; gap: 6px; }
@@ -353,6 +368,11 @@
                 <div><b>{{ _('Door Control') }}</b><small id="door-count">&nbsp;</small></div>
             </a>
             <span class="sp"></span>
+            <!-- language of this page only (cookie door_control_lang, index.py); Desk keeps the user's language -->
+            <div class="langs" role="group" aria-label="{{ _('Language') }}">
+                <button class="flag{{ ' on' if lang == 'vi' else '' }}" data-act="lang" data-id="vi" aria-pressed="{{ 'true' if lang == 'vi' else 'false' }}" aria-label="Tiếng Việt" title="Tiếng Việt"><svg viewBox="0 0 30 20" width="27" height="18" aria-hidden="true"><rect width="30" height="20" fill="#da251d"/><polygon fill="#ffde00" points="15.00,4.50 16.41,8.56 20.71,8.65 17.28,11.24 18.53,15.35 15.00,12.90 11.47,15.35 12.72,11.24 9.29,8.65 13.59,8.56"/></svg></button>
+                <button class="flag{{ ' on' if lang != 'vi' else '' }}" data-act="lang" data-id="en" aria-pressed="{{ 'false' if lang == 'vi' else 'true' }}" aria-label="English" title="English"><svg viewBox="0 0 60 30" width="27" height="18" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><clipPath id="uk-t"><path d="M30,15h30v15zv15h-30zh-30v-15zv-15h30z"/></clipPath><path d="M0,0v30h60v-30z" fill="#012169"/><path d="M0,0L60,30M60,0L0,30" stroke="#fff" stroke-width="6"/><path d="M0,0L60,30M60,0L0,30" clip-path="url(#uk-t)" stroke="#c8102e" stroke-width="4"/><path d="M30,0v30M0,15h60" stroke="#fff" stroke-width="10"/><path d="M30,0v30M0,15h60" stroke="#c8102e" stroke-width="6"/></svg></button>
+            </div>
             <a class="iconbtn" href="/app/door-settings" target="_blank" rel="noopener" aria-label="{{ _('Door settings') }}" title="{{ _('Door settings') }}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></a>
             <button class="iconbtn" id="btn-refresh" data-act="refresh" aria-label="{{ _('Refresh status') }}" title="{{ _('Refresh status') }}"></button>
         </header>
@@ -371,7 +391,7 @@
                     <div class="chips" id="chips"></div>
                     <div class="chips" id="type-chips" aria-label="{{ _('Event type') }}"></div>
                     <div class="log-tools">
-                        <button class="switch" role="switch" aria-checked="false" id="sw-auto" data-act="auto"><i></i>{{ _('Auto refresh 30s') }}</button>
+                        <button class="switch" role="switch" aria-checked="false" id="sw-auto" data-act="auto" hidden><i></i><span id="sw-auto-txt"></span></button>
                         <span class="sp"></span>
                         <span class="legend-mini" id="legend-mini"></span>
                     </div>
@@ -418,10 +438,11 @@
             if (post) {
                 const fd = new FormData();
                 fd.append('csrf_token', window.csrf_token);
+                fd.append('_lang', document.documentElement.lang);
                 Object.entries(args || {}).forEach(([k, v]) => fd.append(k, v == null ? '' : String(v)));
                 res = await fetch(url, { method: 'POST', credentials: 'same-origin', body: fd });
             } else {
-                const qs = new URLSearchParams();
+                const qs = new URLSearchParams({ _lang: document.documentElement.lang });
                 Object.entries(args || {}).forEach(([k, v]) => { if (v != null && v !== '') qs.set(k, String(v)); });
                 res = await fetch(url + (qs.toString() ? `?${qs}` : ''), { credentials: 'same-origin' });
             }
@@ -449,6 +470,7 @@
             grid: s => svg('<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>', s),
             sensor: s => svg('<circle cx="12" cy="12" r="2"/><path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4"/>', s),
             clock: s => svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', s),
+            eye: s => svg('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', s),
             motion: s => svg('<circle cx="12" cy="12" r="1.5"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/>', s),
             chevDown: s => svg('<path d="M6 9l6 6 6-6"/>', s),
             chevUp: s => svg('<path d="M6 15l6-6 6 6"/>', s),
@@ -474,7 +496,9 @@
             pirBuzzer: false,       // server: Door Settings > Motion Sounds the Buzzer
             expanded: null,         // phone: the one compact row shown as a full card
         };
-        try { S.auto = localStorage.getItem('doorControl.auto') === '1'; } catch (e) { /* storage blocked */ }
+        // logs auto refresh: on unless switched off on this browser (user 18/12/2026: 5 s, default on)
+        // new key: every browser starts ON, also those that switched the old 30 s refresh off
+        try { S.auto = localStorage.getItem('doorControl.auto5') !== '0'; } catch (e) { S.auto = true; }
         try { S.filter = localStorage.getItem('doorControl.filter') || 'all'; } catch (e) { /* storage blocked */ }
         S.typeFilter = 'all';
         try { S.typeFilter = localStorage.getItem('doorControl.type') || 'all'; } catch (e) { /* storage blocked */ }
@@ -533,6 +557,8 @@
             const p = parts(ts);
             return p ? (`${p.y}-${p.mo}-${p.d}` !== localYmd(new Date()) ? `${p.d}/${p.mo} ` : '') + hhmm(ts) : '';
         };
+        // what a door is: an F21 fingerprint lock, or a door the ESP32 sensor only watches
+        const kindText = d => d.kind === 'sensor' ? __('Monitor only') : __('Fingerprint lock');
         function sensorCard(d) {
             const off = !d.online, fault = !off && d.fault;
             const open = !off && d.sensor === 'open', closed = !off && d.sensor === 'closed';
@@ -564,7 +590,7 @@
             return `<article class="door ${cls}" data-door="${n}">
                 <div class="door-top">
                     <div class="state-ico">${ico}</div>
-                    <div class="door-name"><h3 title="${n}">${esc(label(d))}</h3><div class="state-line">${state}</div>${meta ? `<div class="meta">${meta}</div>` : ''}</div>
+                    <div class="door-name"><h3 title="${n}">${esc(label(d))}</h3><div class="kind">${esc(kindText(d))}</div><div class="state-line">${state}</div>${meta ? `<div class="meta">${meta}</div>` : ''}</div>
                 </div>
                 ${facts}
                 ${acts ? `<div class="actions single">${acts}</div>` : ''}
@@ -600,8 +626,8 @@
             } else if (d.has_door_sensor && !off) {
                 facts.push(`<span>${I.sensor(15)}${__('Door sensor not readable — showing the ERP command state')}</span>`);
             }
-            // the door is already open: unlocking is pointless, but stays possible (the reading
-            // can be up to STATUS_CACHE_S old, and a faulty sensor must never block opening)
+            // the door sensor says the door is open: Unlock is dimmed and disabled (user 18/12/2026).
+            // Only a readable sensor counts (bySensor); "Open all" stays for emergencies.
             const needless = doorOpen && !erpOpen;
             if (off && d.last_sensor) {
                 const ls = d.last_sensor, p = parts(ls.at);
@@ -617,7 +643,7 @@
             if (off) {
                 acts = `<button class="btn xl ghost" data-act="retry">${I.refresh(20)}${__('Try to reconnect')}</button>`;
             } else {
-                acts = `<button class="btn xl ${needless || denied ? 'ghost' : 'primary'}" data-act="ask-open" data-id="${n}" ${erpOpen || denied ? 'disabled' : ''}>${I.unlock(22)}${__('Unlock {0} seconds', [d.unlock_seconds])}</button>`;
+                acts = `<button class="btn xl ${needless || denied ? 'ghost' : 'primary'}" data-act="ask-open" data-id="${n}"${needless ? ` title="${esc(__('Door is open — no need to unlock'))}"` : ''} ${erpOpen || denied || needless ? 'disabled' : ''}>${I.unlock(22)}${__('Unlock {0} seconds', [d.unlock_seconds])}</button>`;
                 if (d.allow_hold_close) {
                     // switched off server-side for now (HOLD_CLOSE_ENABLED): shown, but disabled
                     const off = !d.hold_close_enabled || denied;
@@ -632,7 +658,7 @@
             return `<article class="door ${cls}" data-door="${n}">
                 <div class="door-top">
                     <div class="state-ico">${ico}${ring}</div>
-                    <div class="door-name"><h3 title="${n}">${esc(label(d))}</h3>${state ? `<div class="state-line">${state}</div>` : ''}${meta ? `<div class="meta">${meta}</div>` : ''}</div>
+                    <div class="door-name"><h3 title="${n}">${esc(label(d))}</h3><div class="kind">${esc(kindText(d))}</div>${state ? `<div class="state-line">${state}</div>` : ''}${meta ? `<div class="meta">${meta}</div>` : ''}</div>
                 </div>
                 ${facts.length ? `<div class="facts">${facts.join('')}</div>` : ''}
                 <div class="actions">${acts}</div>
@@ -668,7 +694,10 @@
                 ? (muted ? `<button class="btn hb" data-act="unmute-all">${I.bell(16)}${esc(__('Unmute all ({0})', [muted]))}</button>` : '')
                     + (muted < boards.length ? `<button class="btn hb" data-act="ask-mute-all">${I.bellOff(16)}${__('Mute all')}</button>` : '')
                 : '';
-            bar.innerHTML = `<span class="txt">${I.moon(16)}<span>${esc(until ? __('After working hours · alarms on · until {0}', [until]) : __('After working hours · alarms on'))}</span></span>${btns}`;
+            const hoursText = S.buzzerOn
+                ? (until ? __('After working hours · alarms on · until {0}', [until]) : __('After working hours · alarms on'))
+                : (until ? __('After working hours · buzzer off · until {0}', [until]) : __('After working hours · buzzer off'));
+            bar.innerHTML = `<span class="txt">${I.moon(16)}<span>${esc(hoursText)}</span></span>${btns}`;
         }
 
         // ─── B2/B3: attention level, groups ───────────────────────────────────────────
@@ -682,7 +711,7 @@
         const doorIsOpen = d => d.kind === 'sensor' ? d.online && d.sensor === 'open' : isOpenNow(d);
         // same rule as the board: after hours, not muted, and the door open or (motion + Motion Sounds the Buzzer)
         function buzzerSounding(d) {
-            if (d.kind !== 'sensor' || !d.online || !S.afterHours) return false;
+            if (d.kind !== 'sensor' || !d.online || !S.afterHours || !S.buzzerOn) return false;
             if (S.buzzerMute && d.buzzer_muted_until) return false;
             return d.sensor === 'open' || (S.pirBuzzer && (d.pirs || []).some(p => p.motion));
         }
@@ -756,12 +785,15 @@
         }
         function compactRow(d) {
             const st = rowState(d), n = esc(d.device_name);
+            // the kind label ("Monitor only" / "Fingerprint lock") only where no Unlock button says it already
+            // sensor says open: the Unlock button stays (same row layout) but dimmed and disabled
+            const sensorOpen = sensorKnown(d) && d.sensor === 'open';
             const unlock = d.kind !== 'sensor' && d.online && d.can_unlock && !isOpen(d)
-                ? `<button class="btn primary unl" data-act="ask-open" data-id="${n}">${I.unlock(18)}${__('Unlock')}</button>` : '';
+                ? `<button class="btn ${sensorOpen ? 'ghost' : 'primary'} unl" data-act="ask-open" data-id="${n}"${sensorOpen ? ` disabled title="${esc(__('Door is open — no need to unlock'))}"` : ''}>${I.unlock(18)}${__('Unlock')}</button>` : '';
             return `<article class="door row ${st.cls}" data-door="${n}">
                 <button class="row-main" data-act="expand" data-id="${n}" aria-expanded="false">
                     <span class="row-ico">${st.ico}</span>
-                    <span class="row-txt"><b>${esc(label(d))}</b><span class="row-st">${st.html ? st.text : esc(st.text)}</span></span>
+                    <span class="row-txt"><b>${esc(label(d))}</b><span class="row-st">${st.html ? st.text : esc(st.text)}${unlock ? '' : `<span class="kind"> · ${esc(kindText(d))}</span>`}</span></span>
                     ${unlock ? '' : `<span class="row-chev">${I.chevDown(20)}</span>`}
                 </button>${unlock}
             </article>`;
@@ -850,7 +882,7 @@
         function renderChips() {
             const opts = [['all', __('All doors')], ...S.doors.map(d => [d.device_name, label(d)])];
             if (!opts.some(o => o[0] === S.filter)) S.filter = 'all';
-            $('chips').innerHTML = opts.map(([k, v]) => `<button class="chip ${S.filter === k ? 'on' : ''}" data-act="filter" data-id="${esc(k)}">${esc(v)}</button>`).join('');
+            $('chips').innerHTML = opts.map(([k, v]) => `<button class="chip ${S.filter === k ? 'on' : ''}" data-act="filter" data-id="${esc(k)}" aria-pressed="${S.filter === k}">${esc(v)}${S.filter === k && k !== 'all' ? '<span class="x" aria-hidden="true">✕</span>' : ''}</button>`).join('');
         }
         // access log: event types (user 17/12/2026)
         const TYPES = [
@@ -868,7 +900,7 @@
             if (!TYPES.some(t => t[0] === S.typeFilter)) S.typeFilter = 'all';
             $('type-chips').innerHTML = TYPES.map(([k, t]) => {
                 const n = k === 'all' ? '' : S.events.filter(e => (S.filter === 'all' || e.device_name === S.filter) && TYPES.find(x => x[0] === k)[2](e)).length;
-                return `<button class="chip type ${S.typeFilter === k ? 'on' : ''}" data-act="type" data-id="${k}" aria-pressed="${S.typeFilter === k}">${esc(t())}${n !== '' ? ` <span class="cnt">${n}</span>` : ''}</button>`;
+                return `<button class="chip type ${S.typeFilter === k ? 'on' : ''}" data-act="type" data-id="${k}" aria-pressed="${S.typeFilter === k}">${esc(t())}${n !== '' ? ` <span class="cnt">${n}</span>` : ''}${S.typeFilter === k && k !== 'all' ? '<span class="x" aria-hidden="true">✕</span>' : ''}</button>`;
             }).join('');
             // the chosen chip may sit past the right edge of the scrolling row: bring it into view
             for (const id of ['chips', 'type-chips']) {
@@ -925,6 +957,9 @@
             $('btn-fetch').innerHTML = `${I.dl(18)}${S.fetching ? __('Reading…') : __('Get logs')}`;
             $('btn-fetch').classList.toggle('busy', S.fetching);
             $('sw-auto').setAttribute('aria-checked', S.auto ? 'true' : 'false');
+            // Door Settings > Logs Auto Refresh (Seconds); 0 = manual: no switch, only Get logs
+            $('sw-auto').hidden = !S.logRefresh;
+            $('sw-auto-txt').textContent = __('Auto refresh {0}s', [S.logRefresh]);
             $('legend-mini').innerHTML = `<span>${I.fp(14)}${__('Fingerprint')}</span><span>${I.erp(14)}ERP</span><span>${I.sensor(14)}${__('Sensor')}</span><span>${I.motion(14)}${__('Motion')}</span>`;
             $('main').dataset.tab = S.tab;
             $('tab-doors').setAttribute('aria-selected', S.tab === 'doors');
@@ -960,10 +995,12 @@
                 const r = await call('get_doors', { force: force ? 1 : 0 });
                 const prevHold = Object.fromEntries(S.doors.map(d => [d.device_name, d._holdTotal]));
                 S.doors = r.doors || [];
+                S.buzzerOn = r.buzzer_on !== false;      // Door Settings > Buzzer Enabled
                 S.buzzerMute = !!r.buzzer_mute;
                 S.afterHours = !!r.after_hours;
                 S.hours = r.hours || null;
                 S.pirBuzzer = !!r.pir_buzzer;
+                S.logRefresh = r.log_refresh_s != null ? +r.log_refresh_s : 5;
                 S.doors.forEach(d => { if (d.hold) d._holdTotal = prevHold[d.device_name]; applyDoor(d); });
                 S.loadError = null;
             } catch (e) {
@@ -978,19 +1015,24 @@
             try {
                 const r = await call('get_timeline', {});
                 const before = new Set(S.events.map(evKey));
-                const fresh = S.events.length ? new Set((r.events || []).map(evKey).filter(k => !before.has(k))) : new Set();
+                const fresh = S.timelineLoaded ? new Set((r.events || []).map(evKey).filter(k => !before.has(k))) : new Set();
+                S.timelineLoaded = true;
                 S.events = r.events || [];
+                // a new log line (punch, ERP command, sensor event) changes the doors too: refresh the cards now
+                if (fresh.size) loadDoors(false);
                 if (fresh.size && S.tab !== 'log' && window.innerWidth < 1024) S.unseen += fresh.size;
                 renderLog(fresh); renderChrome();
             } catch (e) {
                 $('log-list').innerHTML = `<div class="log-empty">${esc(e.message)}</div>`;
             }
         }
-        async function fetchLogs(silent) {
+        // auto = the 5 s refresh: the server reads each door at most every 4 s for all open pages
+        // and never pauses a door (fingerprints keep working); "Get logs" is a full read
+        async function fetchLogs(silent, auto) {
             if (S.fetching) return;
-            S.fetching = true; renderChrome();
+            S.fetching = true; if (!auto) renderChrome();
             try {
-                const r = await call('fetch_logs', {}, true);
+                const r = await call('fetch_logs', auto ? { auto: 1 } : {}, true);
                 if (!silent) {
                     const failed = (r.results || []).filter(x => !x.success).map(x => doorLabel(x.device_name));
                     toast(failed.length ? __('{0} new log(s). Could not read: {1}', [r.inserted, failed.join(', ')]) : __('{0} new log(s)', [r.inserted]), !!failed.length);
@@ -998,7 +1040,7 @@
             } catch (e) {
                 if (!silent) toast(e.message, true);
             } finally {
-                S.fetching = false; renderChrome();
+                S.fetching = false; if (!auto) renderChrome();
             }
             await loadTimeline();
         }
@@ -1164,17 +1206,24 @@
                 case 'all-step2': askAll(2); break;
                 case 'cancel': closeModal(); break;
                 case 'retry': case 'refresh': loadDoors(true); break;
+                case 'lang':
+                    if (document.documentElement.lang !== id) {
+                        document.cookie = `door_control_lang=${id}; path=/door_control; max-age=31536000; SameSite=Lax`;
+                        location.reload();
+                    }
+                    break;
                 case 'fetch': fetchLogs(false); break;
                 case 'filter':
-                    S.filter = id; try { localStorage.setItem('doorControl.filter', id); } catch (err) { /* ignore */ }
+                    // tapping the chosen door again clears the filter (user 18/12/2026)
+                    S.filter = S.filter === id ? 'all' : id; try { localStorage.setItem('doorControl.filter', S.filter); } catch (err) { /* ignore */ }
                     renderLog(); break;
                 case 'type':
-                    S.typeFilter = id; try { localStorage.setItem('doorControl.type', id); } catch (err) { /* ignore */ }
+                    S.typeFilter = S.typeFilter === id ? 'all' : id; try { localStorage.setItem('doorControl.type', S.typeFilter); } catch (err) { /* ignore */ }
                     renderLog(); break;
                 case 'auto':
-                    S.auto = !S.auto; try { localStorage.setItem('doorControl.auto', S.auto ? '1' : '0'); } catch (err) { /* ignore */ }
-                    renderChrome(); toast(S.auto ? __('Logs refresh every 30 seconds') : __('Auto refresh is off'));
-                    if (S.auto) fetchLogs(true);
+                    S.auto = !S.auto; try { localStorage.setItem('doorControl.auto5', S.auto ? '1' : '0'); } catch (err) { /* ignore */ }
+                    renderChrome(); toast(S.auto ? __('Logs refresh every {0} seconds', [S.logRefresh]) : __('Auto refresh is off'));
+                    if (S.auto) fetchLogs(true, true);
                     break;
                 case 'tab':
                     S.tab = id; if (id === 'log') S.unseen = 0;
@@ -1199,20 +1248,24 @@
             if (ended) renderDoors();
         }, 250);
 
-        // polling only while the page is visible: status 15 s, logs 30 s when switched on
-        let ticks = 0;
+        // polling only while the page is visible: status 15 s; logs every S.logRefresh s (Door Settings,
+        // 0 = manual) when the switch is on (default on). A 1 s tick follows a changed setting at once.
         setInterval(() => {
             if (document.hidden || document.querySelector('.overlay')) return;
-            ticks += 1;
             loadDoors(false);
-            if (S.auto && ticks % 2 === 0) fetchLogs(true);
         }, 15000);
+        let lastAuto = 0;
+        setInterval(() => {
+            if (!S.auto || !S.logRefresh || document.hidden || document.querySelector('.overlay')) return;
+            if (Date.now() - lastAuto < S.logRefresh * 1000) return;
+            lastAuto = Date.now();
+            fetchLogs(true, true);
+        }, 1000);
         document.addEventListener('visibilitychange', () => { if (!document.hidden) loadDoors(false); });
 
         renderChrome();
         loadDoors(false);
         loadTimeline();
-        if (S.auto) fetchLogs(true);
     })();
     </script>
 </body>

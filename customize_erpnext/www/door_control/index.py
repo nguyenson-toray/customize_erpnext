@@ -7,6 +7,8 @@ from frappe import _
 from frappe.sessions import get_csrf_token
 
 ROLE = "Door Control"
+LANG_COOKIE = "door_control_lang"
+PAGE_LANGS = ("vi", "en")
 
 # Every __('...') string of the page script, collected once from the template so
 # the translation map can never drift from the code. Translated per request
@@ -31,6 +33,12 @@ def get_context(context):
     # Same role as every network/door/control.py endpoint. Administrator has all roles.
     if ROLE not in frappe.get_roles():
         raise frappe.PermissionError(_("You do not have permission to access this page"))
+
+    # Language of this page only: the flag buttons set the cookie door_control_lang (user 18/12/2026).
+    # Without it the user's language (User > Language, then System Settings) as everywhere else.
+    pref = frappe.request.cookies.get(LANG_COOKIE) if getattr(frappe, "request", None) else None
+    if pref in PAGE_LANGS:
+        frappe.local.lang = pref
 
     context.no_cache = 1
     # get_csrf_token() generates one if the session does not have it yet

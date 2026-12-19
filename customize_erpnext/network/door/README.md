@@ -498,7 +498,7 @@ Ngôn ngữ vẫn theo System Settings (đang `en`, user giữ tiếng Anh).
 ### PIR + định danh board bằng MAC (17/12/2026)
 Plan: `.claude/plans/door_sensor_pir.md` (bản 5). Firmware: HANDOFF.md mục "Firmware 1.0.0". Bản phát hành đầu tiên = **1.0.0** (user 17/12: đánh số lại;
   các bản test 1.0.x/1.1.x trước đó bỏ). Target Firmware Version trên ERP phải giống hệt FW_VERSION trong .bin.
-- **Bảng chân chuẩn** cho mọi board (1 firmware, OTA cả loạt): cửa 2, LED 18/19/20, buzzer 10, PIR 21/22/23
+- **Bảng chân chuẩn** cho mọi board (1 firmware, OTA cả loạt): cửa 2, LED 18 xanh lá (đóng) / 19 đỏ (mở) / 20 xanh dương (trạng thái) / 11 trắng (PIR, từ fw 1.2.0), buzzer 10, PIR 21/22/23
   (`sensor.BOARD_PINS`, `sensor.PIR_GPIO`). ERP không cấu hình chân.
 - **Door Sensor → PIR Motion Sensors** (child `Door Sensor PIR`, ≤ 3 dòng): Slot 1/2/3 (GPIO tự điền), Location,
   Enabled, Last State / Last Motion (server ghi; Last State về `idle` nhờ `"pir"` BẮT BUỘC trong mọi heartbeat
@@ -562,3 +562,41 @@ và `run_checks` (mở ngoài giờ, Always/Off, fault, offline + unknown, có l
   (DB) — đổi hooks không đổi dòng đã có.
 - Door Access Log có 3.252 lần quẹt 2022–2025 của máy .49 (nhập 10/09/2026): user chốt 365 ngày (17/12) → lần
   chạy đầu xoá chúng; máy .49 vẫn giữ lịch sử nếu cần tải lại (tải lại khoảng cũ thì hôm sau bị xoá tiếp).
+
+## F21: cảm biến báo cửa mở ⇒ Unlock mờ + khoá (18/12/2026)
+- Thẻ F21 có cảm biến đọc được (`sensorKnown`) báo "open" và không có lệnh ERP đang chạy: nút "Unlock N seconds"
+  mờ + disabled, tooltip "Door is open — no need to unlock"; dòng gọn trên điện thoại: nút "Unlock" mờ + disabled.
+  Trước đây vẫn bấm được (đọc trễ tối đa STATUS_CACHE_S = 8 s, cảm biến hỏng không được chặn mở) — user chọn khoá.
+  Cảm biến không đọc được / mode lệch ⇒ không khoá. Server không chặn; "Open all" vẫn dùng được.
+- 18/12: nhãn loại cửa dưới tên (user chọn phương án chữ, bỏ huy hiệu mắt): "Fingerprint lock" (F21) / "Monitor only"
+  (ESP32) trên thẻ đầy đủ; dòng gọn điện thoại chỉ thêm " · Monitor only" / " · Fingerprint lock" khi KHÔNG có nút
+  Unlock (nút đã nói đây là cửa có khoá, và chữ dài bị cắt).
+- 18/12: 2 cờ 🇻🇳 / 🇬🇧 trên thanh đầu trang chọn ngôn ngữ CHỈ cho /door_control: cookie `door_control_lang`
+  (path /door_control, 1 năm) → index.py đặt `frappe.local.lang` trước khi dịch; không có cookie = ngôn ngữ của user
+  (User > Language, rồi System Settings). Các lệnh gọi API của trang gửi `_lang` để thông báo lỗi cùng ngôn ngữ.
+  Desk không đổi. Màn hình ≤ 379 px ẩn logo để đủ chỗ.
+- 18/12: Logs "Auto refresh 5s", mặc định BẬT (khoá localStorage mới `doorControl.auto5`). `fetch_logs(auto=1)`: không
+  disable_device (vân tay luôn chạy), mỗi cửa đọc tối đa 1 lần / 4 s cho MỌI trang đang mở (Redis `auto_read`), cửa
+  không trả lời thì auto bỏ qua 60 s (`auto_fail`). "Get logs" bấm tay giữ cách đọc cũ. Trạng thái cửa vẫn 15 s.
+- 18/12: Door Settings > Overview > "Door Control Page" > **Logs Auto Refresh (Seconds)** (`log_refresh_seconds`, mặc
+  định 5; 0 = chỉ bấm Get logs, ẩn công tắc; 3–300). `get_doors.log_refresh_s` → trang áp dụng trong ≤ 15 s; chặn đọc
+  lại mỗi cửa = chu kỳ − 1 s. Có log mới (vân tay, lệnh ERP, sự kiện cảm biến) ⇒ trang tải lại thẻ cửa ngay.
+- 18/12: chip lọc Logs (cửa + loại sự kiện): bấm lại chip đang chọn = bỏ lọc (về All), chip đang chọn có ✕.
+- 18/12: **màu đèn trên hộp board** (user): xanh lá = cửa đóng · đỏ = cửa mở · xanh dương = trạng thái Wi-Fi / ERP / khởi động
+  (trước đó đỏ và xanh dương ngược lại). Chỉ đổi dây ở GPIO19 ↔ GPIO20, không đổi firmware, không cần OTA. Bảng nháy:
+  `firmware/door_sensor_esp32c6/README.md` mục "LEDs".
+- 19/12: spec đèn bản 2 cho **firmware 1.2.0** (chưa build): OTA = xanh lá → đỏ → xanh dương lặp; xanh dương chớp mỗi lần gửi;
+  LED trắng GPIO11 nháy khi PIR có chuyển động; RGB trên board cùng màu đèn rời. Server không đổi. Chi tiết: HANDOFF.md
+  "Đèn báo bản 2". Bỏ qua số 1.0.x / 1.1.x vì đã dùng cho các bản test (board có thể đã lưu NVS bỏ qua).
+- 19/12: **Board Health** (Door Sensor, hiện khi board đã gửi, cần firmware 1.2.0): nhiệt độ chip, RAM trống / thấp nhất, Running Since,
+  lý do khởi động lại, số lần rớt Wi-Fi. Field `health` trong boot/heartbeat (`sensor._health`), số lạ bị bỏ qua. Chưa có cảnh báo
+  Telegram, không hiện trên /door_control, không gửi % CPU (user). Hợp đồng: HANDOFF.md "Board health".
+- 19/12: Door Settings > Alert Rules > **Board Temperature Limit (°C)** (`board_temp_limit`, đặt 50; 0 = tắt; 30–110): vượt ngưỡng ⇒ 1 tin
+  Telegram cho người nhận có tick *Device Alerts* (không lên nhóm cửa), 1 tin khi xuống dưới ngưỡng 3 °C (`alerts._board_temp_events`).
+  Cần firmware 1.2.0 và *Send Door Alerts*. Tắt tạm (Mute Until) thì tin bị bỏ như các tin thiết bị khác.
+- 19/12: Door Settings > Devices > **Buzzer Enabled** (`buzzer_enabled`, mặc định bật): tắt ⇒ `alarm` luôn false cho mọi board (không cần đổi
+  firmware), ẩn nút Mute, /door_control ghi "buzzer off"; Telegram không đổi. *Allow Muting Buzzers* chỉ là cho phép bấm Mute, tắt nó
+  KHÔNG làm buzzer im (bỏ qua cả lệnh mute đang chạy). `get_doors.buzzer_on`.
+- 19/12: spec "1.2.0" ở trên (đèn bản 2, lọc rung 500 ms, health) phát hành với số **1.3.0**; board Canteen chạy 1.3.0 và đã gửi health.
+- 19/12: `scheduler_tick_interval = 60` trong `common_site_config.json` (không nằm trong repo): mặc định 240 làm cảnh báo mỗi phút thực chạy
+  4 phút / lần. Site khác muốn cảnh báo mỗi phút phải đặt tay rồi restart scheduler.

@@ -16,6 +16,8 @@
   "work_start_time",
   "column_break_hours",
   "work_end_time",
+  "page_section",
+  "log_refresh_seconds",
   "runtime_section",
   "last_check_at",
   "last_sent_at",
@@ -53,6 +55,7 @@
   "alert_device_offline",
   "offline_after_minutes",
   "alert_sensor_fault",
+  "board_temp_limit",
   "motion_section",
   "motion_alert",
   "column_break_motion",
@@ -64,6 +67,7 @@
   "column_break_sensor",
   "read_sensors",
   "buzzer_section",
+  "buzzer_enabled",
   "allow_buzzer_mute",
   "fingerprint_ids_section",
   "only_staff_user_ids",
@@ -144,6 +148,18 @@
    "default": "22:00:00",
    "reqd": 1,
    "description": "Earlier than the start time = the working period runs past midnight"
+  },
+  {
+   "fieldname": "page_section",
+   "fieldtype": "Section Break",
+   "label": "Door Control Page"
+  },
+  {
+   "default": "5",
+   "fieldname": "log_refresh_seconds",
+   "fieldtype": "Int",
+   "label": "Logs Auto Refresh (Seconds)",
+   "description": "How often /door_control reads new logs from the door devices and refreshes the page. 0 = manual only (Get logs). 3 to 300. Every open page shares one read per door, and the devices are never paused for it."
   },
   {
    "fieldname": "runtime_section",
@@ -368,6 +384,13 @@
    "description": "Device alert when an ESP32 sensor reports a cut sensor wire, and when it works again"
   },
   {
+   "default": "50",
+   "fieldname": "board_temp_limit",
+   "fieldtype": "Int",
+   "label": "Board Temperature Limit (°C)",
+   "description": "Chip temperature of an ESP32 board above this: one Telegram message to the recipients with Device Alerts ticked, and one when it is back to normal (3 °C below). 0 = off. Needs firmware 1.2.0."
+  },
+  {
    "fieldname": "motion_section",
    "fieldtype": "Section Break",
    "label": "Motion (PIR)"
@@ -389,7 +412,8 @@
    "fieldtype": "Check",
    "label": "Motion Sounds the Buzzer",
    "default": "1",
-   "description": "Outside working hours the board also sounds its buzzer on motion (Mute buzzer on /door_control stops it)"
+   "description": "Outside working hours the board also sounds its buzzer on motion (Mute buzzer on /door_control stops it)",
+   "depends_on": "buzzer_enabled"
   },
   {
    "fieldname": "sensor_tab",
@@ -433,11 +457,19 @@
    "label": "ESP32 Buzzer"
   },
   {
+   "default": "1",
+   "fieldname": "buzzer_enabled",
+   "fieldtype": "Check",
+   "label": "Buzzer Enabled",
+   "description": "Off = no board sounds its buzzer, at any time (takes up to 1 minute to reach the boards). Telegram alerts are not affected"
+  },
+  {
    "fieldname": "allow_buzzer_mute",
    "fieldtype": "Check",
    "label": "Allow Muting Buzzers",
    "default": "1",
-   "description": "Show Mute buzzer / Mute all on /door_control, outside working hours only (inside working hours the buzzer is off anyway). Off = buttons hidden and every running mute is ignored"
+   "description": "Show Mute buzzer / Mute all on /door_control, outside working hours only (inside working hours the buzzer is off anyway). Off = buttons hidden and every running mute is ignored",
+   "depends_on": "buzzer_enabled"
   },
   {
    "fieldname": "fingerprint_ids_section",
@@ -546,7 +578,7 @@
  ],
  "index_web_pages_for_search": 0,
  "links": [],
- "modified": "2026-12-17 16:00:00.000000",
+ "modified": "2026-12-19 16:41:02.670291",
  "modified_by": "Administrator",
  "module": "Network",
  "name": "Door Settings",

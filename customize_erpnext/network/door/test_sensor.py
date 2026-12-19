@@ -46,7 +46,7 @@ def raises(fn, exc=Exception):
 
 ON, OFF, NEW, LOST = "ZZ-TEST-ON", "ZZ-TEST-OFF", "ZZ-TEST-NEW", "ZZ-TEST-LOST"
 BOARD = "zz-door-sensor-test@example.invalid"
-STATE_KEYS = [f"door_alerts:{k}:{n}" for k in ("sensor_offline", "sensor_open") for n in (ON, OFF, NEW, LOST)]
+STATE_KEYS = [f"door_alerts:{k}:{n}" for k in ("sensor_offline", "sensor_open", "board_temp") for n in (ON, OFF, NEW, LOST)]
 
 
 def sensor_row(name):
@@ -86,6 +86,9 @@ try:
     # OTA tắt trong lúc test 1–5 (response phải đúng hợp đồng cũ); rollback trả lại
     frappe.db.delete("Singles", {"doctype": ds.SETTINGS, "field": ("in", ["target_firmware_version", "firmware_file",
                                                                           "firmware_size", "firmware_md5"])})
+
+    # site có thể đang tắt buzzer: test cần bật (rollback trả lại)
+    frappe.db.set_single_value(ds.SETTINGS, "buzzer_enabled", 1)
 
     # ── 1. quyền ────────────────────────────────────────────────────────────
     print("1. quyền")
@@ -259,6 +262,26 @@ try:
         frappe.db.set_value("Door Sensor", ON, "last_state_change", mark - timedelta(minutes=3), update_modified=False)
         t = soon(2)
         msgs = run(settings_for(t), t, mark)
+        def heat(temp, limit=50, age=0):
+            at = now_datetime()
+            frappe.db.set_value("Door Sensor", ON, {"board_temp": temp, "health_at": at - timedelta(minutes=age)},
+                                update_modified=False)
+            stt = settings_for(soon())
+            stt.board_temp_limit = limit
+            m = run(stt, soon(), at)
+            return "emperature" in m.get("-2", "") or "Board is hot" in m.get("-2", ""), m
+        left_open = msgs
+        check("50.0 độ (bằng ngưỡng): không báo", not heat(50)[0])
+        hot, m = heat(50.5)
+        check("50.5 độ: báo kênh thiết bị", hot and "Board is hot 50.5°C · limit 50°C" in m["-2"], m.get("-2", "")[:120])
+        check("nhiệt độ KHÔNG lên nhóm cửa", "Board is hot" not in m.get("-1", ""))
+        check("vẫn nóng: không báo lặp", not heat(58)[0])
+        check("49 độ (chưa dưới 47): chưa báo hết", not heat(49)[0])
+        cool, m = heat(46.9)
+        check("46.9 độ: báo bình thường lại", cool and "temperature normal 46.9°C" in m["-2"], m.get("-2", "")[:120])
+        check("số liệu cũ 10 phút: không báo", not heat(70, age=10)[0])
+        check("ngưỡng 0 = tắt", not heat(70, limit=0)[0])
+        msgs = left_open
         check("mở 3 phút ngoài giờ -> Door left open after hours", "<b>Test -ON Door</b>: Open since" in msgs.get("-1", ""), msgs.get("-1", "")[:200])
         t = soon(60)
         msgs = run(settings_for(t), t, soon(0))
@@ -621,6 +644,34 @@ try:
     frappe.db.set_single_value(ds.SETTINGS, {"work_start_time": None, "work_end_time": None})
     check("chưa đặt giờ: không có thanh", dc.hours_banner(now_datetime()) is None)
     r = dc.get_doors()
+    with patch.object(ds, "out_of_hours", lambda *a: True), patch.object(dh, "in_work_hours", lambda *a: False):
+        frappe.db.set_single_value(ds.SETTINGS, {"buzzer_enabled": 1, "allow_buzzer_mute": 1,
+                                                 "work_start_time": "07:30:00", "work_end_time": "22:20:00"})
+        check("Buzzer Enabled bật: ngoài giờ alarm true, có nút mute", ds._alarm(now_datetime()) is True
+              and ds.buzzer_mute_available() and dc.get_doors()["buzzer_on"] is True)
+        frappe.db.set_single_value(ds.SETTINGS, "buzzer_enabled", 0)
+        off = dc.get_doors()
+        check("Buzzer Enabled tắt: alarm false, không nút mute", ds._alarm(now_datetime()) is False
+              and off["buzzer_on"] is False and off["buzzer_mute"] is False)
+        check("Buzzer Enabled tắt: mute bị từ chối", raises(dc._require_mute_available, frappe.ValidationError))
+        check("Buzzer Enabled tắt: heartbeat trả alarm false",
+              ds.report(door_id=ON, state="open", event="heartbeat")["alarm"] is False)
+        frappe.db.set_single_value(ds.SETTINGS, {"buzzer_enabled": 1, "work_start_time": None, "work_end_time": None})
+    H = ["board_temp", "heap_free_kb", "heap_min_kb", "board_started_at", "reset_reason", "wifi_drops", "health_at"]
+    health = lambda: frappe.db.get_value("Door Sensor", ON, H, as_dict=True)
+    frappe.db.set_value("Door Sensor", ON, "health_at", None, update_modified=False)
+    base = {"door_id": ON, "state": "closed", "event": "heartbeat"}
+    check("heartbeat không có health (fw cũ): không đụng gì", ds.report(**base)["ok"] and not health().health_at)
+    check("health đúng: 200 ok", ds.report(**base, health={"temp_c": 47.46, "heap_free": 182340, "heap_min": 151200,
+                                                          "uptime_s": 3600, "reset": "watchdog", "wifi_drops": 3})["ok"])
+    h = health()
+    check("health lưu đủ", (h.board_temp, h.heap_free_kb, h.heap_min_kb, h.wifi_drops) == (47.5, 178, 147, 3)
+          and h.reset_reason.startswith("Watchdog") and bool(h.health_at), str(dict(h)))
+    check("Running Since = now − uptime", abs((now_datetime() - get_datetime(h.board_started_at)).total_seconds() - 3600) < 10)
+    for bad in ("x{", [], 5, {"temp_c": "nóng", "heap_free": -1, "uptime_s": True, "reset": 7, "wifi_drops": float("nan")}):
+        check(f"health hỏng {str(bad)[:20]}: vẫn ok, giữ số cũ", ds.report(**base, health=bad)["ok"] and health() == h)
+    check("health dạng chuỗi JSON + reset lạ", ds.report(**base, health='{"temp_c": 50, "reset": "zz"}')["ok"]
+          and health().board_temp == 50 and health().reset_reason == "zz" and health().heap_free_kb == 178)
     check("get_doors có hours + after_hours + pir_buzzer", "hours" in r and r["after_hours"] is False
           and isinstance(r.get("pir_buzzer"), bool))
 

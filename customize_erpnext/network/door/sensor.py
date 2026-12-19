@@ -51,6 +51,11 @@ Motion inside working hours only updates Door Sensor PIR.last_motion; outside it
 also writes a Door Sensor Event (state "motion", at most one per PIR per minute)
 that alerts.tick turns into a Telegram line.
 
+Board health (19/12/2026, firmware 1.2.0+), optional, in boot and heartbeat:
+    "health": {"temp_c": 47.5, "heap_free": 182340, "heap_min": 151200,   (bytes)
+               "uptime_s": 86400, "reset": "power_on", "wifi_drops": 3}
+Shown in Door Sensor > Board Health. A missing or odd value is skipped, never an error.
+
 The board treats anything but HTTP 200 as a failure and sends again, so every
 report that was handled -- duplicates, a disabled sensor, an unknown door_id --
 answers 200. Errors only for: not authenticated, not permitted, invalid data.
@@ -89,7 +94,8 @@ SETTINGS = "Door Settings"
 FIRMWARE_PATH = "/api/method/customize_erpnext.network.door.sensor.firmware"
 MAC_HEX_RE = re.compile(r"^[0-9A-F]{12}$")
 # Standard pin map of every ESP32-C6 door board (one firmware for all; firmware HANDOFF.md)
-BOARD_PINS = {"door": 2, "led_green": 18, "led_blue": 19, "led_red": 20, "buzzer": 10}
+# LEDs: 18 green = door closed, 19 red = door open, 20 blue = Wi-Fi / ERP status, 11 white = PIR motion (fw 1.2.0)
+BOARD_PINS = {"door": 2, "led_closed": 18, "led_open": 19, "led_status": 20, "led_motion": 11, "buzzer": 10}
 PIR_GPIO = {1: 21, 2: 22, 3: 23}
 MOTION_EVENT_GAP_S = 50              # at most one Door Sensor Event per PIR per minute
 MOTION_RECENT_S = 120                # safety net: "Motion" on the page needs a motion this recent
@@ -101,7 +107,7 @@ MOTION_RECENT_S = 120                # safety net: "Motion" on the page needs a 
 
 @frappe.whitelist(methods=["POST"])
 def report(door_id=None, state=None, event=None, age_ms=0, rssi=None, ip=None, fw=None, mac=None, pir_slot=None,
-           pir=None, **kwargs):
+           pir=None, health=None, **kwargs):
     """State report of one ESP32 door sensor. See the module docstring for the contract."""
     frappe.only_for(ROLE)
 
@@ -127,9 +133,11 @@ def report(door_id=None, state=None, event=None, age_ms=0, rssi=None, ip=None, f
     diag = {
         "last_seen": now,
         "sensor_ip": str(ip or "").strip()[:45] or None,
-        "sensor_rssi": cint(rssi) if rssi not in (None, "") else None,
         "sensor_fw": str(fw or "").strip()[:32] or None,
     }
+    if rssi not in (None, ""):
+        diag["sensor_rssi"] = cint(rssi)       # Int column is NOT NULL: no value = keep the last one
+    diag.update(_health(health, now))
 
     # two reports of one board may overlap (a retry while the next change goes out)
     with filelock(_lock_name(mac or door_id), timeout=LOCK_TIMEOUT_S):
@@ -203,6 +211,46 @@ def _find_sensor(door_id, mac):
         if row and not (mac and row.board_mac):
             return row
     return None
+
+
+RESET_REASONS = {"power_on": "Power on", "brownout": "Brownout (supply voltage dropped)", "watchdog": "Watchdog (board hung)",
+                 "panic": "Crash (firmware error)", "software": "Software restart (OTA or firmware)", "other": "Other"}
+
+
+def _health(value, now):
+    """"health" of a boot / heartbeat -> Door Sensor fields; odd or missing values are left out
+    (an error would make the board resend its report forever)."""
+    if isinstance(value, str):
+        try:
+            value = frappe.parse_json(value)
+        except Exception:
+            return {}
+    if not isinstance(value, dict):
+        return {}
+
+    def number(key, low, high):
+        raw = value.get(key)
+        if isinstance(raw, bool) or not isinstance(raw, (int, float)) or not low <= raw <= high:
+            return None         # also NaN: every comparison with it is False
+        return raw
+
+    out = {}
+    if (temp := number("temp_c", -40, 150)) is not None:
+        out["board_temp"] = round(temp, 1)
+    for key, field in (("heap_free", "heap_free_kb"), ("heap_min", "heap_min_kb")):
+        if (size := number(key, 0, 2**30)) is not None:
+            out[field] = int(size // 1024)
+    if (uptime := number("uptime_s", 0, 10 * 365 * 86400)) is not None:
+        out["board_started_at"] = (now - timedelta(seconds=int(uptime))).replace(microsecond=0)
+    if (drops := number("wifi_drops", 0, 2**31 - 1)) is not None:
+        out["wifi_drops"] = int(drops)
+    reason = value.get("reset")
+    if isinstance(reason, str) and reason.strip():
+        reason = reason.strip().lower()[:40]
+        out["reset_reason"] = RESET_REASONS.get(reason, reason)
+    if out:
+        out["health_at"] = now
+    return out
 
 
 def _pir_snapshot(value):
@@ -281,7 +329,10 @@ def out_of_hours(now):
 def _alarm(now, muted_until=None):
     """Buzzer flag: True outside working hours (Door Settings hours, Sundays and holidays
     all day), the same rule as the Telegram "after hours" alerts. False while the buzzer
-    of this board is muted from /door_control (Door Sensor.buzzer_muted_until)."""
+    of this board is muted from /door_control (Door Sensor.buzzer_muted_until), and always
+    False with Door Settings > Buzzer Enabled off."""
+    if not buzzer_enabled():
+        return False
     if is_muted(muted_until, now) and frappe.db.get_single_value(SETTINGS, "allow_buzzer_mute"):
         return False
     return out_of_hours(now)
@@ -387,12 +438,17 @@ def is_muted(muted_until, now=None):
     return bool(muted_until and get_datetime(muted_until) > (now or now_datetime()))
 
 
+def buzzer_enabled():
+    """Door Settings > Buzzer Enabled (user 19/12/2026): off = no board ever sounds."""
+    return bool(frappe.db.get_single_value(SETTINGS, "buzzer_enabled"))
+
+
 def buzzer_mute_available(now=None):
     """Mute buttons of /door_control: Door Settings > Allow Muting Buzzers, and only outside
     working hours (inside them alarm is false anyway: doors may be opened, nothing sounds)."""
     from customize_erpnext.network.door import hours
 
-    if not frappe.db.get_single_value(SETTINGS, "allow_buzzer_mute"):
+    if not buzzer_enabled() or not frappe.db.get_single_value(SETTINGS, "allow_buzzer_mute"):
         return False
     start, end = (frappe.db.get_single_value(SETTINGS, f) for f in ("work_start_time", "work_end_time"))
     if not (start and end):
@@ -406,7 +462,8 @@ def get_sensors(enabled_only=True):
         "Door Sensor",
         filters=filters,
         fields=["name", "location", "enabled", "send_door_alerts", "last_state", "last_state_change",
-                "last_seen", "sensor_ip", "sensor_rssi", "sensor_fw", "buzzer_muted_until", "buzzer_muted_by"],
+                "last_seen", "sensor_ip", "sensor_rssi", "sensor_fw", "buzzer_muted_until", "buzzer_muted_by",
+                "board_temp", "health_at"],
         order_by="location asc, name asc",
     )
 

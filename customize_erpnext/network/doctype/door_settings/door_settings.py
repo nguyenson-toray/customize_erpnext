@@ -39,6 +39,10 @@ class DoorSettings(Document):
 			frappe.throw(_("Offline After (Minutes) must be between 1 and 1440"))
 		if self.alert_not_locked_after_hours and not (5 <= (self.not_locked_repeat_minutes or 0) <= 720):
 			frappe.throw(_("Remind Every (Minutes) must be between 5 and 720"))
+		if self.log_refresh_seconds and not (3 <= self.log_refresh_seconds <= 300):
+			frappe.throw(_("Logs Auto Refresh (Seconds) must be 0 (manual) or between 3 and 300"))
+		if self.board_temp_limit and not (30 <= self.board_temp_limit <= 110):
+			frappe.throw(_("Board Temperature Limit (°C) must be 0 (off) or between 30 and 110"))
 		for row in self.recipients or []:
 			row.chat_id = (row.chat_id or "").strip()
 		self._validate_unlock_permissions()

@@ -40,3 +40,6 @@ customize_erpnext.patches.labor_contract_dashboard_drop_old_cards
 # post_model_sync: "Door Alert Setting" + "Door Sensor Settings" -> one Single "Door Settings"
 # (values, child rows, Bot Token, firmware File, Version, Comment). Idempotent.
 customize_erpnext.patches.merge_door_settings
+# post_model_sync: Door Settings (Single) fields added 19/12/2026 get their default when never saved:
+# a missing Check reads as 0 = buzzers silent. Saved values are kept. Idempotent.
+customize_erpnext.patches.seed_door_settings_defaults

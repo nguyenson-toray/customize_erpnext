@@ -487,6 +487,7 @@ def get_doors(force=0):
     return {
         "doors": [_door_payload(d, probes.get(d["device_name"], {}), rules) for d in doors]
         + door_sensor.page_cards(show_ip=can_see_ip()),
+        "buzzer_on": door_sensor.buzzer_enabled(),
         "buzzer_mute": door_sensor.buzzer_mute_available(),
         # top bar "Working hours until … / After hours until …" (None: hours not set); PIR motion is
         # highlighted on the whole card only outside working hours (same rule as the buzzer)
@@ -494,6 +495,7 @@ def get_doors(force=0):
         "after_hours": bool(banner and banner["after_hours"]),
         # Door Settings > Motion Sounds the Buzzer: the page offers "Mute buzzer" only where it sounds
         "pir_buzzer": bool(frappe.db.get_single_value("Door Settings", "pir_motion_buzzer")),
+        "log_refresh_s": log_refresh_seconds(),
         "server_time": str(now_datetime()),
     }
 
@@ -576,25 +578,61 @@ def unlock_all():
     }
 
 
+AUTO_FAIL_PAUSE_S = 60       # a door that did not answer is not tried again by auto refresh for a minute
+DEFAULT_LOG_REFRESH_S = 5
+
+
+def log_refresh_seconds():
+    """Door Settings > Logs Auto Refresh (Seconds): 0 = manual only; else 3..300 (never saved: 5)."""
+    value = frappe.db.get_single_value("Door Settings", "log_refresh_seconds")
+    if value is None:
+        return DEFAULT_LOG_REFRESH_S
+    value = frappe.utils.cint(value)
+    return 0 if value <= 0 else min(max(value, 3), 300)
+
+
 @frappe.whitelist(methods=["POST"])
-def fetch_logs(device_name=None, force=0):
+def fetch_logs(device_name=None, force=0, auto=0):
     """Read new punches from the door controllers into Door Access Log.
 
     Cheap when nothing happened: the device's record count is compared with the
     last fetch and the log is only downloaded when it changed. Logs on the
     device are never cleared.
+
+    auto=1 (the page's auto refresh, Door Settings > Logs Auto Refresh, user 18/12/2026):
+    never pauses the device (a door must not ignore fingerprints because a page is
+    open), reads each door at most once per refresh period (minus 1 s) whatever the
+    number of open pages, and skips a door that did not answer for AUTO_FAIL_PAUSE_S
+    (no connect timeout at every tick). Refresh set to 0: auto calls read nothing.
     """
     _check_access()
     doors = [_door(device_name)] if device_name else _doors()
-    return read_new_punches(doors, force=frappe.utils.cint(force))
+    if not frappe.utils.cint(auto):
+        return read_new_punches(doors, force=frappe.utils.cint(force))
+    period = log_refresh_seconds()
+    if not period:
+        return {"results": [], "inserted": 0, "failed": 0}
+    due = []
+    for door in doors:
+        name = door["device_name"]
+        if frappe.cache.get_value(_key("auto_fail", name)) or frappe.cache.get_value(_key("auto_read", name)):
+            continue
+        frappe.cache.set_value(_key("auto_read", name), 1, expires_in_sec=max(2, period - 1))
+        due.append(door)
+    out = read_new_punches(due, pause_device=False, log_errors=False) if due else {"results": [], "inserted": 0, "failed": 0}
+    for r in out["results"]:
+        if not r["success"]:
+            frappe.cache.set_value(_key("auto_fail", r["device_name"]), 1, expires_in_sec=AUTO_FAIL_PAUSE_S)
+    return out
 
 
-def read_new_punches(doors, force=False, pause_device=True):
+def read_new_punches(doors, force=False, pause_device=True, log_errors=True):
     """Store new punches of `doors` in Door Access Log; shared by fetch_logs and
     the alert job (network/door/alerts.py). No permission check — callers do it.
 
     `pause_device=False` reads without disable_device(): the scheduled alert job
     must never make a door ignore fingerprints, not even for a second.
+    `log_errors=False` (page auto refresh): an offline door must not add an Error Log every minute.
     """
     to_d = getdate(now_datetime())
     from_d = getdate(add_days(to_d, -(FETCH_RANGE_DAYS - 1)))
@@ -630,7 +668,8 @@ def read_new_punches(doors, force=False, pause_device=True):
         except Exception as e:
             res["success"] = False
             res["message"] = mask_ip(str(e))
-            frappe.log_error(title="Door Control", message=f"fetch_logs {door['device_name']} ({door['ip_address']}): {e}")
+            if log_errors:
+                frappe.log_error(title="Door Control", message=f"fetch_logs {door['device_name']} ({door['ip_address']}): {e}")
         results.append(res)
 
     return {
@@ -759,6 +798,8 @@ def next_work_start(now):
 
 
 def _require_mute_available():
+    if not door_sensor.buzzer_enabled():
+        frappe.throw(_("Buzzers are switched off in Door Settings"))
     if not frappe.db.get_single_value("Door Settings", "allow_buzzer_mute"):
         frappe.throw(_("Muting buzzers is switched off in Door Settings"))
     if not door_sensor.buzzer_mute_available():

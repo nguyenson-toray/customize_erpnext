@@ -20,6 +20,15 @@
   "sensor_rssi",
   "sensor_fw",
   "board_mac",
+  "health_section",
+  "board_temp",
+  "board_started_at",
+  "reset_reason",
+  "column_break_health",
+  "heap_free_kb",
+  "heap_min_kb",
+  "wifi_drops",
+  "health_at",
   "pir_section",
   "pirs",
   "buzzer_section",
@@ -133,6 +142,69 @@
    "description": "Identifies the board: the firmware reports its MAC, not a Sensor ID. Set automatically"
   },
   {
+   "depends_on": "eval:doc.health_at",
+   "fieldname": "health_section",
+   "fieldtype": "Section Break",
+   "label": "Board Health"
+  },
+  {
+   "fieldname": "board_temp",
+   "fieldtype": "Float",
+   "label": "Chip Temperature (°C)",
+   "read_only": 1,
+   "no_copy": 1,
+   "precision": "1",
+   "description": "Inside the chip: higher than the room. Watch the trend, not the exact value."
+  },
+  {
+   "fieldname": "board_started_at",
+   "fieldtype": "Datetime",
+   "label": "Running Since",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "reset_reason",
+   "fieldtype": "Data",
+   "label": "Last Restart Reason",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "column_break_health",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "heap_free_kb",
+   "fieldtype": "Int",
+   "label": "Free RAM (KB)",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "heap_min_kb",
+   "fieldtype": "Int",
+   "label": "Lowest Free RAM (KB)",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "Since the last restart. Falling day after day = memory leak."
+  },
+  {
+   "fieldname": "wifi_drops",
+   "fieldtype": "Int",
+   "label": "Wi-Fi Drops",
+   "read_only": 1,
+   "no_copy": 1,
+   "description": "Since the last restart."
+  },
+  {
+   "fieldname": "health_at",
+   "fieldtype": "Datetime",
+   "label": "Health Updated At",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
    "fieldname": "pir_section",
    "fieldtype": "Section Break",
    "label": "PIR Motion Sensors"
@@ -183,7 +255,7 @@
    "link_fieldname": "door_sensor"
   }
  ],
- "modified": "2026-12-17 16:00:00.000000",
+ "modified": "2026-12-19 16:13:42.541779",
  "modified_by": "Administrator",
  "module": "Network",
  "name": "Door Sensor",
