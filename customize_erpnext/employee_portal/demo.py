@@ -668,7 +668,97 @@ def _payslip_doc(period):
 			"note": "Đây là phiếu lương mẫu dành cho bộ phận kiểm duyệt Zalo.",
 		}
 	)
+	doc.flags.date_of_joining = JOINED
 	return doc
+
+
+# ---------------------------------------------------------------------------
+# Pay Run payslip (1.15.0, 16/12/2026): the Tet bonus slip of HR's Excel, one sample run
+# ---------------------------------------------------------------------------
+# (code, English, Vietnamese, formula, unit, Unit/ĐVT, under, row type, block, report column)
+DEMO_RUN_LINES = [  # = PSS-03 (HR's "Bonus payment slip" Excel; No. 2 joining date = employee.date_of_joining)
+	("1", "Salary to calculate bonus", "Lương làm cơ sở tính thưởng", None, "VND", None, None, "Line", "Others", "Basic"),
+	("3", "Standard working time", "Số ngày làm việc chuẩn", None, "Day", None, None, "Line", "Attendance", "Standard Days"),
+	("4", "Actual period working to calculate bonus", "Thời gian làm việc tính thưởng", None, "Day", None, None, "Line", "Attendance", None),
+	("5", "Number of unpaid leave", "Số ngày nghỉ không lương (NKL + đi trễ về sớm)", None, "Day", None, None, "Line", "Attendance", None),
+	("6", "Days for Tet bonus", "Số ngày tính thưởng Tết", "6 = 4 - 5", "Day", None, None, "Line", "Attendance", "Actual Days"),
+	("7", "Bonus", "Tiền thưởng", "7 = 1 / 3 * 6", "VND", None, None, "Line", "Earnings", "Gross"),
+	("8", "PIT", "Thuế TNCN", None, "VND", None, None, "Line", "Deductions", "Deductions"),
+	("9", "Salary advance", "Tạm ứng lương", None, "VND", None, None, "Line", "Adjustment", None),
+	("10", "Total", "Tổng tiền", "10 = 7 - 8 + 9", "VND", None, None, "Section Total", "Net Pay", "Net"),
+]
+
+
+def _demo_run():
+	"""The sample Tet bonus: paid on 26/01 of this year once that day is past, else of the
+	year before - always already published, rolls forward by itself."""
+	today = _today()
+	year = today.year if today >= datetime.date(today.year, 1, 26) else today.year - 1
+	pay_date = datetime.date(year, 1, 26)
+	return frappe._dict(
+		name=f"TET-{year}-1",
+		title_vi=f"Bảng tiền thưởng Tết năm {year} + Tạm ứng tiền lương tháng 01.{year}",
+		title_en=f"TET BONUS {year} + SALARY ADVANCE JAN {year}",
+		period=pay_date.strftime("%Y-%m"),
+		pay_date=pay_date,
+		published_on=get_datetime(f"{add_days(pay_date, -5)} 16:00:00"),
+		note=(
+			f"- Thuế thu nhập cá nhân của khoản tiền thưởng này sẽ được tính trừ vào kỳ tính thuế TNCN tháng 1/{year}.\n"
+			"- Nếu có thắc mắc về bảng tính trên, vui lòng bấm CÓ THẮC MẮC để nhắn phòng Kế toán (C&B).\n"
+			"- Đây là phiếu thưởng mẫu dành cho bộ phận kiểm duyệt Zalo."
+		),
+	)
+
+
+def _run_doc(run):
+	# Numbers that follow the formulas of the lines: 6 = 4 - 5, 7 = 1 / 3 * 6, 10 = 7 - 8 + 9.
+	days = {"3": 365, "4": 365, "5": 5}
+	days["6"] = days["4"] - days["5"]
+	v = {"1": 8_000_000, "8": 0, "9": 2_000_000}
+	v["7"] = round(v["1"] / days["3"] * days["6"])
+	v["10"] = v["7"] - v["8"] + v["9"]
+	values = {code: {"amount": amount} for code, amount in v.items()}
+	for code, quantity in days.items():
+		values[code] = {"quantity": quantity}
+	snapshot = pss.make_snapshot([dict(zip(DEMO_LINE_FIELDS, line)) for line in DEMO_RUN_LINES], values)
+	doc = frappe.new_doc("TIQN Payslip")  # never inserted; pay_run left empty (no such run in the DB)
+	doc.update(
+		{
+			"employee": EMPLOYEE_ID,
+			"employee_name": FULL_NAME,
+			"department": DEPARTMENT,
+			"section": SECTION,
+			"period": run.period,
+			"pay_date": run.pay_date,
+			"published_on": run.published_on,
+			"lines_json": pss.dump_snapshot(snapshot),
+			"content_version": pss.content_version(snapshot),
+			"net_pay": v["10"],
+		}
+	)
+	doc.flags.date_of_joining = JOINED
+	return doc
+
+
+def _run_payload(run, include_zero):
+	data = build_payslip_payload(_run_doc(run), include_zero)
+	data["label"] = run.title_vi
+	data["run"] = {"id": run.name, "title": run.title_vi, "title_en": run.title_en, "note": run.note}
+	return data
+
+
+def _run_item(run):
+	seen = frappe.cache.get_value(_viewed_key(run.name))
+	return {
+		"run": run.name,
+		"title": run.title_vi,
+		"period": run.period,
+		"pay_date": fmt_date(run.pay_date),
+		"published_on": fmt_datetime(run.published_on),
+		"content_version": _run_doc(run).content_version,
+		"is_new": not seen,
+		"response": _list_response(run.name, run.title_vi),
+	}
 
 
 def get_payslip_periods(year=None):
@@ -678,7 +768,7 @@ def get_payslip_periods(year=None):
 	seen = {p for p in periods if frappe.cache.get_value(_viewed_key(p))}
 	return {
 		"year": year,
-		"years_available": sorted({int(p[:4]) for p in periods} | {current_year}, reverse=True),
+		"years_available": sorted({int(p[:4]) for p in periods} | {int(_demo_run().period[:4]), current_year}, reverse=True),
 		"upcoming": None,
 		"items": [
 			{
@@ -696,6 +786,7 @@ def get_payslip_periods(year=None):
 			for p in periods
 			if int(p[:4]) == year
 		],
+		"runs": [_run_item(r) for r in (_demo_run(),) if int(r.period[:4]) == year],
 	}
 
 
@@ -703,7 +794,12 @@ def _viewed_key(period):
 	return f"employee_portal:demo_viewed:{ctx().account}:{period}"
 
 
-def _sample_period(period):
+def _sample_period(period, run=None):
+	"""Key of a sample payslip: the period of a monthly one, or the sample run's id (1.15.0)."""
+	if run:
+		if str(run).strip().upper() != _demo_run().name:
+			raise PortalError("NOT_FOUND", _("This payslip is not available."))
+		return _demo_run().name
 	try:
 		period = validate_period(period)
 	except frappe.ValidationError:
@@ -713,13 +809,21 @@ def _sample_period(period):
 	return period
 
 
-def get_payslip(period=None, include_zero=None, defer_view=None):
-	period = _sample_period(period)
+def _label(key):
+	"""Text label of a sample payslip key: "MM/YYYY" or the run's title."""
+	run = _demo_run()
+	return run.title_vi if key == run.name else period_label(key)
+
+
+def get_payslip(period=None, include_zero=None, defer_view=None, run=None):
+	key = _sample_period(period, run)
 	if include_zero in (None, ""):
 		include_zero = cint(frappe.db.get_single_value("Employee Portal Settings", "show_zero_lines"))
 	if not cint(defer_view):
-		frappe.cache.set_value(_viewed_key(period), 1, expires_in_sec=30 * 86400)
-	return build_payslip_payload(_payslip_doc(period), bool(cint(include_zero)))
+		frappe.cache.set_value(_viewed_key(key), 1, expires_in_sec=30 * 86400)
+	if run:
+		return _run_payload(_demo_run(), bool(cint(include_zero)))
+	return build_payslip_payload(_payslip_doc(key), bool(cint(include_zero)))
 
 
 # ---------------------------------------------------------------------------
@@ -733,45 +837,48 @@ def _response_state(period):
 	return frappe.cache.get_value(_response_key(period)) or {}
 
 
-def _list_response(period):
+def _list_response(key, label=None):
 	if not feature_enabled("payslip_response"):
 		return None
-	status = _response_state(period).get("status")
-	needs_action = bool(frappe.cache.get_value(_viewed_key(period)) and not status)
+	status = _response_state(key).get("status")
+	needs_action = bool(frappe.cache.get_value(_viewed_key(key)) and not status)
 	return {
 		"status": status,
 		"can_confirm": status != "CONFIRMED",
 		"needs_action": needs_action,
-		"reminder": payslip_response_text("payslip_reminder_text", period) if needs_action else None,
+		"reminder": payslip_response_text("payslip_reminder_text", label=label or _label(key)) if needs_action else None,
 	}
 
 
-def _question_chat(period):
+def _question_chat(key):
 	chat = chat_payload(EMPLOYEE_ID, FULL_NAME)
 	if chat:
 		chat["message"] = render_chat_message(
-			payslip_response_text("payslip_question_message", period), EMPLOYEE_ID, FULL_NAME, None
+			payslip_response_text("payslip_question_message", label=_label(key)), EMPLOYEE_ID, FULL_NAME, None
 		)
 	return chat
 
 
-def get_payslip_response(period=None):
-	period = _sample_period(period)
-	state = _response_state(period)
+def get_payslip_response(period=None, run=None):
+	key = _sample_period(period, run)
+	run_row = _demo_run() if run else None
+	state = _response_state(key)
 	status = state.get("status")
 	confirmed = status == "CONFIRMED"
-	chat = _question_chat(period)
+	chat = _question_chat(key)
 	return {
-		"period": period,
-		"published_on": fmt_datetime(_published_on(period)),
+		"period": run_row.period if run_row else key,
+		"run": run_row.name if run_row else None,
+		"published_on": fmt_datetime(run_row.published_on if run_row else _published_on(key)),
 		"status": status,
-		"prompt": None if confirmed else payslip_response_text("payslip_response_prompt", period),
+		"prompt": None if confirmed else payslip_response_text("payslip_response_prompt", label=_label(key)),
 		"can_confirm": not confirmed,
 		"can_question": bool(chat),
-		"needs_action": bool(frappe.cache.get_value(_viewed_key(period)) and not status),
+		"needs_action": bool(frappe.cache.get_value(_viewed_key(key)) and not status),
 		"deadline": None,
+		"deadline_at": None,
 		"confirmation": {
-			"statement": payslip_response_text("payslip_confirmation_statement", period),
+			"statement": payslip_response_text("payslip_confirmation_statement", label=_label(key)),
 			"confirmed_on": state.get("confirmed_on") if confirmed else None,
 			"signature_url": None,
 		},
@@ -785,27 +892,27 @@ def _save_response(period, **values):
 	frappe.cache.set_value(_response_key(period), state, expires_in_sec=30 * 86400)
 
 
-def mark_payslip_viewed(period=None, published_on=None, viewed_at=None, client_request_id=None):
-	period = _sample_period(period)
-	frappe.cache.set_value(_viewed_key(period), 1, expires_in_sec=30 * 86400)
+def mark_payslip_viewed(period=None, published_on=None, viewed_at=None, client_request_id=None, run=None):
+	key = _sample_period(period, run)
+	frappe.cache.set_value(_viewed_key(key), 1, expires_in_sec=30 * 86400)
 	return {"recorded": True, "reason": None, "first_viewed_on": fmt_datetime(now_datetime())}
 
 
-def confirm_payslip(period=None, published_on=None, agreed=None, signature=None, signed_at=None, client_request_id=None):
+def confirm_payslip(period=None, published_on=None, agreed=None, signature=None, signed_at=None, client_request_id=None, run=None):
 	from customize_erpnext.api.employee_portal.payslip_response import signature_png
 
-	period = _sample_period(period)
+	key = _sample_period(period, run)
 	if not cint(agreed) and str(agreed).lower() != "true":
 		raise PortalError("VALIDATION", _("Please tick the confirmation."), field="agreed")
 	signature_png(signature)  # same checks as for employees; the image is not kept
-	_save_response(period, status="CONFIRMED", confirmed_on=fmt_datetime(now_datetime()))
-	return get_payslip_response(period)
+	_save_response(key, status="CONFIRMED", confirmed_on=fmt_datetime(now_datetime()))
+	return get_payslip_response(period, run)
 
 
-def ask_payslip_question(period=None, published_on=None, asked_at=None, client_request_id=None):
-	period = _sample_period(period)
-	_save_response(period, status="QUESTIONED", questioned_on=fmt_datetime(now_datetime()))
-	return get_payslip_response(period)
+def ask_payslip_question(period=None, published_on=None, asked_at=None, client_request_id=None, run=None):
+	key = _sample_period(period, run)
+	_save_response(key, status="QUESTIONED", questioned_on=fmt_datetime(now_datetime()))
+	return get_payslip_response(period, run)
 
 
 # ---------------------------------------------------------------------------
@@ -818,6 +925,10 @@ def _notifications():
 		 _published_on(p), "PAYSLIP", p)
 		for p in _periods()
 	]
+	run = _demo_run()
+	rows.append(
+		(f"DEMO-N-RUN-{run.name}", "PAYSLIP_RUN_PUBLISHED", run.title_vi, "đã được phát hành", run.published_on, "PAYSLIP_RUN", run.name)
+	)
 	rows.append(
 		("DEMO-N-GENERAL", "GENERAL", "Chào mừng đến với Cổng nhân viên", "Đây là dữ liệu mẫu dành cho bộ phận kiểm duyệt Zalo.",
 		 get_datetime(f"{add_days(_today(), -20)} 08:00:00"), None, None)
@@ -890,6 +1001,7 @@ def get_home():
 		"attendance": None,
 		"overtime": None,
 		"latest_payslip": None,
+		"payslip_runs_pending": None,
 		"notifications": None,
 		"oa": oa_payload(account, review=True),
 		"chat": chat_payload(EMPLOYEE_ID, FULL_NAME),
@@ -922,6 +1034,8 @@ def get_home():
 			"content_version": _payslip_doc(latest).content_version,
 			"response": _list_response(latest),
 		}
+		item = _run_item(_demo_run())
+		data["payslip_runs_pending"] = [item] if item["is_new"] or (item["response"] or {}).get("needs_action") else []
 	if feature_enabled("notifications"):
 		seen = _seen()
 		notes = _notifications()

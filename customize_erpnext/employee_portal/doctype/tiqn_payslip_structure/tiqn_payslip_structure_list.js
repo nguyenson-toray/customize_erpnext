@@ -2,8 +2,9 @@
 // For license information, please see license.txt
 
 frappe.listview_settings['TIQN Payslip Structure'] = {
+	add_fields: ['usage'],
 	formatters: {
-		// Empty Valid To = no later structure yet.
-		valid_to: (value) => value || __('Ongoing', null, 'Payslip Structure'),
+		// Empty Valid To = no later structure yet. A Pay Run structure has no periods (16/12/2026).
+		valid_to: (value, df, doc) => value || (doc.usage === 'Pay Run' ? '' : __('Ongoing', null, 'Payslip Structure')),
 	},
 };

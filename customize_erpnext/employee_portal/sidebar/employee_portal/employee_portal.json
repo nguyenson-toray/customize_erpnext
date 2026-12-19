@@ -27,6 +27,22 @@
    "child": 0,
    "collapsible": 1,
    "hidden": 0,
+   "icon": "gift",
+   "indent": 0,
+   "is_default_module": 1,
+   "keep_closed": 0,
+   "label": "Payslip Run",
+   "link_to": "TIQN Payslip Run",
+   "link_type": "DocType",
+   "open_in_new_tab": 0,
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
+   "added": 0,
+   "child": 0,
+   "collapsible": 1,
+   "hidden": 0,
    "icon": "upload",
    "indent": 0,
    "is_default_module": 1,
@@ -162,7 +178,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-12-03 14:05:28.662696",
+ "modified": "2026-12-16 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "Employee Portal",
  "name": "Employee Portal",

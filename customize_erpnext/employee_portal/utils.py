@@ -319,11 +319,13 @@ PAYSLIP_RESPONSE_TEXTS = {
 PAYSLIP_RESPONSE_DAYS_MAX = 90
 
 
-def payslip_response_text(fieldname, period=None):
+def payslip_response_text(fieldname, period=None, label=None):
 	"""Settings text (or its default) with {period} filled in - str.replace, so other
-	braces C&B may type stay as they are."""
+	braces C&B may type stay as they are. `label` replaces the "MM/YYYY" of `period`
+	(a Pay Run payslip, 16/12/2026: the run's title)."""
 	text = (get_settings().get(fieldname) or "").strip() or PAYSLIP_RESPONSE_TEXTS[fieldname][1]
-	return text.replace("{period}", period_label(period)) if period else text
+	label = label or (period_label(period) if period else None)
+	return text.replace("{period}", label) if label else text
 
 
 def unknown_chat_placeholders(template):

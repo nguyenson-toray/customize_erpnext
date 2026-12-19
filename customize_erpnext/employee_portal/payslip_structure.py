@@ -29,6 +29,12 @@ from customize_erpnext.employee_portal.utils import code_key, period_bounds, shi
 
 STRUCTURE_DT = "TIQN Payslip Structure"
 PAYSLIP_DT = "TIQN Payslip"
+RUN_DT = "TIQN Payslip Run"
+# Usage of a structure (16/12/2026): Monthly = the payslip of a period from Valid From on;
+# Pay Run = a payment outside the monthly payroll (Tet bonus), picked on a TIQN Payslip Run.
+USAGE_MONTHLY, USAGE_PAY_RUN = "Monthly", "Pay Run"
+# Filter of the monthly structures (rows saved before 16/12 have no usage yet).
+MONTHLY_STRUCTURE = {"usage": ("!=", USAGE_PAY_RUN)}
 CODE_FORMAT = re.compile(r"^\d+(?:\.\d+)*$")
 UNITS = {"VND": "VND", "Day": "DAY", "Hour": "HOUR"}
 # `section` of a line -> (key, label, sign) of the deprecated `sections` payload (Mini
@@ -67,14 +73,14 @@ def structure_for_period(period):
 	if not period:
 		return None
 	return frappe.db.get_value(
-		STRUCTURE_DT, {"valid_from": ("<=", period)}, "name", order_by="valid_from desc"
+		STRUCTURE_DT, {"valid_from": ("<=", period), **MONTHLY_STRUCTURE}, "name", order_by="valid_from desc"
 	)
 
 
 def refresh_valid_to():
 	"""Valid To Period of every structure = the period before the next one's Valid From
 	(empty for the last). Derived, so recomputed after any insert / change / delete."""
-	rows = frappe.get_all(STRUCTURE_DT, fields=["name", "valid_from", "valid_to"], order_by="valid_from asc")
+	rows = frappe.get_all(STRUCTURE_DT, filters=MONTHLY_STRUCTURE, fields=["name", "valid_from", "valid_to"], order_by="valid_from asc")
 	for row, nxt in zip(rows, rows[1:] + [None]):
 		valid_to = shift_period(nxt.valid_from, -1) if nxt else ""
 		if (row.valid_to or "") != valid_to:
@@ -245,16 +251,19 @@ def absurd_errors(snapshot, period):
 	"""Numbers that cannot be right, whatever HR's rules: negative days / hours on any line;
 	on an Attendance line (working days, overtime hours) more days - or 24 h x days - than
 	the period has; an amount of 100 billion or more. Days paid out elsewhere (e.g. unused
-	annual leave in a final settlement) may exceed the period, so only Attendance is bounded."""
+	annual leave in a final settlement) may exceed the period, so only Attendance is bounded.
+	`period` None = a Pay Run payslip (Tet bonus: 314 working days of the year): no bound."""
 	errors = []
-	start, end = period_bounds(period)
-	days = date_diff(end, start) + 1
+	days = None
+	if period:
+		start, end = period_bounds(period)
+		days = date_diff(end, start) + 1
 	for r in snapshot:
 		q, unit = r.get("quantity"), quantity_unit_of(r)
 		if q is not None and unit:
 			if flt(q) < 0:
 				errors.append(_("{0}: {1} {2} cannot be negative.").format(r["code"], q, _(unit + "s")))
-			elif r.get("section") != "Attendance":
+			elif r.get("section") != "Attendance" or days is None:
 				pass
 			elif unit == "Day" and flt(q) > days:
 				errors.append(_("{0}: {1} days is more than the {2} days of the period.").format(r["code"], q, days))

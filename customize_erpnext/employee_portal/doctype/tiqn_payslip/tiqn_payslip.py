@@ -32,9 +32,27 @@ class TIQNPayslip(Document):
 	Status is changed only through `employee_portal.payslip_admin` (Publish /
 	Withdraw - a period, or single payslips from the form / list), never by editing the field or by Data Import - publishing also creates
 	the employee's notification.
+
+	Pay Run payslip (16/12/2026, `pay_run` set - Tet bonus...): a second payslip of the
+	employee outside the monthly payroll, named PS-{pay_run}-{employee}. Period = the month
+	of the run's pay date (sorting only), no Period From / To, the run's Pay Date and
+	structure, never a final settlement. Every monthly lookup by (employee, period) must
+	filter `pay_run` empty: the run's period may equal a monthly one.
 	"""
 
+	def autoname(self):
+		# Monthly payslips: name left empty -> the DocType's PS-{period}-{employee}.
+		if self.pay_run:
+			self.name = f"PS-{self.pay_run}-{self.employee}"
+
 	def validate(self):
+		self._run = frappe.db.get_value(
+			pss.RUN_DT, self.pay_run, ["name", "period", "pay_date", "structure"], as_dict=True
+		) if self.pay_run else None
+		if self.pay_run and not self._run:
+			frappe.throw(_("Pay Run {0} does not exist.").format(self.pay_run))
+		if self._run:
+			self.period = self._run.period
 		self.period = validate_period(self.period)
 		self.set_employee_details()
 		self.set_dates()
@@ -64,6 +82,11 @@ class TIQNPayslip(Document):
 		on the payroll: joined during it -> date of joining; left during it -> the day
 		before relieving_date (🔴 relieving_date = first day OFF). Left during it also
 		= final settlement: paid separately, within 14 days, no notification."""
+		if self._run:  # a payment outside the payroll: no period range, the run's pay day
+			self.final_settlement = 0
+			self.period_from = self.period_to = None
+			self.pay_date = self._run.pay_date
+			return
 		start, end = period_bounds(self.period)
 		joined, relieving = frappe.db.get_value("Employee", self.employee, ["date_of_joining", "relieving_date"]) or (None, None)
 		self.final_settlement = int(bool(relieving) and start < getdate(relieving) <= end)
@@ -86,21 +109,21 @@ class TIQNPayslip(Document):
 		"""Snapshot of the period's structure: kept as imported, layout re-derived (level,
 		header) and numbers checked for the impossible only. A payslip made by hand starts
 		with the structure's lines at 0."""
-		expected = pss.structure_for_period(self.period)
+		expected = self._run.structure if self._run else pss.structure_for_period(self.period)
 		if self.is_new() or self.has_value_changed("period") or not self.structure:
 			if not expected:
 				frappe.throw(_("No Payslip Structure covers period {0}.").format(self.period))
 			if self.structure and self.structure != expected and self.lines_json:
 				frappe.throw(
-					_("These lines belong to {0}, period {1} uses {2}. Upload the payslip again.").format(
-						self.structure, self.period, expected
+					_("These lines belong to {0}, {1} uses {2}. Upload the payslip again.").format(
+						self.structure, self.pay_run or _("period {0}").format(self.period), expected
 					)
 				)
 			self.structure = expected
 		snapshot = pss.snapshot_of(self)
 		lines = snapshot or pss.structure_lines(self.structure)
 		snapshot = pss.make_snapshot(lines, pss.snapshot_values(snapshot))
-		errors = pss.absurd_errors(snapshot, self.period)
+		errors = pss.absurd_errors(snapshot, None if self._run else self.period)
 		if errors:
 			frappe.throw("<br>".join(errors), title=_("Impossible numbers"))
 		self.lines_json = pss.dump_snapshot(snapshot)

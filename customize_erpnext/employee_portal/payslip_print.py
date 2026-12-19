@@ -119,9 +119,21 @@ def payslip_context(doc):
 			)
 		)
 	year, month = (int(x) for x in doc.period.split("-"))
+	# Pay Run payslip (16/12/2026, the Tet bonus slip): the run's titles instead of
+	# "PAYMENT SLIP / Month", the joining date, and the run's note at the bottom.
+	run = (
+		frappe.get_cached_value(pss.RUN_DT, doc.pay_run, ["name", "title_en", "title_vi", "note"], as_dict=True)
+		if doc.get("pay_run")
+		else None
+	)
 	return {
 		"doc": doc,
 		"rows": rows,
+		"run": run,
+		"title_en": (run.title_en if run else "PAYMENT SLIP"),
+		"title_vi": (run.title_vi if run else "PHIẾU LƯƠNG"),
+		"joined": _d(frappe.db.get_value("Employee", doc.employee, "date_of_joining")) if run else "",
+		"run_note": ((run.note or "").strip() if run else ""),
 		"period_en": f"{MONTHS_EN[month - 1]} {year}",
 		"period_vi": f"Tháng {month:02d} năm {year}",
 		# 26/09/2026 - 25/10/2026 (user, 27/10: clearer than the paper's "26 Sep 26 - 25 Oct 26").
@@ -148,8 +160,8 @@ def payslip_print_html(doc):
 
 def pdf_filename(doc):
 	"""{employee}_{employee_name}_{Period}_{section}_{group}.pdf - empty parts left out
-	(user, 07/12/2026: the employee first)."""
-	parts = [doc.employee, doc.employee_name, doc.period, doc.section, doc.group]
+	(user, 07/12/2026: the employee first). A Pay Run payslip: the run id for the period."""
+	parts = [doc.employee, doc.employee_name, doc.get("pay_run") or doc.period, doc.section, doc.group]
 	parts = [" ".join(FILENAME_BAD.sub(" ", str(p)).split()) for p in parts if p]
 	return "_".join(p for p in parts if p) + ".pdf"
 
@@ -202,7 +214,7 @@ def _load(names, limit=MAX_PRINT):
 		doc.check_permission("print")
 		docs.append(doc)
 	# Section -> Group -> employee: printed slips come out ready to hand out per team.
-	docs.sort(key=lambda d: (d.period, d.section or "", d.group or "", d.employee))
+	docs.sort(key=lambda d: (d.period, d.get("pay_run") or "", d.section or "", d.group or "", d.employee))
 	return docs
 
 
@@ -278,7 +290,7 @@ def download_pdf(names):
 	if len(files) == 1:
 		_doc, filename, content = files[0]
 	else:
-		periods = {doc.period for doc, _f, _p in files}
+		periods = {doc.get("pay_run") or doc.period for doc, _f, _p in files}
 		if len(periods) == 1:
 			filename = f"{periods.pop()}_{len(files)} payslips.zip"
 		else:
@@ -330,11 +342,16 @@ def search_pdf_employees(txt="", period=None):
 	from customize_erpnext.customize_erpnext.doctype.attendance_calculation_setting.attendance_calculation_setting import (
 		get_excluded_employee_ids,
 	)
-	from customize_erpnext.employee_portal.utils import period_bounds, validate_period
+	from customize_erpnext.employee_portal.payslip_admin import report_scope, scope_run
+	from customize_erpnext.employee_portal.utils import period_bounds
 
 	conditions, values = [], {"txt": f"%{txt or ''}%"}
-	if period:
-		values["start"], values["end"] = period_bounds(validate_period(period))
+	scope = report_scope(period) if period else {}
+	if scope_run(scope):  # a Pay Run: whoever has a payslip in it
+		conditions.append("e.name IN (SELECT p.employee FROM `tabTIQN Payslip` p WHERE p.pay_run = %(run)s)")
+		values["run"] = scope_run(scope)
+	elif scope:
+		values["start"], values["end"] = period_bounds(scope["period"])
 		conditions += [
 			"(e.relieving_date IS NULL OR e.relieving_date > %(start)s)",
 			"(e.date_of_joining IS NULL OR e.date_of_joining <= %(end)s)",
@@ -358,9 +375,16 @@ def search_pdf_employees(txt="", period=None):
 
 @frappe.whitelist()
 def pdf_job_options():
-	"""Pay periods that have payslips, latest first (Section / Group are Link fields)."""
+	"""Pay periods that have monthly payslips, latest first, then the Pay Runs that have
+	payslips (16/12/2026: {value: run id, label}) - Section / Group are Link fields."""
 	frappe.only_for(ROLES)
-	return {"periods": frappe.get_all(PAYSLIP_DT, pluck="period", distinct=True, order_by="period desc")}
+	from customize_erpnext.employee_portal.payslip_admin import MONTHLY, run_options
+
+	used = set(frappe.get_all(PAYSLIP_DT, filters={"pay_run": ("is", "set")}, pluck="pay_run", distinct=True))
+	return {
+		"periods": frappe.get_all(PAYSLIP_DT, filters=MONTHLY, pluck="period", distinct=True, order_by="period desc"),
+		"runs": [r for r in run_options() if r["value"] in used],
+	}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -384,8 +408,10 @@ def start_pdf_job(names=None, period=None, employees=None, sections=None, group=
 		filters = {"name": ("in", list(dict.fromkeys(names)))}
 	elif period or employees:
 		filters = {}
-		if period:
-			filters["period"] = period
+		if period:  # YYYY-MM = monthly payslips of the period; else a Pay Run id
+			from customize_erpnext.employee_portal.payslip_admin import report_scope
+
+			filters.update(report_scope(period))
 		if employees:
 			filters["employee"] = ("in", employees)
 		if sections:
@@ -396,13 +422,13 @@ def start_pdf_job(names=None, period=None, employees=None, sections=None, group=
 	else:
 		frappe.throw(_("Tick the payslips, or pick a pay period or employees."))
 	# get_list: only the payslips this user may read.
-	rows = frappe.get_list(PAYSLIP_DT, filters=filters, fields=["name", "period"], limit_page_length=0)
+	rows = frappe.get_list(PAYSLIP_DT, filters=filters, fields=["name", "period", "pay_run"], limit_page_length=0)
 	if not rows:
 		frappe.throw(_("No payslips match these filters."))
 	if len(rows) > MAX_JOB:
 		frappe.throw(_("Download at most {0} payslips at a time - filter the list first.").format(MAX_JOB))
 
-	periods = {r.period for r in rows}
+	periods = {r.pay_run or r.period for r in rows}
 	if names and len(periods) > 1:
 		stem = f"Payslips_{len(rows)}_{now_datetime().strftime('%y%m%d %H%M%S')}"
 	else:

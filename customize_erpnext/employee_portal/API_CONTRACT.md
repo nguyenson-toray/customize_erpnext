@@ -1,6 +1,6 @@
 # Employee Portal — Hợp đồng giao diện với Zalo Mini App "Cổng nhân viên"
 
-> **Phiên bản contract: 1.14.0 (14/12/2026).** Giai đoạn hiện tại **chỉ mở phiếu lương** (+ thông báo) — xem §3.5.
+> **Phiên bản contract: 1.15.0 (16/12/2026).** Giai đoạn hiện tại **chỉ mở phiếu lương** (+ thông báo) — xem §3.5.
 > **Đã chạy thật:** xác thực + phiếu lương + thông báo (M1). **M2** (các màn chỉ xem) code xong, chờ restart.
 > Chưa code: tạo/hủy đơn nghỉ, giấy tờ, giải trình (M3) và tin OA (M4). Xem §13. Tài liệu này được viết trước để đội Mini App dựng 21 màn bằng mock
 > (dữ liệu mẫu ở mỗi endpoint), góp ý, rồi backend mới code theo đúng bản đã chốt.
@@ -715,9 +715,10 @@ biết cho tới khi app báo `UNFOLLOWED`. Thiếu field mới (server cũ) →
 | `attendance` | cộng từ **bảng công** của kỳ 26 → 25 (cùng số với `get_attendance_summary`). `source` luôn `ERP` (từ 1.1.4 không còn `PAYSLIP`); `provisional` như `get_attendance_summary` |
 | `overtime.hours` | tổng giờ tăng ca **thực tính** trong bảng công của kỳ; `source` luôn `ERP` |
 | `latest_payslip` | phiếu đã phát hành gần nhất; `null` nếu chưa có. `published_at` (từ 1.5.0) + `content_version` (từ 1.9.0) = khoá cache của phiếu, bằng `published_on` + `content_version` trong `get_payslip_periods` (§10 "Cache") |
+| `payslip_runs_pending` | *(từ 1.15.0)* phiếu **đợt chi trả** (thưởng Tết…) đã phát hành mà nhân viên **chưa mở**, hoặc đã mở nhưng còn chờ ĐÚNG / CÓ THẮC MẮC — mảng `RunItem` (§10.5), `[]` khi không có, `null` khi tắt `payslip`. Hiện thẻ "Bạn có phiếu thưởng mới" trên trang chủ, bấm mở phiếu đó. `latest_payslip` **chỉ là phiếu lương tháng** |
 | `chat` | đích nút "Chat với C&B" — như `me.chat` (§10 Chat với C&B) |
 | `notice` | *(từ 1.13.0)* thông báo chung do phòng Nhân sự soạn (Settings → Home Notice), giống nhau cho mọi nhân viên. Văn bản thường, **giữ xuống dòng** `\n`, tối đa 500 ký tự, không render HTML. Hiện **nổi bật ở đầu trang chủ** (khung màu nhấn, ví dụ nền vàng nhạt + biểu tượng ⚠/ℹ), không cần bấm mới thấy, không có nút đóng. `null` (hoặc thiếu key — server cũ) → **không hiện gì**, không chừa khoảng trống. Review Mode cũng có |
-| khối bị tắt | `today`/`attendance` (tắt `attendance`), `overtime` (tắt `overtime`), `annual_leave` (tắt `leave_view`), `latest_payslip` (tắt `payslip`), `notifications` (tắt `notifications`) → giá trị `null`, key vẫn có |
+| khối bị tắt | `today`/`attendance` (tắt `attendance`), `overtime` (tắt `overtime`), `annual_leave` (tắt `leave_view`), `latest_payslip` + `payslip_runs_pending` (tắt `payslip`), `notifications` (tắt `notifications`) → giá trị `null`, key vẫn có |
 
 ### `get_notifications` — GET (màn 08)
 
@@ -762,6 +763,7 @@ biết cho tới khi app báo `UNFOLLOWED`. Thiếu field mới (server cũ) →
 | `type` | `target.screen` | `target.id` |
 |---|---|---|
 | `PAYSLIP_PUBLISHED` | `PAYSLIP` | kỳ `YYYY-MM` |
+| `PAYSLIP_RUN_PUBLISHED` *(từ 1.15.0)* | `PAYSLIP_RUN` | mã đợt, vd. `TET-2027-1` → `get_payslip(run=…)` (§10.5). `title` = tên đợt, vd. "Bảng tiền thưởng Tết năm 2027 + Tạm ứng tiền lương tháng 01.2027". Chỉ hiện với nhân viên có phiếu đã phát hành của đợt |
 | `LEAVE_APPROVED` · `LEAVE_REJECTED` · `LEAVE_CANCELLED` · `LEAVE_NEEDS_DOCUMENTS` | `LEAVE` | mã đơn nghỉ |
 | `EXPLANATION_APPROVED` · `EXPLANATION_REJECTED` | `EXPLANATION` | mã giải trình |
 | `OVERTIME_APPROVED` | `OVERTIME` | kỳ `YYYY-MM` |
@@ -1615,6 +1617,66 @@ Trả về object như `get_payslip_response` (`status: "CONFIRMED"`). Lỗi:
 
 Trả về object như `get_payslip_response` (`status: "QUESTIONED"`). Bấm lại trong 10 phút = cùng một lần thắc mắc.
 
+### 10.5 Phiếu đợt chi trả — thưởng Tết *(từ 1.15.0)*
+
+Ngoài phiếu lương tháng, phòng Nhân sự phát hành **phiếu theo đợt chi trả**: hiện chỉ có **thưởng Tết**, chia 2 đợt
+(`TET-2027-1` trả 26/01/2027, `TET-2027-2` trả 26/03/2027). Một đợt **không gắn với tháng lương**: có tên riêng, ngày chuyển
+khoản riêng, ít dòng (lương cơ sở tính thưởng, số ngày tính thưởng, tiền thưởng, thuế TNCN, tạm ứng, tổng). Phiếu vẫn cần
+**ký xác nhận** như phiếu tháng (§10.4).
+
+**Bản app đã phát hành không bị ảnh hưởng:** phiếu đợt **không** nằm trong `items` / `latest_payslip`; app cũ không gửi `run`
+nên mọi endpoint trả đúng như trước. Thông báo `PAYSLIP_RUN_PUBLISHED` là `type` lạ với app cũ → hiện chữ, không điều hướng.
+
+**Mã đợt (`run`)**: chữ hoa, số và dấu `-`, tối đa 20 ký tự, vd. `TET-2027-1`. Không phân biệt hoa thường khi gửi lên.
+
+#### `get_payslip_periods` thêm `runs`
+
+```json
+"runs": [
+  { "run": "TET-2027-1", "title": "Bảng tiền thưởng Tết năm 2027 + Tạm ứng tiền lương tháng 01.2027", "period": "2027-01",
+    "pay_date": "2027-01-26", "published_on": "2027-01-21 16:00:00", "content_version": "38000af454f6",
+    "is_new": true, "response": { "status": null, "can_confirm": true, "needs_action": false, "reminder": null } }
+]
+```
+
+`RunItem` — **không có số tiền**. Đợt nằm trong năm của **ngày chuyển khoản** (`year` của request), mới nhất trước. `period`
+= tháng của ngày chuyển khoản, chỉ để biết đợt thuộc năm nào — **đừng hiện** "Tháng 01/2027" cho phiếu đợt. Màn 19: hiện
+`runs` thành nhóm riêng phía trên danh sách tháng (thẻ tên đợt + ngày chuyển khoản + chấm "mới"). Cache: khoá
+`(run, published_on, content_version)`, như phiếu tháng.
+
+#### Mở phiếu: `get_payslip(run=…)`
+
+Mọi endpoint phiếu lương nhận thêm tham số tuỳ chọn **`run`**: `get_payslip`, `mark_payslip_viewed`,
+`get_payslip_response`, `confirm_payslip`, `ask_payslip_question`. Có `run` thì **bỏ qua** `period`; không có `run` thì là phiếu
+tháng của `period`, như cũ. Không có / chưa phát hành / đã thu hồi → `NOT_FOUND`.
+
+Kết quả `get_payslip` **cùng dạng** với phiếu tháng (cùng `rows`, `sections`, `net_pay`, `note`, `response`…), thêm:
+
+| Field | |
+|---|---|
+| `label` | tên đợt (thay cho "Phiếu lương 01/2027") |
+| `run` | *(mọi phiếu từ 1.15.0)* `null` = phiếu tháng. Phiếu đợt: `{ "id": "TET-2027-1", "title": "Bảng tiền thưởng Tết năm 2027 + Tạm ứng tiền lương tháng 01.2027", "title_en": "TET BONUS 2027 + SALARY ADVANCE JAN 2027", "note": "- Thuế thu nhập cá nhân của khoản tiền thưởng này ...\n- Nếu có thắc mắc ..." }` — `note` (có thể `null`) là ghi chú chung của đợt, hiện cuối phiếu, giữ xuống dòng, **ngoài** `note` riêng của phiếu |
+| `employee.date_of_joining` | *(mọi phiếu từ 1.15.0)* `YYYY-MM-DD` hoặc `null`. Phiếu đợt hiện "Ngày vào công ty" ở đầu phiếu (căn cứ tính thưởng) |
+| `period_from`, `period_to` | `null` với phiếu đợt — **không hiện** dòng kỳ công |
+| `pay_date` | ngày chuyển khoản của đợt ("Hạn CK") |
+
+Dòng ngày (vd. "Thời gian làm việc tính thưởng 314 ngày") có thể **lớn hơn số ngày của một tháng** — hiện đúng số server trả.
+
+#### Xác nhận phiếu đợt
+
+Như §10.4, gửi `run` thay cho `period`. `get_payslip_response` thêm:
+
+- `run` — mã đợt (`null` với phiếu tháng).
+- `deadline_at` — `YYYY-MM-DD HH:MM:SS` khi đợt có **giờ** hết hạn (vd. 17:00 30/01/2027), ngược lại `null`. Có `deadline_at`
+  thì hiện "Hạn xác nhận: 17:00 30/01/2027" thay cho `deadline`. Quá hạn → `can_confirm` / `can_question` = `false`, gửi lên →
+  `VALIDATION` + `details.reason = "RESPONSE_CLOSED"`, như cũ.
+- `prompt`, `confirmation.statement`, `chat.message`, `reminder` đã ghi **tên đợt** thay cho tháng.
+
+#### Review Mode
+
+Có sẵn một phiếu đợt mẫu `TET-<năm>-1` (ngày 26/01 gần nhất đã qua) trong `runs`, `payslip_runs_pending` và một thông báo
+`PAYSLIP_RUN_PUBLISHED` — đủ để người duyệt Zalo mở và ký thử.
+
 ### Chat với C&B (màn 19, 20)
 
 Từ 1.2.0 nút chat mở **chat 1-1 với nhân viên tiền lương** (phòng Nhân sự cấu hình trên ERP), không còn mặc định là OA.
@@ -1825,6 +1887,7 @@ Khai báo URL chính sách dữ liệu và điều khoản (`get_config().legal`
 | 12/10/2026 | 1.0-draft | Chốt công hết ngày 25, điều chỉnh tới mùng 4: `get_attendance_summary` thêm `adjust_until`, `cutoff_date` luôn có. Giữ tên máy chấm công. `login` luôn có key `expired_on`. |
 | 14/10/2026 | 1.1.1 | Trả lời `QUESTIONS_FOR_BACKEND.md` (Update 02): `designation` giờ là chức danh **tiếng Việt** (mục 17); `approver` của đơn nghỉ **có thể `null`** — đơn HR nhập tay (mục 16); `get_leave_form` thuộc **M3, chưa có** — Mini App chỉ hiện nút "Tạo đơn nghỉ" khi `get_config().features.leave_create = true` (§3.5), hiện đang `false` (mục 15). |
 | 14/10/2026 | 1.1.2 | Trả lời Update 02 (mục 18, 19): `employee.avatar_url` giờ là **URL ảnh nhân viên** (§ Employee), `null` khi không có ảnh công khai. Mục 19: simulator không có `access_token` → `login` luôn trả `ZALO_TOKEN_INVALID` "Thiếu mã truy cập Zalo" (không phải `NO_PHONE`); trên simulator dùng `dev_login`. `READ_ONLY` mặc định **30 ngày** (trước 60). Tài khoản mới không khớp nhân viên được dùng bị tự khoá phía ERP — không đổi kết quả trả về. Sửa: request song song sau khi phiên bị thu hồi giờ trả cùng `reason`/`result` (trước đó có thể ra `REVOKED`); `get_payslip_periods.upcoming` không hiện kỳ trước ngày vào làm. |
+| 16/12/2026 | 1.15.0 | **Chỉ thêm field / tham số tuỳ chọn / loại thông báo — bản app đã phát hành vẫn chạy đúng.** Phiếu **đợt chi trả** (thưởng Tết, §10.5): `get_payslip_periods.runs[]`, `get_home.payslip_runs_pending`, tham số `run` cho `get_payslip` + 4 endpoint xác nhận, `get_payslip.run` + `employee.date_of_joining`, `get_payslip_response.run` + `deadline_at`, thông báo `PAYSLIP_RUN_PUBLISHED` → `PAYSLIP_RUN`. `items` và `latest_payslip` giữ nguyên = chỉ phiếu tháng. |
 | 15/12/2026 | 1.14.0 | **Không đổi dạng dữ liệu.** Bỏ hẳn "Chat với C&B sau khi gửi Yêu cầu liên kết" (1.10.0): `link_employee_request.link_request_chat` và `approval_url` luôn `null` (giữ key). |
 | 14/12/2026 | 1.14.0 | **Chỉ thêm field / endpoint / tham số tuỳ chọn — bản app đã phát hành vẫn chạy đúng; tính năng mặc định tắt.** Xác nhận phiếu lương (§10.4): dòng nhắc đầu phiếu + 2 nút tách rời ĐÚNG (xanh, ký tay → `confirm_payslip`) / CÓ THẮC MẮC (đỏ, mở chat OA ngay + `ask_payslip_question`). ERP không trả lời trong app; thống nhất xong nhân viên bấm ĐÚNG lại. Nút CÓ THẮC MẮC và nút chat chung dùng cùng `chat` — ERP chọn đích ở *Employee Portal Settings › Chat With* (Official Account → `type: "oa"` / C&B Staff → `type: "user"`), *Chat Button* tắt → `chat = null`, `can_question = false`; app không cần sửa. Giờ xem / giờ ký do máy ghi + `client_request_id` + hàng đợi gửi lại (`get_payslip(defer_view=1)` + `mark_payslip_viewed`). `response` trong `get_payslip_periods.items[]` và `get_home.latest_payslip` (`needs_action` + `reminder` = thẻ nhắc trên trang chủ). `features.payslip_response`. Phát hành lại phiếu = xoá giờ xem + xác nhận của bản cũ. |
 | 20/11/2026 | 1.13.0 | **Chỉ thêm field — bản app đã phát hành vẫn chạy đúng.** `get_home.notice`: thông báo chung do phòng Nhân sự soạn (giữ xuống dòng, ≤ 500 ký tự), hiện nổi bật ở đầu trang chủ; `null` → không hiện. Review Mode cũng có. |

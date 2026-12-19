@@ -15,6 +15,15 @@ from customize_erpnext.employee_portal import attendance_data as ad
 from customize_erpnext.employee_portal.utils import history_from_month, home_notice, period_label, period_of_date
 
 
+def pending_run_payslips(employee):
+	"""Published Pay Run payslips not opened yet, or opened and still waiting for CORRECT /
+	HAS A QUESTION (response.needs_action) - the Home card points to them."""
+	from customize_erpnext.api.employee_portal.payslip import _published, run_item
+
+	items = [run_item(r) for r in _published(employee, runs=True)]
+	return [i for i in items if i["is_new"] or (i["response"] or {}).get("needs_action")]
+
+
 @portal_api(methods=("GET",))
 def get_home():
 	c = ctx()
@@ -27,6 +36,8 @@ def get_home():
 		"attendance": None,
 		"overtime": None,
 		"latest_payslip": None,
+		# 1.15.0: Pay Run payslips (Tet bonus...) not opened yet / waiting for CORRECT.
+		"payslip_runs_pending": None,
 		"notifications": None,
 		"oa": oa_payload(account),
 		"chat": employee_chat_payload(c.employee),
@@ -63,7 +74,7 @@ def get_home():
 				break
 
 	if feature_enabled("payslip"):
-		filters = {"employee": c.employee, "status": "Published"}
+		filters = {"employee": c.employee, "status": "Published", "pay_run": ("is", "not set")}
 		start = history_from_month()
 		if start:  # Settings > History (Months), same window as get_payslip
 			filters["period"] = [">=", start]
@@ -86,6 +97,7 @@ def get_home():
 				# 1.14.0: needs_action + reminder = the Home reminder card; null while off
 				"response": list_response(latest[0]),
 			}
+		data["payslip_runs_pending"] = pending_run_payslips(c.employee)
 
 	if feature_enabled("notifications"):
 		data["notifications"] = {"unread": unread_count(c.employee, c.account), "latest": latest_notification(c.employee, c.account)}

@@ -1247,6 +1247,8 @@ want = [e for e in want if not e.date_of_joining or getdate(e.date_of_joining) <
 want = [e for e in want if e.name not in excluded_ids]
 # Last day = end of a period (relieving on the 26th): whole period worked -> monthly template only.
 want = [e for e in want if getdate(add_days(e.relieving_date, -1)) != utils.period_bounds(utils.period_of_date(add_days(e.relieving_date, -1)))[1]]
+# Leaving late in the period (Settings > resigned from day): on the monthly template too.
+want = [e for e in want if not payslip_admin._on_monthly_template(e.relieving_date)]
 check("resigned: relieving on the 26th left out (on the monthly template)",
 	(payslip_admin._left_at_period_end(getdate("2026-10-26")), payslip_admin._left_at_period_end(getdate("2026-10-25")),
 	 payslip_admin._left_at_period_end(getdate("2026-10-27"))), (True, False, False))
@@ -1391,7 +1393,7 @@ r = call(api.get_home, token=TOKEN_A)
 check("home: ok", r["ok"], True)
 check("home: today card", bool(r["data"]["today"] and r["data"]["today"]["state"]), True)
 check("home: annual leave", r["data"]["annual_leave"] is not None, True)
-check("home: every contract key", sorted(r["data"]), sorted(["employee", "access", "today", "annual_leave", "attendance", "overtime", "latest_payslip", "notifications", "oa", "chat", "notice"]))
+check("home: every contract key", sorted(r["data"]), sorted(["employee", "access", "today", "annual_leave", "attendance", "overtime", "latest_payslip", "payslip_runs_pending", "notifications", "oa", "chat", "notice"]))
 
 r = call(api.get_attendance_calendar, token=TOKEN_A, month="2026-09")
 days = r["data"]["days"]
@@ -2073,7 +2075,9 @@ check("report: filter not viewed", len(period_report({"period": "2030-07", "view
 check("report: bad period refused", refused_fn(lambda: period_report({"period": "2030-13"})), "refused")
 rp = payslip_admin.get_report_periods()
 check("report periods filter: periods with payslips, newest first, default = newest",
-	([x["value"] for x in rp["periods"]] == sorted({x["value"] for x in rp["periods"]}, reverse=True), "2030-07" in [x["value"] for x in rp["periods"]], rp["default"] == rp["periods"][0]["value"]),
+	# Pay runs (TET-...) sit among the periods by their pay date: compare the monthly periods only.
+	([m := [x["value"] for x in rp["periods"] if re.match(r"^\d{4}-\d{2}$", x["value"])]][0] == sorted(set(m), reverse=True),
+	 "2030-07" in [x["value"] for x in rp["periods"]], rp["default"] == m[0]),
 	(True, True, True))
 
 
@@ -2366,6 +2370,202 @@ review_settings(0, rv_phone)
 # Signature files of this block (test periods 2031-xx only) - the final rollback drops the rows, not the disk files
 for _path in _rglob.glob(frappe.get_site_path("private/files", f"payslip-signature-*-{RP}-*.png")):
 	_ros.remove(_path)
+
+# ---------------------------------------------------------------------------
+print("\n=== Pay Run payslips (Tet bonus, 1.15.0, 16/12/2026) ===")
+from customize_erpnext.employee_portal import payslip_print as _pprint
+from customize_erpnext.employee_portal.report.payslip_detail.payslip_detail import execute as _detail_report
+from customize_erpnext.employee_portal.report.payslip_period_summary.payslip_period_summary import execute as _summary_report
+
+RUN_ID = f"TET-{RUN[:6].upper()}-1"
+RUN_PAY = "2031-01-26"  # period 2031-01: a monthly payslip of that period exists beside it
+run_lines = [dict(zip(demo.DEMO_LINE_FIELDS, line)) for line in demo.DEMO_RUN_LINES]
+_vt_before = frappe.db.get_value("TIQN Payslip Structure", STRUCT, "valid_to")
+rs = frappe.get_doc({"doctype": "TIQN Payslip Structure", "usage": "Pay Run", "valid_from": "2031-05", "lines": [dict(l) for l in run_lines]}).insert(ignore_permissions=True)
+check("run structure: no periods (Valid From / To emptied)", (rs.valid_from, rs.valid_to), (None, None))
+check("run structure: monthly periods still resolve to the monthly structure", pss.structure_for_period("2031-05"), STRUCT)
+check("run structure: monthly Valid To unchanged", frappe.db.get_value("TIQN Payslip Structure", STRUCT, "valid_to"), _vt_before)
+check("monthly structure still needs Valid From",
+	refused_fn(lambda: frappe.get_doc({"doctype": "TIQN Payslip Structure", "lines": [dict(l) for l in run_lines]}).insert(ignore_permissions=True)), "refused")
+
+
+def _new_run(**kw):
+	return frappe.get_doc(dict({"doctype": "TIQN Payslip Run", "run_id": RUN_ID, "title_vi": "Thưởng Tết 2031 (unit)", "title_en": "TET BONUS 2031 (unit)",
+		"pay_date": RUN_PAY, "structure": rs.name}, **kw))
+
+
+check("run: bad ids refused (spaces / lower case only digits / too long)",
+	[refused_fn(lambda x=x: _new_run(run_id=x).insert(ignore_permissions=True)) for x in ("TET 2031", "2031-1", "T" * 21)], ["refused"] * 3)
+check("run: a monthly structure refused", refused_fn(lambda: _new_run(structure=STRUCT).insert(ignore_permissions=True)), "refused")
+run = _new_run(run_id=RUN_ID.lower(), note="Thắc mắc gửi C&B trước 17:00 ngày 30/01.").insert(ignore_permissions=True)
+check("run: id upper-cased, period = month of the pay date", (run.name, run.period), (RUN_ID, "2031-01"))
+
+# Monthly payslip of the same period: must never be touched by the run
+mon_a = make_payslip(EMP_A, "2031-01")[0]
+mon_before = frappe.db.get_value("TIQN Payslip", mon_a.name, ["net_pay", "lines_json", "status", "modified"], as_dict=True)
+
+frappe.local.response = frappe._dict()
+payslip_admin.download_template(pay_run=RUN_ID)
+_wb = _lw(io.BytesIO(frappe.response["filecontent"])).active
+_hdr = [c.value for c in _wb[1]]
+_rows = [r for r in _wb.iter_rows(min_row=2, values_only=True) if r[2]]
+check("run template: name + identity columns", (frappe.response["filename"].startswith(f"Payslip {RUN_ID} "), tuple(_hdr[:9])),
+	(True, payslip_admin.RUN_TEMPLATE_IDENT))
+check("run template: columns = the run structure", _hdr[9:], [payslip_admin.amount_header(l) for l in pss.structure_lines(rs.name)])
+check("run template: everyone working today, run id on each row",
+	(sorted(r[2] for r in _rows) == sorted(e.name for e in payslip_admin.run_template_employees()), len(_rows) > 100, {r[1] for r in _rows}), (True, True, {RUN_ID}))
+check("run template: nobody who has left", all(
+	not (rd := frappe.db.get_value("Employee", r[2], "relieving_date")) or getdate(rd) > getdate(today()) for r in _rows), True)
+
+frappe.local.response = frappe._dict()
+payslip_admin.download_template(pay_run=RUN_ID, sample=1)
+_sbytes = frappe.response["filecontent"]
+_sws = _lw(io.BytesIO(_sbytes)).active
+_srows = [r for r in _sws.iter_rows(min_row=2, values_only=True) if r[2]][:12]
+_c = {h: i for i, h in enumerate(c.value for c in _sws[1])}
+_col = lambda code: _c[next(h for h in _c if str(h).startswith(code + " "))]
+check("run sample: name has SAMPLE, 10 rows marked [SAMPLE], the rest empty",
+	(" SAMPLE " in frappe.response["filename"], sum(1 for r in _srows if str(r[8] or "").startswith("[SAMPLE]")), _srows[10][_col("7")]), (True, 10, None))
+check("run sample: formulas hold (6=4-5, 7=1/3*6, 10=7-8+9)",
+	all(r[_col("6")] == r[_col("4")] - r[_col("5")] and abs(r[_col("7")] - r[_col("1")] / r[_col("3")] * r[_col("6")]) <= 1
+		and r[_col("10")] == r[_col("7")] - r[_col("8")] + r[_col("9")] for r in _srows[:10]), True)
+_sf = frappe.get_doc({"doctype": "File", "file_name": f"unit-runsample-{RUN}.xlsx", "is_private": 1, "content": _sbytes}).insert(ignore_permissions=True)
+_sp = payslip_admin.parse_upload(_sf.file_url)
+check("run sample: upload refuses the sample rows", sum(1 for r in _sp["rows"] if any("Sample row" in e for e in r["errors"])), 10)
+payslip_admin.discard_upload(_sf.file_url)
+
+run_vals = {"1": 8_000_000, "3": 314, "4": 314, "5": 39, "6": 275, "7": 7_006_369, "8": 0, "9": 2_000_000, "10": 9_006_369}
+
+
+def _run_file(rows_, tag, header=None):
+	wb_ = Workbook()
+	ws_ = wb_.active
+	lines_ = pss.structure_lines(rs.name)
+	ws_.append(list(header or payslip_admin.RUN_TEMPLATE_IDENT) + [payslip_admin.amount_header(l) for l in lines_])
+	for run_id_, emp_, v_ in rows_:
+		ws_.append([1, run_id_, emp_, "", "", "", "", "", None] + [v_.get(l.code, 0) for l in lines_])
+	buf_ = io.BytesIO()
+	wb_.save(buf_)
+	return frappe.get_doc({"doctype": "File", "file_name": f"unit-run{tag}-{RUN}.xlsx", "is_private": 1, "content": buf_.getvalue()}).insert(ignore_permissions=True)
+
+
+for tag, rows_, header, want in (
+	("two", [(RUN_ID, EMP_A, run_vals), ("TET-OTHER-1", EMP_B, run_vals)], None, "mixes pay runs"),
+	("unk", [("TET-NOPE-9", EMP_A, run_vals)], None, "does not exist"),
+	("both", [(RUN_ID, EMP_A, run_vals)], ["No.", "Pay Run", "Employee", "Employee Name", "Designation", "Department", "Section", "Period", "Note"], "not both"),
+):
+	f_ = _run_file(rows_, tag, header)
+	check(f"run upload refused: {want}", any(want in e for e in payslip_admin.parse_upload(f_.file_url)["header_errors"]), True)
+	payslip_admin.discard_upload(f_.file_url)
+
+fr = _run_file([(RUN_ID, EMP_A, run_vals), (RUN_ID, EMP_B, dict(run_vals, **{"10": 1}))], "ok")
+pr = payslip_admin.parse_upload(fr.file_url)
+check("run upload: read as the pay run, period of the pay date, no errors",
+	(pr["pay_run"], pr["periods"], pr["error_count"], [r["period"] for r in pr["rows"]]), (RUN_ID, [], 0, ["2031-01", "2031-01"]))
+check("run upload: the monthly payslip of the same period is not 'overwritten'",
+	any("Overwrites" in w for w in pr["rows"][0]["warnings"]), False)
+check("run upload: day lines over a month are fine (314 days)", pr["rows"][0]["errors"], [])
+payslip_admin.import_upload(fr.file_url, confirm_warnings=1)
+rn_a, rn_b = f"PS-{RUN_ID}-{EMP_A}", f"PS-{RUN_ID}-{EMP_B}"
+ra = frappe.db.get_value("TIQN Payslip", rn_a, ["pay_run", "period", "period_from", "period_to", "pay_date", "status", "structure", "net_pay"], as_dict=True)
+check("run import: PS-<run>-<employee>, Draft, run's pay date, no From / To",
+	(ra.pay_run, ra.period, ra.period_from, ra.period_to, str(ra.pay_date), ra.status, ra.structure, ra.net_pay),
+	(RUN_ID, "2031-01", None, None, RUN_PAY, "Draft", rs.name, 9_006_369))
+check("run import: monthly payslip untouched", frappe.db.get_value("TIQN Payslip", mon_a.name, ["net_pay", "lines_json", "status", "modified"], as_dict=True), mon_before)
+check("run: structure / pay date locked once payslips exist",
+	[refused_fn(lambda: frappe.get_doc("TIQN Payslip Run", RUN_ID).update({"pay_date": "2031-01-27"}).save(ignore_permissions=True))], ["refused"])
+_sum = [p for p in payslip_admin.get_period_summary() if p["pay_run"] == RUN_ID]
+check("summary: one row for the run, not mixed with 2031-01",
+	[(p["period"], p["Draft"], p["pay_run_title"]) for p in _sum], [("2031-01", 2, "Thưởng Tết 2031 (unit)")])
+check("summary: monthly 2031-01 counts its own payslip only",
+	[p["Published"] for p in payslip_admin.get_period_summary() if p["period"] == "2031-01" and not p["pay_run"]], [1])
+check("report periods: the run is offered", RUN_ID in [p["value"] for p in payslip_admin.get_report_periods()["periods"]], True)
+
+# Publish
+pub = payslip_admin.publish_period(pay_run=RUN_ID)
+check("run publish: both published, notified", (pub["published"], pub["notified"]), (2, True))
+rn_note = frappe.db.get_value("TIQN Portal Notification", {"type": "PAYSLIP_RUN_PUBLISHED", "target_id": RUN_ID}, ["name", "audience", "title"], as_dict=True)
+check("run publish: one company-wide PAYSLIP_RUN_PUBLISHED titled with the run", (rn_note.audience, rn_note.title), ("All", "Thưởng Tết 2031 (unit)"))
+check("run notification: shown to A and B (both in the run)",
+	(rn_note.name in visible_ids(TOKEN_A), rn_note.name in visible_ids(TOKEN_B)), (True, True))
+_n = next(i for i in call(api.get_notifications, token=TOKEN_A, page_size=100)["data"]["items"] if i["id"] == rn_note.name)
+check("run notification: target PAYSLIP_RUN + run id", _n["target"], {"screen": "PAYSLIP_RUN", "id": RUN_ID})
+check("monthly 2031-01 untouched by the run publish", frappe.db.get_value("TIQN Payslip", mon_a.name, "modified"), mon_before.modified)
+
+# Mini App
+lst = call(api.get_payslip_periods, TOKEN_A, year=2031)["data"]
+check("app: items stay monthly (released builds see no run payslip)", [i["period"] for i in lst["items"] if i["period"] == "2031-01"], ["2031-01"])
+check("app: runs[] = the run payslip, no amount", [(r["run"], r["title"], r["pay_date"], r["is_new"], "net_pay" in r) for r in lst["runs"]],
+	[(RUN_ID, "Thưởng Tết 2031 (unit)", RUN_PAY, True, False)])
+home = call(api.get_home, TOKEN_A)["data"]
+check("home: run payslip pending", [r["run"] for r in home["payslip_runs_pending"]], [RUN_ID])
+check("home: latest payslip is never the run", (home["latest_payslip"] or {}).get("run"), None)
+g = call(api.get_payslip, TOKEN_A, run=RUN_ID.lower(), defer_view=1)["data"]
+check("app: get_payslip(run) = the run payslip, titled, joining date",
+	(g["label"], g["run"]["id"], g["run"]["title_en"], g["run"]["note"], bool(g["employee"]["date_of_joining"])),
+	("Thưởng Tết 2031 (unit)", RUN_ID, "TET BONUS 2031 (unit)", "Thắc mắc gửi C&B trước 17:00 ngày 30/01.", True))
+gm = call(api.get_payslip, TOKEN_A, period="2031-01", defer_view=1)["data"]
+check("app: get_payslip(period) = the monthly one, run null", (gm["run"], gm["label"]), (None, "Phiếu lương 01/2031"))
+check("app: same keys monthly / run", sorted(gm), sorted(g))
+check("app: B cannot open A's run payslip id; unknown run NOT_FOUND",
+	(code(call(api.get_payslip, TOKEN_B, run="TET-NOPE-9")),), ("NOT_FOUND",))
+
+# Answer (CORRECT / HAS A QUESTION) on a run payslip
+set_resp(feature_payslip_response=1, payslip_response_days=0)
+call(api.mark_payslip_viewed, TOKEN_A, run=RUN_ID)
+rr = call(api.get_payslip_response, TOKEN_A, run=RUN_ID)["data"]
+check("run answer: run + the run title in the texts, no deadline",
+	(rr["run"], "Thưởng Tết 2031" in rr["confirmation"]["statement"], "Thưởng Tết 2031" in (rr["chat"] or {}).get("message", "Thưởng Tết 2031"), rr["deadline"], rr["deadline_at"]),
+	(RUN_ID, True, True, None, None))
+frappe.db.set_value("TIQN Payslip Run", RUN_ID, "response_deadline", add_to_date(now_datetime(), hours=-1), update_modified=False)
+frappe.clear_document_cache("TIQN Payslip Run", RUN_ID)
+frappe.local.document_cache = {} if hasattr(frappe.local, "document_cache") else None
+frappe.cache.delete_keys("*TIQN Payslip Run*")
+rr = call(api.get_payslip_response, TOKEN_A, run=RUN_ID)["data"]
+check("run answer: Response Deadline passed (date AND time) -> closed", (rr["can_confirm"], bool(rr["deadline_at"])), (False, True))
+x = call(api.confirm_payslip, TOKEN_A, run=RUN_ID, agreed=1, signature=_sig())
+check("run answer: CORRECT refused after the deadline", (code(x), x["error"]["details"].get("reason")), ("VALIDATION", "RESPONSE_CLOSED"))
+frappe.db.set_value("TIQN Payslip Run", RUN_ID, "response_deadline", add_to_date(now_datetime(), days=3), update_modified=False)
+frappe.clear_document_cache("TIQN Payslip Run", RUN_ID)
+frappe.cache.delete_keys("*TIQN Payslip Run*")
+x = call(api.confirm_payslip, TOKEN_A, run=RUN_ID, agreed=1, signature=_sig())
+check("run answer: CORRECT before the deadline", (code(x), x["data"]["status"]), (None, "CONFIRMED"))
+check("run answer: saved on the run payslip, monthly one untouched",
+	(frappe.db.get_value("TIQN Payslip", rn_a, "response_status"), frappe.db.get_value("TIQN Payslip", mon_a.name, "response_status") or None), ("Confirmed", None))
+check("home: confirmed run no longer pending", [r["run"] for r in call(api.get_home, TOKEN_A)["data"]["payslip_runs_pending"]], [])
+
+# Print / reports
+_doc = frappe.get_doc("TIQN Payslip", rn_a)
+_ctx = _pprint.payslip_context(_doc)
+check("print: run titles, joining date, run note; no month line",
+	(_ctx["title_en"], _ctx["title_vi"], bool(_ctx["joined"]), _ctx["run_note"][:9], "Tháng 01 năm 2031" in _pprint.payslip_print_html(_doc)),
+	("TET BONUS 2031 (unit)", "Thưởng Tết 2031 (unit)", True, "Thắc mắc ", False))
+check("print: file name has the run id", RUN_ID in _pprint.pdf_filename(_doc), True)
+check("print: monthly payslip still PAYMENT SLIP", _pprint.payslip_context(mon_a)["title_en"], "PAYMENT SLIP")
+check("PDF dialog: run offered", RUN_ID in [r["value"] for r in _pprint.pdf_job_options()["runs"]], True)
+check("summary report: the run's 2 payslips", len(_summary_report({"period": RUN_ID})[1]), 2)
+check("summary report: monthly 2031-01 without the run", sorted(r.get("employee") for r in _summary_report({"period": "2031-01"})[1]),
+	sorted(frappe.get_all("TIQN Payslip", filters={"period": "2031-01", "pay_run": ("is", "not set")}, pluck="employee")))
+check("detail report: the run's lines", (len(_detail_report({"period": RUN_ID})[1]), any(c["fieldname"] == "l_7" for c in _detail_report({"period": RUN_ID})[0])), (2, True))
+
+# Review Mode: a sample run payslip, same keys as the real one
+check("review: get_payslip(run) same keys as the real one", sorted(demo.get_payslip(run=demo._demo_run().name)), sorted(g))
+check("review: periods carry runs", [r["run"] for r in demo.get_payslip_periods(year=demo._demo_run().pay_date.year)["runs"]], [demo._demo_run().name])
+check("review: get_payslip_response(run) same keys", sorted(demo.get_payslip_response(run=demo._demo_run().name)), sorted(rr))
+
+# Withdraw / delete
+wd = payslip_admin.withdraw_period(pay_run=RUN_ID)
+check("run withdraw: both withdrawn, notification gone",
+	(wd["withdrawn"], frappe.db.exists("TIQN Portal Notification", rn_note.name)), (2, None))
+check("app: withdrawn run payslip gone", (call(api.get_payslip_periods, TOKEN_A, year=2031)["data"]["runs"], code(call(api.get_payslip, TOKEN_A, run=RUN_ID))), ([], "NOT_FOUND"))
+check("monthly 2031-01 still published", frappe.db.get_value("TIQN Payslip", mon_a.name, "status"), "Published")
+payslip_admin.publish_payslips([rn_b])
+check("publish ticked run payslip: personal run notification for B",
+	frappe.db.get_value("TIQN Portal Notification", {"type": "PAYSLIP_RUN_PUBLISHED", "target_id": RUN_ID, "audience": "Employees"}, "title"), "Thưởng Tết 2031 (unit)")
+payslip_admin.withdraw_payslips([rn_b])
+payslip_admin.delete_period(pay_run=RUN_ID)
+check("run delete: run payslips gone, monthly kept", (frappe.db.count("TIQN Payslip", {"pay_run": RUN_ID}), frappe.db.exists("TIQN Payslip", mon_a.name)), (0, mon_a.name))
+set_resp(feature_payslip_response=0)
 
 # ---------------------------------------------------------------------------
 frappe.db.commit = _REAL_COMMIT

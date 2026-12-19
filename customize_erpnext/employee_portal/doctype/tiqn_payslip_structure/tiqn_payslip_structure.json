@@ -6,6 +6,7 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
+  "usage",
   "valid_from",
   "valid_to",
   "column_break_main",
@@ -15,14 +16,27 @@
  ],
  "fields": [
   {
+   "default": "Monthly",
+   "description": "Monthly = the monthly payslip from Valid From Period on. Pay Run = the lines of a payment outside the monthly payroll (e.g. Tet bonus): chosen on the TIQN Payslip Run, no Valid From Period",
+   "fieldname": "usage",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Usage",
+   "options": "Monthly\nPay Run",
+   "reqd": 1,
+   "set_only_once": 1
+  },
+  {
    "description": "First pay period (YYYY-MM) that uses these lines",
    "fieldname": "valid_from",
    "fieldtype": "Data",
    "in_list_view": 1,
    "label": "Valid From Period",
    "no_copy": 1,
-   "reqd": 1,
-   "unique": 1
+   "unique": 1,
+   "mandatory_depends_on": "eval:doc.usage!='Pay Run'",
+   "depends_on": "eval:doc.usage!='Pay Run'"
   },
   {
    "description": "Last pay period that uses these lines: the one before the next structure's Valid From Period. Set by the system; empty = no next structure yet",
@@ -31,14 +45,15 @@
    "in_list_view": 1,
    "label": "Valid To Period",
    "no_copy": 1,
-   "read_only": 1
+   "read_only": 1,
+   "depends_on": "eval:doc.usage!='Pay Run'"
   },
   {
    "fieldname": "column_break_main",
    "fieldtype": "Column Break"
   },
   {
-   "description": "What changed from the previous structure",
+   "description": "What changed from the previous structure / which payment it is for",
    "fieldname": "description",
    "fieldtype": "Small Text",
    "in_list_view": 1,
@@ -59,7 +74,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-03 14:28:13.368650",
+ "modified": "2026-12-16 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Employee Portal",
  "name": "TIQN Payslip Structure",

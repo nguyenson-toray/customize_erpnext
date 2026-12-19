@@ -12,19 +12,17 @@ import frappe
 from frappe import _
 from frappe.utils import escape_html
 
-from customize_erpnext.employee_portal.utils import validate_period
+from customize_erpnext.employee_portal.payslip_admin import report_scope
 
 def execute(filters=None):
 	filters = frappe._dict(filters or {})
-	try:
-		period = validate_period(filters.period)
-	except frappe.ValidationError:
-		frappe.throw(_("Period must look like YYYY-MM."))
+	# "YYYY-MM" = the monthly payslips of that period; a Pay Run id (16/12/2026) = its payslips.
+	scope = report_scope(filters.period)
 
 	# CnB / System Manager: link to the payslip + signature. HR User: status only.
 	can_open = frappe.has_permission("TIQN Payslip", "read")
 
-	conditions = {"period": period}
+	conditions = dict(scope)
 	if filters.status:
 		conditions["status"] = filters.status
 	if filters.viewed:

@@ -12,6 +12,9 @@ import frappe
 
 TARGET_SCREEN = {
 	"PAYSLIP_PUBLISHED": "PAYSLIP",
+	# 16/12/2026: a Pay Run payslip (Tet bonus), target id = the run id. Released Mini App
+	# builds do not know the type: they show the text and do not navigate (contract §9).
+	"PAYSLIP_RUN_PUBLISHED": "PAYSLIP_RUN",
 	"LEAVE_APPROVED": "LEAVE",
 	"LEAVE_REJECTED": "LEAVE",
 	"LEAVE_CANCELLED": "LEAVE",

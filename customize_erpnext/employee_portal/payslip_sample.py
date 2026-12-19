@@ -364,3 +364,100 @@ def fill(ws, lines, employees, header, ident_count, amount_header, qty_header):
 		row[note_col].value = note
 		for cell in row:
 			cell.fill = fill_yellow
+
+
+# ---------------------------------------------------------------------------
+# Pay Run template (Tet bonus, 16/12/2026)
+# ---------------------------------------------------------------------------
+# Unpaid days (leave without pay + late / early) of the 10 sample rows, and their salary advance.
+RUN_UNPAID = [0, 2, 0, 5.5, 0, 1, 0, 12, 0, 3]
+RUN_ADVANCE = [3_000_000, 0, 2_000_000, 0, 3_000_000, 1_500_000, 0, 0, 2_000_000, 3_000_000]
+RUN_FORMULA = re.compile(r"^\s*\(?\s*(\d+(?:\.\d+)*)\s*\)?\s*=\s*(.+)$")
+
+
+def _run_formula(text, values):
+	""""7 = 1 / 3 * 6" -> (code, value) from the other lines' values, or None. Only numbers
+	(line codes), + - * / and brackets; a division by 0 gives 0."""
+	m = RUN_FORMULA.match(text or "")
+	if not m:
+		return None
+	expr = re.sub(r"\(\s*(\d+(?:\.\d+)*)\s*\)", r"\1", m.group(2))  # "(4)-(5)" -> "4-5"
+	if not re.fullmatch(r"[\d.\s+\-*/()]+", expr):
+		return None
+	py = re.sub(r"\d+(?:\.\d+)*", lambda t: f"v({t.group(0)!r})", expr)
+	try:
+		return m.group(1), eval(py, {"__builtins__": {}}, {"v": lambda c: flt(values.get(c))})
+	except ZeroDivisionError:
+		return m.group(1), 0
+	except Exception:
+		return None
+
+
+def run_sample_values(lines, employee, run, index):
+	"""{code: number} for one Pay Run row: Basic = salary of the designation tier; Standard
+	Days = days of the year before the pay date; the other Day line without a formula that
+	comes first = days worked that year (from the joining date), the next one = unpaid days;
+	advance / PIT by label; formula lines worked out from the codes."""
+	r = _rng(employee.name, run.name, index)
+	tier = _tier(employee.designation)
+	(low, high) = TIERS[tier][0]
+	basic = round(r.uniform(low, high) / 50_000) * 50_000
+	year = getdate(run.pay_date).year - 1
+	start, end = getdate(f"{year}-01-01"), getdate(f"{year}-12-31")
+	std = (end - start).days + 1
+	joined = getdate(employee.date_of_joining) if employee.date_of_joining else start
+	worked = std if joined <= start else max((end - joined).days + 1, 0)
+	unpaid = min(RUN_UNPAID[index % len(RUN_UNPAID)], worked)
+
+	values, plain_days = {}, []
+	for l in lines:
+		if l.report_key == "Basic":
+			values[l.code] = basic
+		elif l.report_key == "Standard Days":
+			values[l.code] = std
+		elif l.unit != "VND" and not l.formula_display:
+			plain_days.append(l.code)
+		elif l.unit == "VND" and _has(l.label_en or "", "advance"):
+			values[l.code] = RUN_ADVANCE[index % len(RUN_ADVANCE)]
+	for code, value in zip(plain_days, (worked, unpaid)):
+		values[code] = value
+	for l in lines:  # code order: a formula uses the lines above it
+		got = _run_formula(l.formula_display, values)
+		if got and got[0] == l.code:
+			values[l.code] = round(got[1]) if l.unit == "VND" else round(got[1], 2)
+		if l.unit == "VND" and _has(l.label_en or "", "pit", "income tax"):
+			# Usually 0 here: the PIT of the bonus is taken in the January payroll.
+			bonus = next((values.get(x.code) for x in lines if x.report_key == "Gross"), 0) or 0
+			values[l.code] = round(flt(bonus) * 0.1) if tier == "manager" else 0
+	parts = ["làm đủ năm" if worked >= std else f"vào công ty {joined.strftime('%d/%m/%Y')}, làm {worked:g}/{std} ngày"]
+	parts.append(f"nghỉ không lương {unpaid:g} ngày".replace(".", ",") if unpaid else "không nghỉ không lương")
+	advance = RUN_ADVANCE[index % len(RUN_ADVANCE)]
+	parts.append(f"tạm ứng {advance:,.0f}".replace(",", ".") if advance else "không tạm ứng")
+	text = ", ".join(parts)
+	return values, f"{SAMPLE_PREFIX} {text[:1].upper()}{text[1:]}"
+
+
+def fill_run(ws, lines, employees, header, run, amount_header):
+	"""Sample numbers in the first SAMPLE_ROWS rows of a Pay Run template (row 2 on)."""
+	from openpyxl.styles import PatternFill
+
+	col = {h: i for i, h in enumerate(header)}
+	info = {
+		e.name: e
+		for e in frappe.get_all(
+			"Employee",
+			filters={"name": ("in", [e.name for e in employees[:SAMPLE_ROWS]] or [""])},
+			fields=["name", "designation", "date_of_joining"],
+		)
+	}
+	fill_yellow = PatternFill("solid", fgColor="FFF2CC")
+	for index, row in enumerate(ws.iter_rows(min_row=2, max_row=1 + min(SAMPLE_ROWS, len(employees)))):
+		emp = info.get(row[col["Employee"]].value)
+		if not emp:
+			continue
+		values, note = run_sample_values(lines, emp, run, index)
+		for line in lines:
+			row[col[amount_header(line)]].value = values.get(line.code, 0)
+		row[col["Note"]].value = note
+		for cell in row:
+			cell.fill = fill_yellow

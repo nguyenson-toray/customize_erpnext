@@ -25,8 +25,10 @@ class PayslipUploadPage {
 					<div class="psu-card-title">${__('1. Upload the salary Excel file')}</div>
 					<div class="text-muted small psu-help">
 						${__('One row per employee: No., Period (YYYY-MM or MM-YYYY), Period From, Period To, Pay Date, Employee, Employee Name, Designation, Department, Section, Group, Note (optional free text for the whole payslip), then one column per line of the Payslip Structure of the period, matched by the code at the start of the header (e.g. "3.2 ..."). Download the template of the period to get the right columns. No. and Designation are not imported. Numbers are imported as they are; only impossible ones (negative days / hours, more working days or overtime hours than the period has, mistyped amounts) are refused. Period From / To may be inside the period (joined or left during it); empty Pay Date = the monthly pay day.')}
+						<br>${__('Pay Run (Tet bonus...): create the TIQN Payslip Run first, then download its template. The file has a Pay Run column instead of Period, Period From, Period To and Pay Date - one pay run per file.')}
 					</div>
 					<div class="psu-actions">
+						<button class="btn btn-default btn-sm psu-runs">${__('Pay Runs')}</button>
 						<button class="btn btn-default btn-sm psu-template">${__('Download Template')}</button>
 						<button class="btn btn-primary btn-sm psu-upload">${__('Upload Excel')}</button>
 					</div>
@@ -44,6 +46,8 @@ class PayslipUploadPage {
 		this.inject_css();
 
 		this.$body.find('.psu-template').on('click', () => payslip_template_dialog(PSU_API));
+		// TIQN Payslip Run list (Tet bonus... 16/12/2026): create the run before its template.
+		this.$body.find('.psu-runs').on('click', () => frappe.set_route('List', 'TIQN Payslip Run'));
 		this.$body.find('.psu-upload').on('click', () => this.upload());
 		page.set_secondary_action(__('Refresh'), () => this.load_periods());
 
@@ -94,7 +98,9 @@ class PayslipUploadPage {
 			<span class="indicator-pill blue">${__('{0} rows', [rows.length])}</span>
 			<span class="indicator-pill ${data.error_count ? 'red' : 'green'}">${__('{0} errors', [data.error_count])}</span>
 			<span class="indicator-pill ${data.warning_count ? 'orange' : 'green'}">${__('{0} warnings', [data.warning_count])}</span>
-			<span class="text-muted">${__('Periods')}: ${(data.periods || []).map(esc).join(', ') || '-'}</span>
+			${data.pay_run
+				? `<span class="text-muted">${__('Pay Run')}: <a href="/app/tiqn-payslip-run/${encodeURIComponent(data.pay_run)}" target="_blank">${esc(data.pay_run)}</a> ${esc(data.pay_run_title || '')}</span>`
+				: `<span class="text-muted">${__('Periods')}: ${(data.periods || []).map(esc).join(', ') || '-'}</span>`}
 			${data.structure ? `<span class="text-muted">${__('Payslip Structure')}: <a href="/app/tiqn-payslip-structure/${encodeURIComponent(data.structure)}" target="_blank">${esc(data.structure)}</a></span>` : ''}
 		</div>`;
 
@@ -200,11 +206,17 @@ class PayslipUploadPage {
 			<th>${__('Period')}</th><th>${__('Draft')}</th><th>${__('Published', null, 'Payslip')}</th><th>${__('Withdrawn', null, 'Payslip')}</th>
 			<th>${__('Final Settlement')}</th><th>${__('Net Pay Total')}</th><th>${__('Viewed', null, 'Payslip')}</th><th></th>
 		</tr></thead><tbody>`;
-		for (const p of periods) {
-			const range = `${frappe.datetime.str_to_user(p.from_date)} – ${frappe.datetime.str_to_user(p.to_date)}`;
-			html += `<tr data-period="${p.period}">
-				<td><a href="/app/tiqn-payslip?period=${encodeURIComponent(p.period)}"><b>${p.period}</b></a>
-					<div class="text-muted small">${range}</div></td>
+		const esc = frappe.utils.escape_html;
+		periods.forEach((p, i) => {
+			// A Pay Run row (Tet bonus... 16/12/2026): its id + title + pay date instead of the month.
+			const cell = p.pay_run
+				? `<a href="/app/tiqn-payslip?pay_run=${encodeURIComponent(p.pay_run)}"><b>${esc(p.pay_run)}</b></a>
+					<div class="small">${esc(p.pay_run_title || '')}</div>
+					<div class="text-muted small">${__('Pay Date')}: ${frappe.datetime.str_to_user(p.pay_date)}</div>`
+				: `<a href="/app/tiqn-payslip?period=${encodeURIComponent(p.period)}&pay_run=${encodeURIComponent('["is","not set"]')}"><b>${p.period}</b></a>
+					<div class="text-muted small">${frappe.datetime.str_to_user(p.from_date)} – ${frappe.datetime.str_to_user(p.to_date)}</div>`;
+			html += `<tr data-idx="${i}">
+				<td>${cell}</td>
 				<td>${p.Draft}</td><td>${p.Published}</td><td>${p.Withdrawn}</td><td>${p.final_settlement || '-'}</td>
 				<td class="text-right">${fmt_money(p.net_total)}</td>
 				<td>${p.Published ? `${p.viewed} / ${p.Published}` : '-'}</td>
@@ -213,18 +225,17 @@ class PayslipUploadPage {
 					${p.Published ? `<button class="btn btn-default btn-xs psu-withdraw">${__('Withdraw', null, 'Payslip')}</button>` : ''}
 					${p.Draft + p.Withdrawn ? `<button class="btn btn-default btn-xs psu-delete">${__('Delete Payslips')}</button>` : ''}
 				</td></tr>`;
-		}
+		});
 		html += '</tbody></table>';
 		$w.html(html);
-		const by_period = {};
-		for (const p of periods) by_period[p.period] = p;
 
 		const act = (cls, method, question, done) => {
 			$w.find(cls).on('click', (e) => {
-				const period = $(e.target).closest('tr').data('period');
-				frappe.confirm(question(period, by_period[period]), () => {
+				const row = periods[$(e.target).closest('tr').data('idx')];
+				const args = row.pay_run ? { pay_run: row.pay_run } : { period: row.period };
+				frappe.confirm(question(esc(row.pay_run || row.period), row), () => {
 					frappe
-						.call({ method: `${PSU_API}.${method}`, args: { period }, freeze: true })
+						.call({ method: `${PSU_API}.${method}`, args, freeze: true })
 						.then((r) => {
 							frappe.show_alert({ message: done(r.message), indicator: 'green' });
 							this.load_periods();
@@ -309,13 +320,40 @@ function payslip_template_dialog(api) {
 		};
 		// Employee Portal Settings > Resigned on Monthly Template From Day (0 = off).
 		const from_day = m.resigned_monthly_from_day;
+		const runs = m.runs || [];
+		const monthly = "eval:doc.kind !== 'run'";
 		d = new frappe.ui.Dialog({
 			title: __('Download Template'),
 			fields: [
+				// Pay Run (Tet bonus... 16/12/2026): shown once a TIQN Payslip Run exists.
+				{
+					fieldtype: 'Select',
+					fieldname: 'kind',
+					label: __('Payslip Type'),
+					options: [
+						{ value: 'monthly', label: __('Monthly payslip') },
+						{ value: 'run', label: __('Pay Run (Tet bonus...)') },
+					],
+					default: 'monthly',
+					hidden: !runs.length,
+				},
+				{
+					fieldtype: 'Select',
+					fieldname: 'pay_run',
+					label: __('Pay Run'),
+					options: runs.map((x) => ({ value: x.value, label: x.label })),
+					default: runs.length ? runs[0].value : '',
+					depends_on: "eval:doc.kind === 'run'",
+					mandatory_depends_on: "eval:doc.kind === 'run'",
+					description: __(
+						'Employees working today (status Active, not left yet), without Exclude Employees of Attendance Calculation Setting. Delete the rows of those not entitled and add others if needed. Columns = the Payslip Structure of the pay run.'
+					),
+				},
 				{
 					fieldtype: 'Check',
 					fieldname: 'resigned',
 					label: __('Resigned Employees Only'),
+					depends_on: monthly,
 					description:
 						__(
 							'Employees whose relieving date is in the selected period (range below), paid separately within 14 days of leaving. Period To = the day before the relieving date; Pay Date is filled in. Those leaving on the day after the period ends worked the whole period and are on the monthly template.'
@@ -331,7 +369,8 @@ function payslip_template_dialog(api) {
 					label: __('Pay Period'),
 					options: (m.periods || []).map((p) => ({ value: p.value, label: p.label })),
 					default: m.default,
-					reqd: 1,
+					depends_on: monthly,
+					mandatory_depends_on: monthly,
 					description:
 						__(
 							'Monthly: employees on the payroll until the end of this period. Not included: those who left before or during it (use Resigned Employees Only), those on maternity leave for the whole period, and Exclude Employees of Attendance Calculation Setting.'
@@ -389,8 +428,10 @@ function payslip_template_dialog(api) {
 			],
 			primary_action_label: __('Download'),
 			primary_action: (v) => {
-				let q = `period=${encodeURIComponent(v.period)}`;
-				if (v.resigned) {
+				let q = `period=${encodeURIComponent(v.period || '')}`;
+				if (v.kind === 'run') {
+					q = `pay_run=${encodeURIComponent(v.pay_run)}`;
+				} else if (v.resigned) {
 					const b = bounds(v.period);
 					if (v.from_date > v.to_date || v.from_date < b.from_date || v.to_date > b.to_date) {
 						frappe.msgprint(

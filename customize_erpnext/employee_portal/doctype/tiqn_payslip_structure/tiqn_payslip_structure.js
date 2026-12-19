@@ -54,9 +54,13 @@ function lock_lines(frm) {
 		return;
 	}
 	frm.set_intro(
-		__('{0} published payslip(s) use this structure: the lines are locked. To add, remove or renumber lines, withdraw them first (then upload them again), or Duplicate it with a new Valid From Period.', [
-			used.published,
-		]) +
+		(frm.doc.usage === 'Pay Run'
+			? __('{0} published payslip(s) use this structure: the lines are locked. To add, remove or renumber lines, withdraw them first (then upload them again), or Duplicate it for a new pay run.', [
+					used.published,
+			  ])
+			: __('{0} published payslip(s) use this structure: the lines are locked. To add, remove or renumber lines, withdraw them first (then upload them again), or Duplicate it with a new Valid From Period.', [
+					used.published,
+			  ])) +
 			' ' +
 			(labels_open
 				? __('Only the labels and the formula text can be edited now: Save, then Apply Labels to Payslips.')

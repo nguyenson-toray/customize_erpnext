@@ -13,6 +13,7 @@
   "group",
   "designation",
   "column_break_main",
+  "pay_run",
   "period",
   "period_from",
   "period_to",
@@ -109,7 +110,18 @@
    "fieldtype": "Column Break"
   },
   {
-   "description": "YYYY-MM. 2026-08 = 26/07/2026 to 25/08/2026",
+   "description": "Payment outside the monthly payroll (e.g. Tet bonus) this payslip belongs to. Empty = monthly payslip. Set by Payslip Upload",
+   "fieldname": "pay_run",
+   "fieldtype": "Link",
+   "in_standard_filter": 1,
+   "label": "Pay Run",
+   "options": "TIQN Payslip Run",
+   "read_only": 1,
+   "search_index": 1,
+   "set_only_once": 1
+  },
+  {
+   "description": "YYYY-MM. 2026-08 = 26/07/2026 to 25/08/2026. Pay Run payslip: the month of its Pay Date",
    "fieldname": "period",
    "fieldtype": "Data",
    "in_list_view": 1,
@@ -435,7 +447,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-14 15:00:00.000000",
+ "modified": "2026-12-16 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Employee Portal",
  "name": "TIQN Payslip",

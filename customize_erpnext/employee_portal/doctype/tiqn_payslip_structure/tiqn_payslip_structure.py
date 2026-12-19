@@ -24,13 +24,21 @@ class TIQNPayslipStructure(Document):
 	change - their snapshot keeps the old ones until "Apply Labels to Payslips". Draft /
 	Withdrawn payslips do not lock it (user, 03/12/2026: withdraw, fix the lines, upload
 	again); publishing refuses those whose lines no longer match (payslip_admin._check_structure).
+
+	Usage "Pay Run" (16/12/2026, e.g. Tet bonus): the lines of a payment outside the monthly
+	payroll, picked on a TIQN Payslip Run - no Valid From / To, never the structure of a
+	period (structure_for_period, refresh_valid_to and block_periods_taken skip it).
 	"""
 
 	def validate(self):
-		try:
-			self.valid_from = validate_period(self.valid_from)
-		except frappe.ValidationError:
-			frappe.throw(_("Valid From Period must look like YYYY-MM."))
+		self.usage = self.usage or pss.USAGE_MONTHLY
+		if self.usage == pss.USAGE_PAY_RUN:
+			self.valid_from = self.valid_to = None
+		else:
+			try:
+				self.valid_from = validate_period(self.valid_from)
+			except frappe.ValidationError:
+				frappe.throw(_("Valid From Period must look like YYYY-MM."))
 		for row in self.lines:
 			pss.clean_line(row)
 		self.lines.sort(key=lambda r: code_key(r.code) if pss.CODE_FORMAT.match(r.code or "") else [10**9])
@@ -70,23 +78,25 @@ class TIQNPayslipStructure(Document):
 				_(
 					"Published payslips use this structure: only the labels and the formula text can change. "
 					"To add, remove or renumber lines, withdraw them first (then upload them again), "
-					"or Duplicate it with a new Valid From Period."
+					"or Duplicate it (with a new Valid From Period for a monthly structure)."
 				)
 			)
 
 	def block_periods_taken(self):
 		"""A new structure must not take over periods that already have payslips of another
 		one - re-uploading a correction for one employee would then mix two structures."""
-		if not (self.is_new() or self.has_value_changed("valid_from")):
+		if self.usage == pss.USAGE_PAY_RUN or not (self.is_new() or self.has_value_changed("valid_from")):
 			return
 		next_from = frappe.db.get_value(
 			pss.STRUCTURE_DT,
-			{"valid_from": (">", self.valid_from), "name": ("!=", self.name or "")},
+			{"valid_from": (">", self.valid_from), "name": ("!=", self.name or ""), **pss.MONTHLY_STRUCTURE},
 			"valid_from",
 			order_by="valid_from asc",
 		)
 		# Payslips without a structure (before the migration patch fills them) take no period.
-		filters = [["period", ">=", self.valid_from], ["structure", "is", "set"], ["structure", "!=", self.name or ""]]
+		# Pay Run payslips (Tet bonus...) carry their run's structure, not the period's.
+		filters = [["period", ">=", self.valid_from], ["structure", "is", "set"], ["structure", "!=", self.name or ""],
+			["pay_run", "is", "not set"]]
 		if next_from:
 			filters.append(["period", "<", next_from])
 		taken = sorted(frappe.get_all(pss.PAYSLIP_DT, filters, pluck="period", distinct=True))

@@ -40,20 +40,24 @@ def seen_on(account):
 # PAYSLIP_PUBLISHED is shown only to employees who have a published payslip for that
 # period (ONE row per period, not one per employee) and no personal PAYSLIP_PUBLISHED of
 # that period (single payslips published later get one, 30/11/2026 - never both).
+# PAYSLIP_RUN_PUBLISHED (16/12/2026) the same with the Pay Run (target id = run id); a
+# monthly notification counts monthly payslips only (a run's period may be the same).
 VISIBLE = """
 	((n.audience = 'Employees'
 	  AND EXISTS (SELECT 1 FROM `tabTIQN Portal Notification Recipient` r
 	              WHERE r.parent = n.name AND r.parenttype = 'TIQN Portal Notification'
 	                AND r.parentfield = 'employees' AND r.employee = %(employee)s))
 	 OR (n.audience = 'All'
-	     AND (n.type != 'PAYSLIP_PUBLISHED'
+	     AND (n.type NOT IN ('PAYSLIP_PUBLISHED', 'PAYSLIP_RUN_PUBLISHED')
 	          OR (EXISTS (SELECT 1 FROM `tabTIQN Payslip` p
-	                      WHERE p.employee = %(employee)s AND p.period = n.target_id AND p.status = 'Published')
+	                      WHERE p.employee = %(employee)s AND p.status = 'Published'
+	                        AND ((n.type = 'PAYSLIP_PUBLISHED' AND p.period = n.target_id AND p.pay_run IS NULL)
+	                             OR (n.type = 'PAYSLIP_RUN_PUBLISHED' AND p.pay_run = n.target_id)))
 	              AND NOT EXISTS (SELECT 1 FROM `tabTIQN Portal Notification` m
 	                              JOIN `tabTIQN Portal Notification Recipient` mr
 	                                ON mr.parent = m.name AND mr.parenttype = 'TIQN Portal Notification'
 	                               AND mr.parentfield = 'employees'
-	                              WHERE m.audience = 'Employees' AND m.type = 'PAYSLIP_PUBLISHED'
+	                              WHERE m.audience = 'Employees' AND m.type = n.type
 	                                AND m.target_id = n.target_id AND mr.employee = %(employee)s)))))
 """
 UNREAD = "(%(seen_on)s IS NULL OR n.creation > %(seen_on)s)"

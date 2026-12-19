@@ -6,6 +6,10 @@
 `get_payslip_periods` NEVER returns amounts: the list screen can be shown to someone
 else holding the phone without exposing a year of salary. Amounts only come from
 `get_payslip`, which is POST because the first call marks the payslip viewed.
+
+1.15.0 (16/12/2026): Pay Run payslips (Tet bonus...) - `items` stays the monthly payslips
+only, the run payslips come in the added `runs`, and `get_payslip(run=...)` opens one.
+Released builds never send `run`, so they see exactly what they saw before.
 """
 
 import re
@@ -22,7 +26,7 @@ from customize_erpnext.api.employee_portal.core import (
 	fmt_datetime,
 	portal_api,
 )
-from customize_erpnext.api.employee_portal.payslip_response import ROW_FIELDS, list_response
+from customize_erpnext.api.employee_portal.payslip_response import ROW_FIELDS, list_response, published_name, run_of
 from customize_erpnext.employee_portal import payslip_structure as pss
 from customize_erpnext.employee_portal.utils import (
 	expected_pay_date,
@@ -37,9 +41,10 @@ from customize_erpnext.employee_portal.utils import (
 
 
 
-def _published(employee):
-	"""Published payslips of the employee inside Settings > History (Months)."""
-	filters = {"employee": employee, "status": "Published"}
+def _published(employee, runs=False):
+	"""Published MONTHLY payslips of the employee inside Settings > History (Months);
+	`runs` = the Pay Run payslips instead (1.15.0)."""
+	filters = {"employee": employee, "status": "Published", "pay_run": ("is", "set" if runs else "not set")}
 	start = history_from_month()
 	if start:
 		filters["period"] = [">=", start]
@@ -48,19 +53,35 @@ def _published(employee):
 		filters=filters,
 		# + the fields of `response` (1.14.0, payslip_response.ROW_FIELDS)
 		fields=list(dict.fromkeys(ROW_FIELDS + ["content_version"])),
-		order_by="period desc",
+		order_by="period desc, pay_date desc",
 	)
+
+
+def run_item(r):
+	"""One Pay Run payslip in lists (no amount): get_payslip_periods.runs[], get_home."""
+	run = run_of(r)
+	return {
+		"run": r.pay_run,
+		"title": run.title_vi,
+		"period": r.period,
+		"pay_date": fmt_date(r.pay_date),
+		"published_on": fmt_datetime(r.published_on),
+		"content_version": r.content_version,
+		"is_new": not r.first_viewed_on,
+		"response": list_response(r),
+	}
 
 
 @portal_api(methods=("GET",), feature="payslip")
 def get_payslip_periods(year=None):
 	c = ctx()
 	rows = _published(c.employee)
+	run_rows = _published(c.employee, runs=True)
 	current_year = int(period_of_date(today())[:4])
 	year = cint(year) or current_year
 	ensure_in_history(year, "year")
 
-	years = {int(r.period[:4]) for r in rows} | {current_year}
+	years = {int(r.period[:4]) for r in rows + run_rows} | {current_year}
 	published_periods = {r.period for r in rows}
 
 	# The last period that has ENDED is the one HR is about to publish.
@@ -100,20 +121,22 @@ def get_payslip_periods(year=None):
 		for r in rows
 		if int(r.period[:4]) == year
 	]
-	return {"year": year, "years_available": sorted(years, reverse=True), "upcoming": upcoming, "items": items}
+	return {
+		"year": year,
+		"years_available": sorted(years, reverse=True),
+		"upcoming": upcoming,
+		"items": items,
+		# 1.15.0: Pay Run payslips (Tet bonus...) of the year of their pay date, latest first.
+		"runs": [run_item(r) for r in sorted(run_rows, key=lambda r: str(r.pay_date), reverse=True) if int(r.period[:4]) == year],
+	}
 
 
 @portal_api(methods=("POST",), feature="payslip")
-def get_payslip(period=None, include_zero=None, defer_view=None):
+def get_payslip(period=None, include_zero=None, defer_view=None, run=None):
+	"""The monthly payslip of `period`, or (1.15.0) the Pay Run payslip `run`."""
 	c = ctx()
-	try:
-		period = validate_period(period)
-	except frappe.ValidationError:
-		raise PortalError("VALIDATION", _("Period must look like YYYY-MM."), field="period")
-
-	name = frappe.db.get_value("TIQN Payslip", {"employee": c.employee, "period": period, "status": "Published"})
-	start = history_from_month()
-	if not name or (start and period < start):  # older than Settings > History (Months)
+	name = published_name(c.employee, period, run)  # None also when older than History (Months)
+	if not name:
 		raise PortalError("NOT_FOUND", _("This payslip is not available."))
 	doc = frappe.get_doc("TIQN Payslip", name)
 
@@ -158,11 +181,29 @@ def build_payslip_rows(doc, include_zero):
 	return pss.rows_from_snapshot(pss.snapshot_of(doc), include_zero)
 
 
+def run_payload(doc):
+	"""`run` of a Pay Run payslip (1.15.0): what the app shows instead of the month."""
+	run = run_of(doc)
+	if not run:
+		return None
+	return {
+		"id": run.name,
+		"title": run.title_vi,
+		"title_en": run.title_en,
+		# Printed at the bottom of every payslip of the run (PIT, question deadline...).
+		"note": (run.note or "").strip() or None,
+	}
+
+
 def build_payslip_payload(doc, include_zero):
 	snapshot = pss.snapshot_of(doc)
+	run = run_payload(doc)
+	joined = doc.flags.date_of_joining if doc.flags.date_of_joining else frappe.db.get_value("Employee", doc.employee, "date_of_joining")
 	return {
 		"period": doc.period,
-		"label": _("Payslip {0}").format(period_label(doc.period)),
+		"label": run["title"] if run else _("Payslip {0}").format(period_label(doc.period)),
+		# 1.15.0: null = monthly payslip; else the Pay Run (Tet bonus...) it belongs to.
+		"run": run,
 		"period_from": fmt_date(doc.period_from),
 		"period_to": fmt_date(doc.period_to),
 		"pay_date": fmt_date(doc.pay_date),
@@ -181,6 +222,8 @@ def build_payslip_payload(doc, include_zero):
 			"department": doc.department,
 			"section": doc.section,
 			"group": doc.group,
+			# 1.15.0 (the Tet bonus slip prints it): dd/mm/yyyy.
+			"date_of_joining": fmt_date(joined),
 		},
 		"rows": pss.rows_from_snapshot(snapshot, include_zero),
 		"sections": pss.sections_from_snapshot(snapshot, include_zero),

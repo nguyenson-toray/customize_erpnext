@@ -1,0 +1,145 @@
+{
+ "actions": [],
+ "autoname": "field:run_id",
+ "creation": "2026-12-16 15:00:00.000000",
+ "description": "A payment outside the monthly payroll (e.g. Tet bonus): its own payslip per employee, with the lines of a Pay Run structure. Employees see it in the Mini App next to their monthly payslips",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "run_id",
+  "title_vi",
+  "title_en",
+  "pay_date",
+  "period",
+  "column_break_main",
+  "structure",
+  "response_deadline",
+  "note_section",
+  "note"
+ ],
+ "fields": [
+  {
+   "description": "Code of the payment, e.g. TET-2027-1 (second Tet payment: TET-2027-2). Capital letters, digits and \"-\", at most 20 characters. Cannot be changed later",
+   "fieldname": "run_id",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Pay Run ID",
+   "length": 20,
+   "reqd": 1,
+   "unique": 1,
+   "set_only_once": 1
+  },
+  {
+   "description": "Shown to employees in the Mini App and on the printout, e.g. Thưởng Tết năm 2027 + Tạm ứng lương tháng 01/2027",
+   "fieldname": "title_vi",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Title (Vietnamese)",
+   "reqd": 1
+  },
+  {
+   "description": "Printout title line, e.g. TET BONUS 2027 + SALARY ADVANCE JAN 2027",
+   "fieldname": "title_en",
+   "fieldtype": "Data",
+   "label": "Title (English)",
+   "reqd": 1
+  },
+  {
+   "description": "Transfer date. Shown on the payslip",
+   "fieldname": "pay_date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "label": "Pay Date",
+   "reqd": 1
+  },
+  {
+   "description": "Month of the Pay Date (set by the system): orders the payslip among the monthly ones in the Mini App and in History (Months). Not shown to employees",
+   "fieldname": "period",
+   "fieldtype": "Data",
+   "label": "Period",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_main",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Lines of these payslips: a Payslip Structure with Usage = Pay Run",
+   "fieldname": "structure",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Payslip Structure",
+   "options": "TIQN Payslip Structure",
+   "reqd": 1
+  },
+  {
+   "description": "Last moment employees can answer CORRECT / HAS A QUESTION in the Mini App (e.g. 17:00 on the question deadline). Empty = Employee Portal Settings > Response Days After Pay Date",
+   "fieldname": "response_deadline",
+   "fieldtype": "Datetime",
+   "label": "Response Deadline"
+  },
+  {
+   "fieldname": "note_section",
+   "fieldtype": "Section Break",
+   "label": "Note"
+  },
+  {
+   "description": "Printed at the bottom of every payslip of this payment and shown in the Mini App, e.g. how PIT is deducted and until when questions are answered",
+   "fieldname": "note",
+   "fieldtype": "Small Text",
+   "label": "Note"
+  }
+ ],
+ "links": [
+  {
+   "link_doctype": "TIQN Payslip",
+   "link_fieldname": "pay_run"
+  }
+ ],
+ "modified": "2026-12-16 15:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Employee Portal",
+ "name": "TIQN Payslip Run",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "role": "System Manager",
+   "create": 1,
+   "write": 1,
+   "delete": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "role": "CnB",
+   "create": 1,
+   "write": 1,
+   "delete": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "role": "HR User"
+  }
+ ],
+ "row_format": "Dynamic",
+ "search_fields": "title_vi",
+ "sort_field": "pay_date",
+ "sort_order": "DESC",
+ "states": [],
+ "title_field": "title_vi",
+ "track_changes": 1
+}

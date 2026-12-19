@@ -163,9 +163,10 @@ Printed text is the bilingual paper document, not UI: kept as on paper, not tran
 				}}</i>{% endif %}</div> -->
 	</div>
 	{%- if draft %}<div class="wm">BẢN NHÁP / DRAFT</div>{% endif %}
-	<p class="t1">PAYMENT SLIP</p>
-	<p class="t2">PHIẾU LƯƠNG</p>
-	<p class="t3">{{ period_en }}/ {{ period_vi }}{% if period_range %} ({{ period_range }}){% endif %}</p>
+	<p class="t1">{{ title_en | e }}</p>
+	<p class="t2">{{ title_vi | e }}</p>
+	{#- A Pay Run payslip (Tet bonus) is titled by its run: no month line. -#}
+	{%- if not run %}<p class="t3">{{ period_en }}/ {{ period_vi }}{% if period_range %} ({{ period_range }}){% endif %}</p>{% endif %}
 	{%- if doc.final_settlement %}<p class="fs">Final settlement/<i>Thanh toán nghỉ việc</i></p>{% endif %}
 	<table class="info">
 		<tr>
@@ -180,6 +181,14 @@ Printed text is the bilingual paper document, not UI: kept as on paper, not tran
 			<td class="k">Dept./<i>Bộ phận</i>:</td>
 			<td class="v">{{ dept | e }}</td>
 		</tr>
+		{%- if run %}
+		<tr>
+			<td class="k">Date of joining/<i>Ngày vào công ty</i>:</td>
+			<td class="v">{{ joined }}</td>
+			<td></td>
+			<td></td>
+		</tr>
+		{%- endif %}
 	</table>
 	<table class="lines">
 		<thead>
@@ -212,5 +221,11 @@ Printed text is the bilingual paper document, not UI: kept as on paper, not tran
 			<td class="k">Remark/<i>Ghi chú</i>:</td>
 			<td class="v">{{ note | e }}</td>
 		</tr>
+		{%- if run_note %}
+		<tr>
+			<td class="k">Note/<i>Lưu ý</i>:</td>
+			<td class="v">{{ run_note | e }}</td>
+		</tr>
+		{%- endif %}
 	</table>
 </div>

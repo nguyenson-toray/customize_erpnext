@@ -6,7 +6,7 @@
 // on the Payslip Upload page.
 
 frappe.listview_settings['TIQN Payslip'] = {
-	add_fields: ['status', 'period', 'net_pay'],
+	add_fields: ['status', 'period', 'pay_run', 'net_pay'],
 	get_indicator(doc) {
 		const color = { Draft: 'orange', Published: 'green', Withdrawn: 'gray' }[doc.status] || 'gray';
 		return [__(doc.status, null, 'Payslip'), color, `status,=,${doc.status}`];
@@ -63,7 +63,9 @@ function payslip_pdf_dialog(listview) {
 	const ticked = listview.get_checked_items(true);
 	frappe.call({ method: `${api}.pdf_job_options`, type: 'GET' }).then((r) => {
 		const m = r.message || {};
-		const listed = (listview.filters || []).find((f) => f[1] === 'period' && f[2] === '=');
+		const listed = (listview.filters || []).find((f) => ['period', 'pay_run'].includes(f[1]) && f[2] === '=');
+		// Monthly periods, then the Pay Runs (Tet bonus... 16/12/2026; value = the run id).
+		const period_options = [''].concat(m.periods || [], (m.runs || []).map((x) => ({ value: x.value, label: x.label })));
 		const by_period = 'eval:doc.source === "period"';
 		// `d` is assigned below; onchange / get_data may run while the dialog is being built.
 		let d = null;
@@ -93,7 +95,7 @@ function payslip_pdf_dialog(listview) {
 					fieldtype: 'Select',
 					fieldname: 'period',
 					label: __('Pay Period'),
-					options: [''].concat(m.periods || []),
+					options: period_options,
 					default: (listed && listed[3]) || (m.periods || [])[0],
 					depends_on: by_period,
 					description: __('Empty = every period of the employees below.'),

@@ -11,17 +11,16 @@ import frappe
 from frappe import _
 
 from customize_erpnext.employee_portal import payslip_structure as pss
-from customize_erpnext.employee_portal.utils import code_key, validate_period
+from customize_erpnext.employee_portal.payslip_admin import report_scope
+from customize_erpnext.employee_portal.utils import code_key
 
 
 def execute(filters=None):
 	filters = frappe._dict(filters or {})
-	try:
-		period = validate_period(filters.period)
-	except frappe.ValidationError:
-		frappe.throw(_("Period must look like YYYY-MM."))
+	# "YYYY-MM" = the monthly payslips of that period; a Pay Run id (16/12/2026) = its payslips.
+	scope = report_scope(filters.period)
 
-	conditions = {"period": period}
+	conditions = dict(scope)
 	for f in ("status", "section", "group"):
 		if filters.get(f):
 			conditions[f] = filters.get(f)

@@ -20,6 +20,7 @@
 | 1.4 | Yêu cầu liên kết hồ sơ (NOT_FOUND → mã NV + họ tên → CnB duyệt) | ✅ |
 | 1.5 | Gọn ERP (1 field "đã xem", đơn vị ngày/giờ trong Settings), phiếu NV nghỉ việc, report theo kỳ, role CnB, icon Desk | ✅ |
 | 1.9 | **Payslip Structure**: khoản lương / nhãn / chữ công thức theo kỳ, phiếu giữ bản chụp riêng (`lines_json`); `content_version`; `get_config.payslip.show_zero_lines` (28/10) | ✅ |
+| 1.15 | **Phiếu đợt chi trả** (thưởng Tết `TET-2027-1`, `TET-2027-2`): TIQN Payslip Run + structure Usage = Pay Run, `pay_run` trên phiếu, template / upload / publish theo đợt, Mini App `runs` + `run` (16/12) | ✅ code, chờ app 1.15 |
 | M3 | Đơn nghỉ, giấy tờ, giải trình, duyệt trên Desk | chưa |
 | M4 | Tin OA | chưa |
 
@@ -53,7 +54,8 @@ Employee Portal Settings. Sinh bằng `scripts/build_navigation.py` (đừng s�
 | `employee_portal/utils.py` | kỳ 26→25, SĐT (9 số cuối, `cell_number` rồi `custom_cell_phone_zalo`), quyền theo trạng thái NV, field khoản lương |
 | `employee_portal/payslip_structure.py` | **cấu trúc phiếu theo kỳ** (28/10): chọn structure của kỳ, validate, bản chụp `lines_json`, sinh `rows` / `sections`, chặn số vô lý, Apply Labels |
 | `employee_portal/doctype/tiqn_payslip_structure/` | TIQN Payslip Structure (+ bảng con `…_line`): dòng phiếu từ kỳ `valid_from`; nút **Apply Labels to Payslips** |
-| `employee_portal/payslip_admin.py` | Desk: file mẫu (tháng / NV nghỉ việc), preview, nhập Draft, phát hành, thu hồi |
+| `employee_portal/doctype/tiqn_payslip_run/` | TIQN Payslip Run (16/12): một đợt chi trả ngoài lương tháng — mã `TET-2027-1`, tên VI/EN, ngày CK, structure (Usage = Pay Run), hạn xác nhận (ngày giờ), ghi chú chung |
+| `employee_portal/payslip_admin.py` | Desk: file mẫu (tháng / NV nghỉ việc / đợt chi trả), preview, nhập Draft, phát hành, thu hồi |
 | `employee_portal/page/payslip_upload/` | trang Payslip Upload |
 | `employee_portal/doctype/tiqn_payslip/tiqn_payslip_list.js` | list TIQN Payslip: màu trạng thái + nút **Download PDF** (import / publish chỉ ở trang Payslip Upload, 27/10) |
 | `employee_portal/report/payslip_period_summary/` | 1 kỳ: phát hành / đã xem / chưa xem / xác nhận — chỉ trạng thái, không có số tiền (15/12/2026); CnB + HR User (ref_doctype = TIQN Portal Account, HR không có quyền trên TIQN Payslip; link phiếu + chữ ký chỉ CnB) |
@@ -216,6 +218,21 @@ Department | Section | Group | Note | <khoản>`.
   - text khác trả về app (`_()` + vi.po): System Manager đè bằng DocType **Translation** (`/app/translation`, Language
     vi, Source Text = chuỗi tiếng Anh trong code / msgid vi.po) — không cần sửa code.
 - "Đã xem" = `first_viewed_on` (lần `get_payslip` đầu tiên; các lần sau không ghi DB). Publish lại (sau Withdraw) xoá giá trị này: bản mới tính "đã xem" lại từ đầu.
+- **Phiếu đợt chi trả** (16/12/2026, hiện chỉ thưởng Tết; contract §10.5):
+  - Tạo **TIQN Payslip Structure** Usage = *Pay Run* (không có Valid From / To, không ảnh hưởng structure tháng), rồi
+    **TIQN Payslip Run**: mã `TET-2027-1` (chữ hoa / số / `-`, ≤ 20, viết hoa tự động), tên VI + EN (tiêu đề phiếu),
+    Pay Date (= "Hạn CK"; `period` = tháng của ngày này, chỉ để xếp năm), structure, Response Deadline (tuỳ chọn, ngày
+    giờ), Note (in cuối mọi phiếu của đợt). Đã có phiếu thì khoá structure + Pay Date;
+  - Payslip Upload → Download Template → Payslip Type = *Pay Run*: NV **đang làm hôm nay** (Active, chưa tới
+    relieving_date) trừ Exclude Employees; C&B tự xoá / thêm dòng. File có cột **Pay Run** thay cho Period / From /
+    To / Pay Date, một đợt mỗi file; có cả Pay Run và Period → từ chối;
+  - phiếu tên `PS-<run>-<NV>`, `pay_run` set, `period_from/to` trống. **Mọi tra cứu phiếu tháng lọc `pay_run` trống**
+    (đợt tháng 01/2027 và phiếu tháng 2027-01 là 2 phiếu riêng — import tháng không đè phiếu đợt và ngược lại);
+  - bảng kỳ của trang Upload có dòng riêng cho mỗi đợt (Publish / Withdraw / Delete truyền `pay_run`); thông báo
+    `PAYSLIP_RUN_PUBLISHED` (target = mã đợt) — app cũ chỉ hiện chữ; 2 report + Download PDF chọn được đợt; PDF tiêu
+    đề = tên đợt + ngày vào công ty;
+  - Mini App: `items` / `latest_payslip` giữ chỉ phiếu tháng; phiếu đợt ở `runs`, `payslip_runs_pending`, `run=` ;
+  - 🔴 `usage` là **từ khoá MariaDB**: SQL viết tay phải để trong backtick.
 
 ## Test
 
