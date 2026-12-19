@@ -12,6 +12,12 @@ from customize_erpnext.employee_portal.utils import PHONE_FIELDS, find_employees
 
 ZALO_PHONE_FIELD = PHONE_FIELDS[1]
 MAX_REQUESTS_PER_DAY = 2
+# Stored on the request and shown to the sender in the Mini App (Vietnamese only, like the
+# reason HR types). Must not say who was approved.
+AUTO_REJECT_REASON = (
+	"Mã nhân viên này đã được liên kết với một tài khoản Zalo khác. "
+	"Nếu đây đúng là mã nhân viên của bạn, vui lòng liên hệ phòng Nhân sự."
+)
 
 
 def linked_accounts(employee, exclude=None):
@@ -48,7 +54,8 @@ class TIQNPortalLinkRequest(Document):
 	Approve writes the Zalo phone to the employee's Zalo phone column and links the Zalo
 	account at once (Employee, automatic lock lifted); `login` matches through
 	`find_employees_by_phone` like any other employee. No second
-	way of linking a Zalo account to an employee exists.
+	way of linking a Zalo account to an employee exists. The other Pending requests for
+	the same employee are rejected with AUTO_REJECT_REASON (they can no longer be approved).
 	"""
 
 	def validate(self):
@@ -96,14 +103,21 @@ class TIQNPortalLinkRequest(Document):
 					", ".join(f"{a.zalo_name or ''} ({a.name})".strip() for a in others)
 				)
 			)
-		pending = frappe.get_all(
-			"TIQN Portal Link Request",
-			filters={"employee": self.employee, "status": "Pending", "name": ["!=", self.name or ""]},
-			pluck="name",
-		)
+		pending = self.other_pending()
 		if pending:
 			out.append(_("Other pending requests for this employee: {0}.").format(", ".join(pending)))
 		return out
+
+	def other_pending(self):
+		"""Pending requests of other Zalo accounts for the same employee."""
+		if not self.employee:
+			return []
+		return frappe.get_all(
+			"TIQN Portal Link Request",
+			filters={"employee": self.employee, "status": "Pending", "name": ["!=", self.name or ""]},
+			pluck="name",
+			order_by="creation",
+		)
 
 	def other_accounts(self):
 		return linked_accounts(self.employee, exclude=self.account) if self.employee else []
@@ -155,6 +169,19 @@ class TIQNPortalLinkRequest(Document):
 		self.reviewed_by = frappe.session.user
 		self.reviewed_on = now_datetime()
 		self.save()
+		return {"rejected": self.reject_other_pending()}
+
+	def reject_other_pending(self):
+		"""One employee = one Zalo account: the others waiting for this employee lose."""
+		rejected = []
+		for name in self.other_pending():
+			other = frappe.get_doc("TIQN Portal Link Request", name, for_update=True)
+			# Re-read under the lock: the sender may have just changed the request.
+			if other.status != "Pending" or other.employee != self.employee:
+				continue
+			other.reject(AUTO_REJECT_REASON)
+			rejected.append(name)
+		return rejected
 
 	def link_account(self):
 		"""Link the Zalo account right away instead of at its next sign-in: Employee from

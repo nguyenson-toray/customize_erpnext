@@ -94,6 +94,9 @@ Employee Portal Settings. Sinh bằng `scripts/build_navigation.py` (đừng s�
 - **Yêu cầu liên kết** (`NOT_FOUND`): nhân viên gửi mã NV + họ tên → **TIQN Portal Link Request** (Pending). CnB
   **gọi lại SĐT Zalo** trên phiếu để chắc đúng người (mã + tên không bí mật), xem khung cảnh báo, rồi **Approve**
   (ghi SĐT Zalo vào `custom_cell_phone_zalo`, có Version) hoặc **Reject** (lý do hiện trên app).
+  - **Approve tự Reject** mọi phiếu Pending khác của cùng nhân viên, lý do `AUTO_REJECT_REASON` (hiện trên app).
+  - List → **Check Issues** (`link_review.get_issues`, chỉ đọc): NV Active trùng Cell Number / SĐT Zalo, SĐT Zalo là
+    Cell Number của người khác, nhiều phiếu cùng 1 NV, phiếu không duyệt được, NV có > 1 tài khoản Zalo đang mở.
   - **1 bản ghi / tài khoản Zalo** (`account` unique), **tên bản ghi = SĐT Zalo** (`autoname: field:phone`): gửi lại =
     ghi đè, về Pending, xoá kết quả duyệt cũ; nội dung cũ nằm ở lịch sử (Version). Đang chờ vẫn gửi lại được. SĐT
     của tài khoản đổi → bản ghi được rename sang số mới; bản ghi tài khoản khác bỏ lại dưới số đó bị thay

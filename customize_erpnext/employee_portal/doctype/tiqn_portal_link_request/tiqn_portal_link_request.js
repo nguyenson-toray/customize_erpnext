@@ -20,10 +20,19 @@ frappe.ui.form.on("TIQN Portal Link Request", {
 					frappe.utils.escape_html(frm.doc.phone || ""),
 				]),
 				__("The Zalo phone is written to the employee's record; the user can sign in at the next app start."),
+				__("Other pending requests for this employee are rejected automatically."),
 			].join("<br><br>");
 			frappe.confirm(message, () =>
-				frm.call("approve").then(() => {
-					frappe.show_alert({ message: __("Approved"), indicator: "green" });
+				frm.call("approve").then((r) => {
+					const rejected = (r.message || {}).rejected || [];
+					frappe.show_alert({
+						message: rejected.length
+							? __("Approved. Rejected other requests for this employee: {0}", [
+									frappe.utils.escape_html(rejected.join(", ")),
+							  ])
+							: __("Approved"),
+						indicator: "green",
+					}, rejected.length ? 10 : 5);
 					frm.reload_doc();
 				})
 			);

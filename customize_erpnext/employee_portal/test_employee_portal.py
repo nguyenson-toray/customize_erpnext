@@ -1728,7 +1728,34 @@ check("lr: Zalo phone changed -> the request is renamed to the new phone",
 	(True, None, free_phone3, 4))
 
 req = frappe.get_doc(LR, free_phone3)
-req.approve()
+# Two more Zalo accounts ask for the same employee, one asks for somebody else.
+from customize_erpnext.employee_portal import link_review
+from customize_erpnext.employee_portal.doctype.tiqn_portal_link_request.tiqn_portal_link_request import AUTO_REJECT_REASON
+
+
+def issue(key):
+	return next((c["groups"] for c in link_review.get_issues() if c["key"] == key), [])
+
+
+rivals = {}
+for i, target in ((4, EMP_LR), (5, EMP_LR), (6, EMP_B)):
+	p = f"090000{i}" + RUN[:3].translate(digits)
+	check(f"lr: rival phone {i} matches nobody", utils.find_employees_by_phone(p), [])
+	auth_mod.complete_login(f"unit-{RUN}-riv{i}", p)
+	frappe.get_doc(
+		{"doctype": LR, "account": f"unit-{RUN}-riv{i}", "employee": target, "full_name": name_lr, "phone": p}
+	).insert(ignore_permissions=True)
+	rivals[i] = p
+group = next((g for g in issue("several_requests") if g["rows"][0]["employee"] == EMP_LR), None)
+check("issues: several requests for one employee", sorted(x["request"] for x in group["rows"]), sorted([free_phone3, rivals[4], rivals[5]]))
+r_approve = req.approve()
+check("lr: approve rejects the other pending requests of the employee", sorted(r_approve["rejected"]), [rivals[4], rivals[5]])
+check("lr: auto reject: status, reason, reviewer",
+	frappe.db.get_value(LR, rivals[4], ["status", "reject_reason", "reviewed_by"]), ("Rejected", AUTO_REJECT_REASON, "Administrator"))
+check("lr: a request for another employee stays pending", frappe.db.get_value(LR, rivals[6], "status"), "Pending")
+r = auth_mod.complete_login(f"unit-{RUN}-riv4", None, "STORED_PHONE")["link_request"]
+check("lr: the loser sees REJECTED + the reason in the app", (r["status"], r["reject_reason"]), ("REJECTED", AUTO_REJECT_REASON))
+check("issues: approved + rejected = settled", [g for g in issue("several_requests") if g["rows"][0]["employee"] == EMP_LR], [])
 check("lr: approve writes the Zalo phone", utils.phone_key(frappe.db.get_value("Employee", EMP_LR, "custom_cell_phone_zalo")), utils.phone_key(free_phone3))
 check("lr: approve links the Zalo account at once (no new sign-in needed)",
 	frappe.db.get_value("TIQN Portal Account", zid_lr, ["employee", "disabled", "auto_disabled"]), (EMP_LR, 0, 0))
@@ -1751,6 +1778,38 @@ blocked = frappe.get_doc({"doctype": LR, "account": zid_blk, "employee": EMP_LR,
 blocked.insert(ignore_permissions=True)
 check("lr: warns when the phone belongs to someone else", EMP_B in (blocked.warning or ""), True)
 check("lr: approve refused when the phone belongs to someone else", refused_fn(blocked.approve), "refused")
+
+group = next((g for g in issue("blocked_requests") if g["label"] == blocked.name), None)
+check("issues: pending request that cannot be approved", bool(group) and EMP_B in group["note"] and zid_lr in group["note"], True)
+check("issues: one active account is fine", [g for g in issue("several_accounts") if g["rows"][0]["employee"] == EMP_LR], [])
+frappe.db.set_value("TIQN Portal Account", f"unit-{RUN}-riv5", {"employee": EMP_LR, "disabled": 0}, update_modified=False)
+group = next((g for g in issue("several_accounts") if g["rows"][0]["employee"] == EMP_LR), None)
+check("issues: two active accounts on one employee", group and {a["name"] for a in group["rows"][0]["accounts"]}, {zid_lr, f"unit-{RUN}-riv5"})
+# Shared phones: the note must name who sign-in really picks.
+_cells = {e: frappe.db.get_value("Employee", e, ["cell_number", "custom_cell_phone_zalo"], as_dict=True) for e in (EMP_B, EMP_LR)}
+shared = "0900007" + RUN[:3].translate(digits)
+for e, written in ((EMP_B, shared), (EMP_LR, "+84" + shared[1:])):
+	frappe.db.set_value("Employee", e, {"cell_number": written, "custom_cell_phone_zalo": None}, update_modified=False)
+group = next((g for g in issue("shared_cell") if g["label"] == shared), None)
+check("issues: same Cell Number, written differently", group and {x["employee"] for x in group["rows"]}, {EMP_B, EMP_LR})
+check("issues: names the employee sign-in picks", utils.find_employees_by_phone(shared)[0].name in group["note"], True)
+frappe.db.set_value("Employee", EMP_LR, {"cell_number": None, "custom_cell_phone_zalo": shared}, update_modified=False)
+check("issues: no longer a shared Cell Number", [g for g in issue("shared_cell") if g["label"] == shared], [])
+group = next((g for g in issue("zalo_is_cell") if g["label"] == shared), None)
+check("issues: Zalo phone = another employee's Cell Number", group and [x["employee"] for x in group["rows"]], [EMP_LR, EMP_B])
+frappe.db.set_value("Employee", EMP_B, {"cell_number": None, "custom_cell_phone_zalo": shared}, update_modified=False)
+group = next((g for g in issue("shared_zalo") if g["label"] == shared), None)
+check("issues: same Zalo phone", group and {x["employee"] for x in group["rows"]}, {EMP_B, EMP_LR})
+for e, v in _cells.items():
+	frappe.db.set_value("Employee", e, dict(v), update_modified=False)
+frappe.set_user("Guest")
+try:
+	link_review.get_issues()
+	_guest = "allowed"
+except frappe.PermissionError:
+	_guest = "refused"
+check("issues: needs write on Link Request", _guest, "refused")
+frappe.set_user("Administrator")
 
 zid_rl = f"unit-{RUN}-rl"
 auth_mod.complete_login(zid_rl, free_phone2)
