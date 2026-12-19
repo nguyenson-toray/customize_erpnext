@@ -3,7 +3,9 @@
 
 import frappe
 from frappe import _
-from frappe.utils import formatdate, time_diff_in_hours
+from frappe.utils import formatdate
+
+from customize_erpnext.customize_erpnext.doctype.overtime_registration.overtime_registration_rules import ot_hours_sql
 
 def execute(filters=None):
     # Submitted/Draft split only means something while the DocType is submittable
@@ -91,7 +93,7 @@ def get_data(filters=None):
             SUM(
                 CASE 
                     WHEN parent.docstatus = 1 AND detail.begin_time IS NOT NULL AND detail.end_time IS NOT NULL 
-                    THEN TIME_TO_SEC(TIMEDIFF(detail.end_time, detail.begin_time)) / 3600.0
+                    THEN {ot_hours_sql("detail")}
                     ELSE 0 
                 END
             ) as total_hours_submitted,
@@ -99,7 +101,7 @@ def get_data(filters=None):
             SUM(
                 CASE 
                     WHEN parent.docstatus = 0 AND detail.begin_time IS NOT NULL AND detail.end_time IS NOT NULL 
-                    THEN TIME_TO_SEC(TIMEDIFF(detail.end_time, detail.begin_time)) / 3600.0
+                    THEN {ot_hours_sql("detail")}
                     ELSE 0 
                 END
             ) as total_hours_draft

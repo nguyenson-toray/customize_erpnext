@@ -11,6 +11,8 @@ import frappe
 from frappe import _
 from frappe.utils import get_first_day_of_week, get_last_day_of_week, getdate, today
 
+from customize_erpnext.customize_erpnext.doctype.overtime_registration.overtime_registration_rules import ot_hours_sql
+
 # Rejected registrations (workflow) are submitted but never count
 STATUS_DOCSTATUS = {
 	"Draft": "parent.docstatus = 0",
@@ -101,7 +103,7 @@ def get_data(filters, split=False):
 			COUNT(DISTINCT detail.date) AS days,
 			SUM(
 				CASE WHEN detail.begin_time IS NOT NULL AND detail.end_time IS NOT NULL
-					THEN TIME_TO_SEC(TIMEDIFF(detail.end_time, detail.begin_time)) / 3600.0
+					THEN {ot_hours_sql("detail")}
 					ELSE 0 END
 			) AS total_hours
 		FROM `tabOvertime Registration Detail` detail

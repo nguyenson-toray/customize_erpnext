@@ -10,6 +10,7 @@ of the database.
 """
 
 import unittest
+from unittest.mock import patch
 
 import frappe
 from frappe.tests import UnitTestCase
@@ -19,6 +20,7 @@ from customize_erpnext.customize_erpnext.doctype.overtime_registration.overtime_
     OTData,
     RULES,
     collect_ot_issues,
+    row_ot_hours,
     throw_blocking_issues,
 )
 
@@ -148,6 +150,22 @@ class ShiftData(OTData):
 
 def check_shift(rows, on=True, assigned=None, action="save"):
     return check(rows, data=lambda name, parsed: ShiftData(name, parsed, on=on, assigned=assigned), action=action)
+
+
+class TestRowHours(UnitTestCase):
+    """Sunday: lunch break of the default shift (Day 12:00-13:00) taken off."""
+
+    def test_hours(self):
+        module = "customize_erpnext.customize_erpnext.doctype.overtime_registration.overtime_registration_rules"
+        with patch(f"{module}.sunday_lunch_break", return_value=(12 * H, 13 * H)):
+            for date, begin, end, hours in (
+                (SUNDAY, "08:00", "17:00", 8), (SUNDAY, "08:00:00", "12:30:00", 4), (SUNDAY, "13:00", "17:00", 4),
+                (SUNDAY, "08:00", "12:00", 4), (SUNDAY, "17:00", "19:00", 2), (MONDAY, "12:00", "14:00", 2),
+                (MONDAY, "17:00", "19:30", 2.5), (SUNDAY, None, "17:00", 0),
+            ):
+                self.assertEqual(row_ot_hours(date, begin, end), hours, (date, begin, end))
+        with patch(f"{module}.sunday_lunch_break", return_value=None):
+            self.assertEqual(row_ot_hours(SUNDAY, "08:00", "17:00"), 9)
 
 
 class TestShiftChoice(UnitTestCase):

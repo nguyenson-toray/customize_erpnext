@@ -25,6 +25,7 @@ from contextlib import contextmanager
 import frappe
 from frappe.utils import add_days, flt, get_datetime, getdate, now_datetime, nowdate
 
+from customize_erpnext.customize_erpnext.doctype.overtime_registration.overtime_registration_rules import row_ot_hours
 from customize_erpnext.employee_portal.utils import expected_pay_date, period_bounds
 
 # Full-day codes of the leave rules (QUY_DINH_NGHI_PHEP_2025 §3) that are PAID.
@@ -401,8 +402,9 @@ def overtime_registrations(employee, from_date, to_date):
 		if r.begin_time is not None and r.end_time is not None:
 			secs = (r.end_time - r.begin_time).total_seconds()
 			if secs < 0:
-				secs += 86400
-			hours = round(secs / 3600, 2)
+				hours = round((secs + 86400) / 3600, 2)
+			else:
+				hours = round(row_ot_hours(r.date, r.begin_time, r.end_time), 2)  # Sunday: minus the lunch break
 		out.append({"date": getdate(r.date), "begin": fmt_time(r.begin_time), "end": fmt_time(r.end_time), "hours": hours, "reason": r.reason, "status": status, "registration": r.registration})
 	return out
 

@@ -131,6 +131,41 @@ def merged_hours(intervals):
     return total / 3600
 
 
+def sunday_lunch_break():
+    """(start, end) in seconds of the lunch break taken off Sunday overtime: the break of the
+    default shift, as attendance does (Sundays always use that shift). None without a break."""
+    cfg = get_shift_config(get_attendance_settings().default_shift)
+    if not cfg or cfg["break_end"] <= cfg["break_start"]:
+        return None
+    return _time_secs(cfg["break_start"]), _time_secs(cfg["break_end"])
+
+
+def row_ot_hours(date, begin, end):
+    """Overtime hours of one row, the ONE formula of every total (form, print, reports):
+    end - begin, minus the lunch break on Sundays (08:00-17:00 = 8h, same as the approved
+    hours of attendance). Monday-Saturday overtime lies outside the shift, nothing is taken off.
+    The form script has the same formula (ot_cell_hours), reports in SQL: ot_hours_sql()."""
+    b, e = _secs_or_none(begin), _secs_or_none(end)
+    if b is None or e is None:
+        return 0.0
+    secs = e - b
+    lunch = sunday_lunch_break() if date and getdate(date).weekday() == 6 else None
+    if lunch:
+        secs -= max(min(e, lunch[1]) - max(b, lunch[0]), 0)
+    return secs / 3600
+
+
+def ot_hours_sql(alias="detail"):
+    """row_ot_hours() as an SQL expression on `tabOvertime Registration Detail` AS alias."""
+    b, e = f"TIME_TO_SEC({alias}.begin_time)", f"TIME_TO_SEC({alias}.end_time)"
+    secs = f"{e} - {b}"
+    lunch = sunday_lunch_break()
+    if lunch:
+        secs += (f" - IF(WEEKDAY({alias}.date) = 6, "
+                 f"GREATEST(LEAST({e}, {int(lunch[1])}) - GREATEST({b}, {int(lunch[0])}), 0), 0)")
+    return f"(({secs}) / 3600.0)"
+
+
 def get_shift_config(shift_type):
     """Shift Type times (time objects) + allow_overtime, cached 5 minutes; None if unknown."""
     if not shift_type:
@@ -176,16 +211,18 @@ def shift_choices():
 @frappe.whitelist()
 def get_ot_shift_options():
     """Shift field of the form / dialog: is it switched on (Attendance Calculation Setting),
-    and the shifts with their hours. Users who register OT cannot read that setting."""
+    and the shifts with their hours. Users who register OT cannot read that setting.
+    `sunday_break`: [start, end] in minutes, taken off Sunday overtime (row_ot_hours)."""
+    sunday_break = [secs // 60 for secs in sunday_lunch_break() or ()]
     if not cint(get_attendance_settings().allow_shift_choice_on_ot):
-        return {"enabled": 0, "options": []}
+        return {"enabled": 0, "options": [], "sunday_break": sunday_break}
     options = []
     for shift in shift_choices():
         cfg = get_shift_config(shift)
         if cfg:
             options.append({"shift": shift, "start": _hm(_time_secs(cfg["start"])),
                             "end": _hm(_time_secs(cfg["end"]))})
-    return {"enabled": 1, "options": options}
+    return {"enabled": 1, "options": options, "sunday_break": sunday_break}
 
 
 def load_maternity_records(employees):

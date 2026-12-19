@@ -3,7 +3,9 @@
 
 import frappe
 from frappe import _
-from frappe.utils import formatdate, format_time, time_diff_in_hours
+from frappe.utils import formatdate, format_time
+
+from customize_erpnext.customize_erpnext.doctype.overtime_registration.overtime_registration_rules import row_ot_hours
 
 def execute(filters=None):
     # Status (Draft/Submitted/...) only means something while the DocType is submittable
@@ -153,7 +155,7 @@ def get_data(filters=None, submittable=True):
     
     for row in data:
         if row.begin_time and row.end_time:
-            row.hours = time_diff_in_hours(row.end_time, row.begin_time)
+            row.hours = row_ot_hours(row.date, row.begin_time, row.end_time)
         else:
             row.hours = 0.0
     

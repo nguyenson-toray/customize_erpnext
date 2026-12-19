@@ -157,10 +157,19 @@ function ot_row_payload(d) {
 // Shift chosen in the form, for employees whose shift HR has not assigned yet (user
 // 18/12/2026). Switched on in Attendance Calculation Setting, which registering users cannot
 // read: the server says whether it is on and gives the shifts with their hours.
+// Lunch break (minutes) taken off Sunday overtime; the server sends the one of the default shift
+let ot_sunday_break = [720, 780];
+
 function ot_shift_options(frm) {
     if (!frm._ot_shift_options) {
         frm._ot_shift_options = frappe.xcall('customize_erpnext.customize_erpnext.doctype.overtime_registration.overtime_registration_rules.get_ot_shift_options')
-            .then(r => (r && r.enabled ? r.options || [] : []))
+            .then(r => {
+                if (r && r.sunday_break && String(r.sunday_break) !== String(ot_sunday_break)) {
+                    ot_sunday_break = r.sunday_break;
+                    render_ot_hours_summary(frm);
+                }
+                return r && r.enabled ? r.options || [] : [];
+            })
             .catch(() => {
                 frm._ot_shift_options = null;   // asked again at the next refresh
                 return [];
@@ -1890,10 +1899,16 @@ function ot_cell_key(c) {
     return [c.employee, c.date, String(c.begin_time || '').slice(0, 5), String(c.end_time || '').slice(0, 5)].join('|');
 }
 
+// Hours of a row / cell: same formula as row_ot_hours() on the server — on Sundays the lunch
+// break is taken off (08:00–17:00 = 8h), as attendance does
 function ot_cell_hours(c) {
     const b = ot_time_to_minutes(c.begin_time);
     const e = ot_time_to_minutes(c.end_time);
-    return (b !== null && e !== null && e > b) ? (e - b) / 60 : 0;
+    if (b === null || e === null || e <= b) return 0;
+    const sunday = c.date && new Date(c.date + 'T00:00:00').getDay() === 0;
+    const lunch = sunday && ot_sunday_break.length
+        ? Math.max(Math.min(e, ot_sunday_break[1]) - Math.max(b, ot_sunday_break[0]), 0) : 0;
+    return (e - b - lunch) / 60;
 }
 
 function ot_cell_time(c) {
@@ -3264,11 +3279,10 @@ function render_ot_hours_summary(frm) {
     const dayHours = {};   // employee -> date -> hours
     (frm.doc.ot_employees || []).forEach(r => {
         if (!r.employee || !r.date) return;
-        const b = ot_time_to_minutes(r.begin_time);
-        const e = ot_time_to_minutes(r.end_time);
-        if (b === null || e === null || e <= b) return;
+        const hours = ot_cell_hours(r);
+        if (hours <= 0) return;
         const emp = dayHours[r.employee] = dayHours[r.employee] || {};
-        emp[r.date] = (emp[r.date] || 0) + (e - b) / 60;
+        emp[r.date] = (emp[r.date] || 0) + hours;
     });
     const dateTotals = {};
     const byHours = {};    // hours (2 decimals) -> date -> employees

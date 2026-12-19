@@ -5,7 +5,7 @@ import json
 
 import frappe
 from frappe.model.document import Document
-from frappe.utils import time_diff_in_hours, getdate, flt, formatdate, get_datetime, get_fullname
+from frappe.utils import getdate, flt, formatdate, get_datetime, get_fullname
 from frappe import _
 
 from hrms.hr.doctype.leave_application.leave_application import get_employee_leave_approver
@@ -18,6 +18,7 @@ from customize_erpnext.customize_erpnext.doctype.overtime_registration.overtime_
     is_legacy_import,
     is_legacy_row,
     load_maternity_records,
+    row_ot_hours,
     throw_blocking_issues,
     to_seconds,
 )
@@ -322,10 +323,14 @@ class OvertimeRegistration(Document):
             if d.employee:
                 distinct_employees.add(d.employee)
             if d.get("begin_time") and d.get("end_time"):
-                total_hours = flt(total_hours + time_diff_in_hours(d.end_time, d.get("begin_time")), 2)
+                total_hours = flt(total_hours + self.row_hours(d), 2)
 
         self.total_employees = len(distinct_employees)
         self.total_hours = flt(total_hours, 2)
+
+    def row_hours(self, row):
+        """OT hours of a row (lunch break taken off on Sundays); also used by the print format."""
+        return row_ot_hours(row.get("date"), row.get("begin_time"), row.get("end_time"))
 
 
 @frappe.whitelist()
