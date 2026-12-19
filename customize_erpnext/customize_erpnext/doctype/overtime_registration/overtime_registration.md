@@ -309,7 +309,8 @@ camera ở khung camera, máy quét vẫn chạy.
   gợi ý (người gõ tay chọn bằng bàn phím).
 - `ot_normalize_scanned_id`: máy quét gõ phím như bàn phím nên Caps Lock đảo hoa / thường, và Unikey / EVKey (Telex)
   đang bật kiểu Việt biến "R" của "OTR" thành dấu hỏi ("ỎT-261207-0002"). QR chỉ chứa mã phiếu → giữ phần số, dựng lại
-  "OTR-".
+  "OTR-". Bàn phím VIE có sẵn của Windows làm mất dấu "-" và chèn ký tự ở đầu (":00OTR2612170011", 19/12/2026) →
+  vẫn dựng lại được; khi thiếu "-" thì phần ngày phải là ngày thật và số thứ tự đúng 4 chữ số, sai thì từ chối.
 - `keep_scans_in_box` (listener capture trên `document`, gỡ ở `on_hide`): phím ký tự gõ khi focus không ở ô (bấm vào
   danh sách, hoặc phần tử đang giữ focus bị vẽ lại → focus về `body`) → đưa focus về ô trước, mã rơi đúng vào ô. Khi hộp
   hỏi do nút mở (`frappe.confirm` "Xác nhận N phiếu…" hoặc msgprint "Không có phiếu nào… sẵn sàng") đang hiện mà quét

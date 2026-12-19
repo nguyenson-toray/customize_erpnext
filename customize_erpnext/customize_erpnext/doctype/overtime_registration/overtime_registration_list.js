@@ -270,6 +270,10 @@ const OT_ID_PATTERN = /^OTR-\d{6}-\d{4,}$/; // naming series OTR-.YY..MM..DD.-.#
 // A handheld scanner types the QR text as keystrokes: Caps Lock flips the case, and a
 // Vietnamese keyboard (Unikey / EVKey, Telex) can take the "R" of "OTR" as a tone mark
 // ("ỎT-261207-0002"). The QR holds only the ID, so keep its numbers and rebuild "OTR-".
+// The Vietnamese keyboard of Windows (VIE) drops the dashes and may add characters in front
+// (":00OTR2612170011" for OTR-261217-0011, user 19/12/2026): the text must then hold a real
+// date + a serial as the naming series writes it (4 digits, more only above 9999), so a lost
+// or doubled digit is refused instead of giving another registration.
 function ot_normalize_scanned_id(text) {
 	const plain = String(text || "")
 		.normalize("NFD")
@@ -277,8 +281,15 @@ function ot_normalize_scanned_id(text) {
 		.replace(/[đĐ]/g, "D")
 		.toUpperCase()
 		.replace(/\s+/g, "");
-	const m = plain.match(/^O?T?R?-?(\d{6}-\d{4,})$/);
-	return m ? "OTR-" + m[1] : text;
+	const m = plain.match(/^(?:.*OTR?|O?T?R?)[^0-9A-Z]?(\d{2})(\d{2})(\d{2})([^0-9A-Z]?)(\d{4,})$/);
+	if (!m) return text;
+	const [, yy, mm, dd, dash, serial] = m;
+	if (!dash) {
+		const date = new Date(2000 + Number(yy), Number(mm) - 1, Number(dd));
+		const real_date = date.getMonth() === Number(mm) - 1 && date.getDate() === Number(dd);
+		if (!real_date || (serial.length > 4 && serial[0] === "0")) return text;
+	}
+	return `OTR-${yy}${mm}${dd}-${serial}`;
 }
 
 function ot_scan_printed_registrations(listview, preset = []) {
@@ -394,7 +405,9 @@ function ot_scan_printed_registrations(listview, preset = []) {
 				// manual entry only: the IDs are shown in the Selected list, the pills are hidden
 				fieldtype: "MultiSelectPills", fieldname: "registrations", label: __("Add manually"),
 				placeholder: __("Type or pick an ID"),
-				description: __("Handheld scanner: scan the forms one after another, each ID is added here. You can also type or pick an ID."),
+				// second line: computers only, a phone scans with its camera (user 19/12/2026)
+				description: __("Handheld scanner: scan the forms one after another, each ID is added here. You can also type or pick an ID.")
+					+ `<div class="ot-scan-keyboard d-none d-md-block">${esc(__("If the Windows keyboard is set to VIE, please switch it to ENG before scanning."))}</div>`,
 				get_data: (txt) => frappe.db.get_link_options("Overtime Registration", txt, {}, 20),
 				onchange: () => refresh_list(),
 			},
@@ -645,6 +658,8 @@ function ot_scan_inject_css() {
 	const style = document.createElement("style");
 	style.id = "ot-scan-css";
 	style.textContent = `
+.ot-scan .ot-scan-keyboard { margin-top: 4px; font-weight: 600; color: var(--orange-700, #b54708); }
+[data-theme="dark"] .ot-scan .ot-scan-keyboard { color: var(--orange-300, #fdba74); }
 		/* small camera box: the printed QR is only 1 x 1 cm, hold the paper close */
 		.ot-scan .ot-scan-cam { width: 300px; max-width: 100%; margin: 0 auto var(--margin-sm); }
 		.ot-scan .ot-scan-last { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--margin-sm);

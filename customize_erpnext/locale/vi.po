@@ -93525,3 +93525,7 @@ msgstr "Không tạo được"
 #. source: tiqn
 msgid "Open Draft Shift Assignments"
 msgstr "Mở Shift Assignment nháp"
+
+#. source: tiqn
+msgid "If the Windows keyboard is set to VIE, please switch it to ENG before scanning."
+msgstr "Nếu bàn phím Windows đang để VIE, hãy chuyển sang ENG trước khi quét."
